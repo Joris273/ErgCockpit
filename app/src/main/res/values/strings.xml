@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ErgCockpit</string>
+    <string name="notification_channel">Aufzeichnung</string>
+    <string name="notification_recording">Aufzeichnung läuft</string>
+    <string name="notification_paused">Pausiert</string>
+</resources>

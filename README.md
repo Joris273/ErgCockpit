@@ -1,0 +1,182 @@
+# ErgCockpit
+
+Native Android-App (Kotlin, Jetpack Compose, Material 3) als Indoor-Cycling-Cockpit für ein 8,8"-Tablet im
+Quer- und Hochformat: ERG-Steuerung eines FTMS-Trainers, Herzfrequenz-Regelung (HR+), DFA α1 in Echtzeit mit
+Artefakt- und EKG-Diagnose, virtuelle Geschwindigkeit, eine FIT-Datei je Training, Upload zu
+Intervals.icu und Strava, dazu die Auswertung „Nach dem Training“ mit Ablage in Google Drive.
+
+**Stand 0.1.0:** Build und 285 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
+geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“.
+
+## Bauen und installieren
+
+Voraussetzungen: JDK 17, Android-SDK (API 36). Der Gradle-Wrapper (8.14.3) liegt im Projekt.
+
+```powershell
+$env:JAVA_HOME = "$env:USERPROFILE\java\17.0.13+11"
+.\gradlew.bat :core:test :app:testDebugUnitTest :app:assembleDebug
+```
+
+- Build-Ausgaben liegen außerhalb des Projekts unter `%LOCALAPPDATA%\ErgCockpit\build\<modul>`
+  (`-PbuildInProject` hält sie im Projektordner).
+- Die fertige Debug-APK liegt zusätzlich unter `release\ErgCockpit-0.1.0-debug.apk`.
+- Installation: `adb install -r release\ErgCockpit-0.1.0-debug.apk` (als eigener Schritt, nicht mit dem Build
+  verketten).
+- Gradle führt Tests bei unveränderten Eingaben nicht erneut aus; für einen erzwungenen Lauf `--rerun` anhängen.
+
+## Erster Start ohne Hardware: Simulator
+
+Unter **Sensoren** den Schalter **Simulator** einschalten. Trainer (Watt-Latenz 3–5 s) und Pulsgurt
+(verzögerte Herzfrequenz, R-R-Intervalle mit lastabhängiger Korrelation, EKG) werden dann nachgebildet.
+Über die Schaltflächen daneben lassen sich Störungen einspeisen (HF-Spike, ausgelassener Schlag,
+Signalausfall), um Artefaktschutz und EKG-Snapshots zu prüfen. Zum Verbinden echter Geräte den Simulator wieder ausschalten.
+
+## Einrichtung
+
+### Geräte
+- **Trainer per Bluetooth:** Sensoren → Suchen → Gerät wählen. Genutzt wird FTMS (Dienst 0x1826); meldet ein
+  Gerät nur Cycling Power (0x1818), werden Leistung und Trittfrequenz angezeigt, aber kein ERG gesteuert.
+- **Trainer per WLAN (DIRCON):** Tablet und Trainer im selben WLAN; unter Sensoren „WLAN (DIRCON)“ wählen,
+  das Gerät erscheint über mDNS (`_wahoo-fitness-tnp._tcp`, Port 36866). Bluetooth oder WLAN wird je Gerät
+  gespeichert.
+- **Pulsgurt:** Polar H10 per Bluetooth. Herzfrequenz und alle R-R-Intervalle kommen über den
+  Standard-Dienst, das Roh-EKG (130 Hz) über den Polar-Messdienst.
+- Bricht eine Verbindung ab, verbindet die App selbständig neu; die Aufzeichnung läuft weiter.
+
+### Intervals.icu
+Einstellungen → Intervals.icu → API-Key eintragen (intervals.icu → Einstellungen →
+Entwickler-Einstellungen) und „Testen und Profil übernehmen“ wählen (FTP, Zonen, Gewicht). Auf der
+Startseite lädt „Intervals.icu abgleichen“ Profil und geplante Einheiten von −2 bis +14 Tagen; die
+vergangenen stehen getrennt unter „Vergangen – zum Nachholen“. Als FTP gilt die Indoor-FTP des Profils.
+Fertige Trainings werden auf Wunsch automatisch hochgeladen.
+
+### Nach dem Training (Berichte für die Trainingsanalyse) und Google Drive
+Der Knopf „Nach dem Training“ auf der Startseite entspricht dem gleichnamigen Knopf der Python-App
+`intervalls_abruf_final`: Er holt die letzten 7 Tage, den Verlauf und den Trainingsplan von Intervals.icu
+und erzeugt `gemini_quick_export.md`, `gemini_training_history.md`, `gemini_training_details.md` und
+`gemini_training_plan.md`. Der erste Lauf lädt den ganzen Verlauf (einige Minuten), jeder weitere nur Neues.
+Ein Lauf lässt sich abbrechen und setzt beim nächsten Mal dort fort.
+
+Ist Google Drive verbunden (Startseite „Drive verbinden“ oder Einstellungen → Konten und Synchronisation),
+landen die Berichte im selben Ordner wie bei der Python-App (Vorgabe `NotebookLM_Intervals`) und überschreiben
+dort die gleichnamigen Dateien. Ordnername und optional die Ordner-ID (aus der Drive-Adresse hinter
+`…/folders/`) sind einstellbar; „Ordner prüfen“ zeigt nur lesend, welcher Ordner gefunden wurde und welche
+Dateien darin liegen. Ein fehlender Ordner wird beim Abgleich nie still angelegt, sondern nur über den Knopf
+„Ordner … neu anlegen“. Die Anmeldung läuft im Browser; danach zur App zurückwechseln. Ohne Verbindung bleiben
+die Berichte in der App, der Quick-Export lässt sich über „Teilen“ weitergeben.
+
+Hat eine Fahrt bei Intervals.icu die Streams `dfa_a1` oder `respiration` (laut `stream_types`, z. B. von
+ErgCockpit aufgezeichnet), holen beide Apps sie mit einem Zusatzabruf und ergänzen im Kennzahlenblock
+DFA α1 (Mittel, Zeit über 0,75 und unter 0,5), eine HRVT1-Schätzung (Puls und Leistung bei α1 = 0,75 aus einer
+linearen Regression, nur ohne Extrapolation) und die Atemfrequenz; die Intervalltabelle bekommt die Spalten
+„Ø α1“ und „Ø AF“. Ohne diese Streams bleiben die Berichte unverändert. Das Roh-EKG kennt Intervals.icu nicht;
+es bleibt in ErgCockpit (Analyse, EKG-Export).
+
+Der Zugriff nutzt den Scope `drive.file`: Die App sieht nur Dateien, die mit demselben Google-OAuth-Client
+angelegt wurden. Deshalb übernimmt der Build den Client der Python-App aus
+`%USERPROFILE%\.intervalsai\oauth_client.json` (Typ „Desktop-App“). Fehlt die Datei beim Bauen, lässt sich der
+Inhalt einer `client_secret.json` in den Einstellungen einfügen. Die Datei gehört nicht ins Repository; eine
+damit gebaute APK enthält den Client und sollte nicht weitergegeben werden.
+
+### Strava
+1. Unter strava.com/settings/api eine eigene API-Anwendung anlegen. Strava verlangt zuerst ein App-Symbol:
+   `release\strava_app_symbol.png` (512 × 512) hochladen. Website beliebig (z. B. `https://localhost`),
+   „Authorization Callback Domain“ `localhost`.
+2. Unter Einstellungen → Konten und Synchronisation Client-ID und Client-Secret eintragen, dann
+   „Mit Strava verbinden“. Die Anmeldung läuft im Browser und kehrt über `ergcockpit://localhost/strava`
+   in die App zurück.
+3. „Nach der Fahrt automatisch hochladen“ einschalten. Die Basis-URL der API ist einstellbar.
+
+Strava zeigt die Entwicklerfelder (DFA α1, Artefakte) nicht an; sie stehen in der FIT-Datei und werden von
+Intervals.icu ausgewertet.
+
+### HyperOS: Aufzeichnung im Hintergrund
+Die App meldet auf der Startseite, wenn die Akku-Optimierung noch aktiv ist, und führt direkt zur
+Ausnahme. Zusätzlich in den App-Einstellungen von HyperOS **Autostart** erlauben und den Energiesparmodus
+der App auf **Keine Beschränkungen** stellen. Während der Fahrt hält ein Vordergrunddienst mit
+Benachrichtigung die Aufzeichnung am Leben; der Bildschirm bleibt an.
+
+### Geheimnisse
+API-Key, Client-Secret und Tokens liegen AES-256-GCM-verschlüsselt mit einem Schlüssel aus dem Android
+Keystore auf dem Gerät. Sie stehen weder im Quellcode noch in der Datensicherung.
+
+## Funktionen in Kürze
+
+- **Workouts:** Intervals.icu-Kalender, Dateien `.zwo`, `.erg`, `.mrc`, Stufentest-Generator, freies ERG und
+  freie Fahrt. Pause, Schritt vor/zurück, ±1 min, Bias in % und Watt, manuelle Runde.
+- **HR+:** hält die Herzfrequenz an der Grenze – nimmt die Sollleistung in kleinen Schritten zurück, wenn der
+  geglättete Puls darüber liegt, und hebt sie an, wenn er dauerhaft darunter bleibt (nur während getreten wird
+  und frühestens 45 s nach einem Lastsprung). Im Cockpit mit einem Druck ein- und ausschaltbar, etwa für
+  Erholungsintervalle. Einzelne Fehlmessungen lösen nichts aus.
+- **HF-Grenze aus der Zone:** Die Grenze folgt dem Abschnitt – HF-Ziel des Workouts, sonst die Obergrenze der
+  HF-Zone, die zur Leistungszone des Schritts gehört (Zonen aus Intervals.icu; Sweet-Spot zählt zur HF-Zone 4),
+  sonst der fest eingestellte Wert. In Zone 1 wird nie angehoben.
+- **Einzähl-Töne und Bemerkungen:** drei leise Töne vor jedem Lastwechsel (steigend = Last kommt, fallend =
+  Last geht), ohne Musik oder Video zu unterbrechen. Bemerkungen der Schritte aus Intervals.icu erscheinen als
+  Banner.
+- **Fenstergrößen:** Hochformat, Querformat und halbe Breite im Splitscreen sind vollständig bedienbar.
+- **DFA α1:** 2-Minuten-Fenster, alle 5 s neu, mit Artefaktrate. Ab 3 % Artefakten gilt der Wert als
+  unzuverlässig und steuert nichts. Optionaler Guard bei 0,75.
+- **Aufzeichnung:** alle 5 s in die lokale Datenbank. Nach einem Absturz bietet die App an, die Sitzung als
+  FIT-Datei wiederherzustellen oder zu sichern und am letzten Schritt fortzusetzen.
+- **Analyse:** Intervall-Tabelle, DFA-Schwellen-Diagramm mit Regression auf 0,75, EKG-Inspektor,
+  Export als CSV und PNG.
+- **Zusätze:** Sanftanlauf der Sollleistung nach Start und Pause (Intervallwechsel setzen das volle Soll
+  sofort, damit kurze Intervalle ihre ganze Zeit in der Zone behalten), Entkopplungs-Hinweis, Kontrolle nach
+  dem Upload, ob Intervals.icu den DFA-Stream erkannt hat. Beim Beenden lässt sich eine Fahrt verwerfen.
+
+## Prüfung gegen das echte Intervals.icu-Konto
+
+Ein rein lesender Selbsttest (Profil und Kalender, gibt keine Messwerte aus) läuft nur, wenn der Key als
+Umgebungsvariable der Sitzung gesetzt ist:
+
+```powershell
+$env:INTERVALS_API_KEY = "<Key>"
+.\gradlew.bat :app:testDebugUnitTest --rerun --tests "*LiveIntervalsCheck*" -i
+```
+
+Den Key nicht in Dateien speichern.
+
+## Stand der Geräteprüfung (15.12.2026)
+
+Am Tablet mit KICKR BIKE und Polar H10 geprüft:
+
+- Bluetooth: Trainer (FTMS, ERG-Freigabe, bestätigtes Soll), Herzfrequenz, R-R und Roh-EKG; Wiederverbindung
+  nach Bluetooth aus/an (Trainer nach 1 s, Gurt nach wenigen Sekunden).
+- DIRCON über WLAN: Fund per mDNS, Verbindung, ERG-Freigabe, Fahrt mit bestätigtem Soll.
+- Intervals.icu: Profil (Indoor-FTP, Zonen), Kalender, Workout mit Bemerkungen.
+- Cockpit in Hochformat, Querformat und Splitscreen; HF-Grenze aus der Zone (auch Sweet-Spot); Schrittwechsel;
+  Wiederherstellung nach erzwungenem App-Ende; Verwerfen einer Fahrt.
+- „Nach dem Training“: voller Lauf und Folgelauf gegen das echte Konto, Berichte zeichengleich mit der
+  Python-Vorlage (bis auf den Zeitstempel); Abbruch und Fortsetzen.
+
+Noch nicht geprüft:
+
+1. Fahrt mit echter Tretleistung: ERG-Regelgüte, HR+ unter Last. Die Töne sind nur im Protokoll belegt.
+2. Google Drive: Anmeldung und Abgleich (Schreiben in den Ordner der Python-App) am Gerät gelaufen; das
+   Überschreiben über mehrere Fahrten ist noch nicht beobachtet.
+3. Strava: Anmeldung am Gerät erfolgt; Token-Erneuerung und Upload noch nicht.
+4. Upload einer echten Fahrt zu Intervals.icu. Ein Test-Upload (danach gelöscht) zeigte die Streams
+   `dfa_a1`, `hrv` und `respiration`; die DFA-/Atem-Abschnitte der Berichte sind nur mit synthetischen Daten
+   geprüft.
+5. HyperOS: mehrstündige Aufzeichnung bei ausgeschaltetem Bildschirm bzw. App im Hintergrund.
+6. Dateiimport (`.zwo`, `.erg`, `.mrc`) und Exporte am Gerät.
+
+## Bekannte Einschränkungen
+
+- Die Lenkertasten des KICKR BIKE werden nicht ausgewertet (proprietäres Protokoll).
+- ±1 min ändert nur den laufenden Schritt.
+- „Sichern und fortsetzen“ nach einem Absturz ergibt zwei FIT-Dateien.
+- Die aufgezeichnete Herzfrequenz ist der plausibilisierte Wert (Störimpulse ausgefiltert). Die
+  R-R-Intervalle stehen immer unverändert in der Datei.
+- Die Oberflächentexte stehen deutsch im Kotlin-Code, nicht in `strings.xml`.
+- Die Debug-APK ist rund 66 MB groß (kein Shrinking im Debug-Build).
+
+## Aufbau
+
+`:core` (reines Kotlin, gesamte Fachlogik und Verbindungslogik, per JVM-Tests geprüft) und `:app` (Android:
+Bluetooth, Datenbank, Dienst, Cloud, Oberfläche). Dazu fünf reine Kotlin-Module für „Nach dem Training“:
+`:dyn`, `:report`, `:plan`, `:export` (Portierung der Python-Auswertung, per Golden-Dateien zeichengenau gegen
+das Original geprüft) und `:drive` (Google-Drive-Abgleich). Einzelheiten in
+[docs/architecture.md](docs/architecture.md), aktueller Arbeitsstand in [docs/state.md](docs/state.md).
+Das App-Symbol wird mit `tools\make_icons.py` (Python, Pillow) erzeugt.

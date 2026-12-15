@@ -1,0 +1,676 @@
+[
+ {
+  "name": "parse_athlete_settings_voll",
+  "fn": "parse_athlete_settings",
+  "input": {
+   "athlete": {
+    "id": 7,
+    "name": "Testathlet",
+    "icu_weight": 71.5,
+    "icu_date_of_birth": "1990-06-15",
+    "icu_resting_hr": 46,
+    "sportSettings": [
+     {
+      "types": [
+       "Ride",
+       "VirtualRide"
+      ],
+      "ftp": 250,
+      "indoor_ftp": 240,
+      "w_prime": 15000,
+      "p_max": 900,
+      "lthr": 165,
+      "max_hr": 190,
+      "sweet_spot_min": 88,
+      "sweet_spot_max": 94,
+      "power_zones": [
+       55,
+       75,
+       90,
+       105,
+       120,
+       150,
+       999
+      ],
+      "power_zone_names": [
+       "A",
+       "B",
+       "C",
+       "D",
+       "E",
+       "F",
+       "G"
+      ]
+     },
+     {
+      "types": [
+       "Run",
+       "TrailRun"
+      ],
+      "ftp": 260,
+      "threshold_pace": 4.0,
+      "lthr": 170,
+      "max_hr": 195,
+      "pace_zones": [
+       77.5,
+       87.7,
+       999
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "thresholds": {
+    "cycling": {
+     "ftp": 250.0,
+     "ftp_outdoor": 250.0,
+     "ftp_indoor": 240.0,
+     "w_prime": 15000.0,
+     "p_max": 900.0,
+     "lthr": 165.0,
+     "max_hr": 190.0,
+     "sweet_spot_pct": [
+      88.0,
+      94.0
+     ],
+     "power_zones": [
+      55,
+      75,
+      90,
+      105,
+      120,
+      150,
+      999
+     ],
+     "power_zone_names": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G"
+     ]
+    },
+    "running": {
+     "ftp": 260.0,
+     "threshold_speed": 4.0,
+     "lthr": 170.0,
+     "max_hr": 195.0,
+     "pace_zones": [
+      77.5,
+      87.7,
+      999
+     ]
+    }
+   },
+   "athlete": {
+    "weight_kg": 71.5,
+    "age": 36,
+    "resting_hr": 46.0
+   }
+  }
+ },
+ {
+  "name": "parse_athlete_settings_gemischt",
+  "fn": "parse_athlete_settings",
+  "input": {
+   "athlete": {
+    "icu_weight": 0,
+    "weight": "69,5",
+    "icu_date_of_birth": "1985-12-31",
+    "sportSettings": [
+     {
+      "types": [
+       "GravelRide"
+      ],
+      "ftp": "0",
+      "indoor_ftp": null,
+      "zones": [
+       50,
+       999
+      ]
+     }
+    ]
+   }
+  },
+  "expected": {
+   "thresholds": {
+    "cycling": {
+     "ftp": null,
+     "ftp_outdoor": null,
+     "ftp_indoor": null,
+     "w_prime": null,
+     "p_max": null,
+     "lthr": null,
+     "max_hr": null,
+     "power_zones": [
+      50,
+      999
+     ]
+    },
+    "running": {}
+   },
+   "athlete": {
+    "weight_kg": 69.5,
+    "age": 40,
+    "resting_hr": null
+   }
+  }
+ },
+ {
+  "name": "parse_athlete_settings_negativ",
+  "fn": "parse_athlete_settings",
+  "input": {
+   "athlete": {
+    "id": 9,
+    "sportSettings": [
+     {
+      "types": "Ride",
+      "ftp": -5,
+      "sweet_spot_min": 94,
+      "sweet_spot_max": 88
+     }
+    ],
+    "icu_date_of_birth": "kaputt"
+   }
+  },
+  "expected": {
+   "thresholds": {
+    "cycling": {},
+    "running": {}
+   },
+   "athlete": {
+    "weight_kg": null,
+    "age": null,
+    "resting_hr": null
+   }
+  }
+ },
+ {
+  "name": "parse_athlete_settings_leer",
+  "fn": "parse_athlete_settings",
+  "input": {
+   "athlete": null
+  },
+  "expected": {
+   "thresholds": {
+    "cycling": {},
+    "running": {}
+   },
+   "athlete": {
+    "weight_kg": null,
+    "age": null,
+    "resting_hr": null
+   }
+  }
+ },
+ {
+  "name": "parse_athlete_settings_ohne_liste",
+  "fn": "parse_athlete_settings",
+  "input": {
+   "athlete": {
+    "sportSettings": "keine Liste",
+    "icu_weight": null
+   }
+  },
+  "expected": {
+   "thresholds": {
+    "cycling": {},
+    "running": {}
+   },
+   "athlete": {
+    "weight_kg": null,
+    "age": null,
+    "resting_hr": null
+   }
+  }
+ },
+ {
+  "name": "build_profile_voll",
+  "fn": "build_profile",
+  "input": {
+   "conf": {
+    "max_hr": 188,
+    "age": 41,
+    "vo2max": "54,0"
+   },
+   "thresholds": {
+    "thresholds": {
+     "cycling": {
+      "ftp": 250.0,
+      "ftp_outdoor": 250.0,
+      "ftp_indoor": 240.0,
+      "w_prime": 15000.0,
+      "p_max": 900.0,
+      "lthr": 165.0,
+      "max_hr": 190.0,
+      "sweet_spot_pct": [
+       88.0,
+       94.0
+      ],
+      "power_zones": [
+       55,
+       75,
+       90,
+       105,
+       120,
+       150,
+       999
+      ],
+      "power_zone_names": [
+       "A",
+       "B",
+       "C",
+       "D",
+       "E",
+       "F",
+       "G"
+      ]
+     },
+     "running": {
+      "ftp": 260.0,
+      "threshold_speed": 4.0,
+      "lthr": 170.0,
+      "max_hr": 195.0,
+      "pace_zones": [
+       77.5,
+       87.7,
+       999
+      ]
+     }
+    },
+    "athlete": {
+     "weight_kg": 71.5,
+     "age": 36,
+     "resting_hr": 46.0
+    }
+   },
+   "body": {
+    "weight_kg": 70.2,
+    "vo2max": null,
+    "trend": 1.5
+   },
+   "athlete": {
+    "weight_kg": 71.5,
+    "age": 35,
+    "resting_hr": 46
+   }
+  },
+  "expected": {
+   "cycling": {
+    "ftp": null,
+    "ftp_outdoor": null,
+    "ftp_indoor": null,
+    "w_prime": null,
+    "p_max": null,
+    "vo2max": 54.0,
+    "lthr": null,
+    "weight_kg": 70.2,
+    "max_hr": 188,
+    "age": 35
+   },
+   "running": {
+    "run_ftp": null,
+    "threshold_speed": null,
+    "threshold_pace_sec_per_km": null,
+    "lthr": null,
+    "weight_kg": 70.2,
+    "max_hr": 188,
+    "age": 35
+   },
+   "body": {
+    "weight_kg": 70.2,
+    "trend": 1.5
+   },
+   "sources": {
+    "weight": "Intervals.icu Wellness",
+    "max_hr": "Profileintrag",
+    "age": "Intervals.icu",
+    "vo2max": "Profileintrag"
+   }
+  }
+ },
+ {
+  "name": "build_profile_nur_konfig",
+  "fn": "build_profile",
+  "input": {
+   "conf": {
+    "max_hr": "190.0",
+    "age": "x"
+   },
+   "thresholds": null,
+   "body": null,
+   "athlete": null
+  },
+  "expected": {
+   "cycling": {
+    "ftp": null,
+    "ftp_outdoor": null,
+    "ftp_indoor": null,
+    "w_prime": null,
+    "p_max": null,
+    "vo2max": null,
+    "lthr": null,
+    "weight_kg": null,
+    "max_hr": 190,
+    "age": null
+   },
+   "running": {
+    "run_ftp": null,
+    "threshold_speed": null,
+    "threshold_pace_sec_per_km": null,
+    "lthr": null,
+    "weight_kg": null,
+    "max_hr": 190,
+    "age": null
+   },
+   "body": {},
+   "sources": {
+    "max_hr": "Profileintrag"
+   }
+  }
+ },
+ {
+  "name": "build_profile_fallback_gewicht",
+  "fn": "build_profile",
+  "input": {
+   "conf": {},
+   "thresholds": {
+    "thresholds": {
+     "cycling": {
+      "ftp": null,
+      "ftp_outdoor": null,
+      "ftp_indoor": null,
+      "w_prime": null,
+      "p_max": null,
+      "lthr": null,
+      "max_hr": null,
+      "power_zones": [
+       50,
+       999
+      ]
+     },
+     "running": {}
+    },
+    "athlete": {
+     "weight_kg": 69.5,
+     "age": 40,
+     "resting_hr": null
+    }
+   },
+   "body": {},
+   "athlete": {
+    "weight_kg": null,
+    "age": null
+   }
+  },
+  "expected": {
+   "cycling": {
+    "ftp": null,
+    "ftp_outdoor": null,
+    "ftp_indoor": null,
+    "w_prime": null,
+    "p_max": null,
+    "vo2max": null,
+    "lthr": null,
+    "weight_kg": null,
+    "max_hr": null,
+    "age": null
+   },
+   "running": {
+    "run_ftp": null,
+    "threshold_speed": null,
+    "threshold_pace_sec_per_km": null,
+    "lthr": null,
+    "weight_kg": null,
+    "max_hr": null,
+    "age": null
+   },
+   "body": {},
+   "sources": {}
+  }
+ },
+ {
+  "name": "power_curve_voll",
+  "fn": "power_curve_from_response",
+  "input": {
+   "response": {
+    "secs": [
+     5,
+     15,
+     60,
+     300,
+     3600,
+     7200,
+     5.0
+    ],
+    "watts": [
+     900,
+     800.7,
+     400,
+     250.9,
+     200,
+     100,
+     1
+    ]
+   }
+  },
+  "expected": {
+   "5s": 1,
+   "15s": 800,
+   "1min": 400,
+   "5min": 250,
+   "60min": 200
+  }
+ },
+ {
+  "name": "power_curve_lueckenhaft",
+  "fn": "power_curve_from_response",
+  "input": {
+   "response": {
+    "secs": [
+     30,
+     60,
+     120
+    ],
+    "watts": [
+     null,
+     300,
+     "250"
+    ]
+   }
+  },
+  "expected": {
+   "1min": 300,
+   "2min": 250
+  }
+ },
+ {
+  "name": "power_curve_text",
+  "fn": "power_curve_from_response",
+  "input": {
+   "response": {
+    "secs": [
+     "5",
+     15
+    ],
+    "watts": [
+     1,
+     2
+    ]
+   }
+  },
+  "expected": {
+   "15s": 2
+  }
+ },
+ {
+  "name": "power_curve_keine_liste",
+  "fn": "power_curve_from_response",
+  "input": {
+   "response": {
+    "secs": 5
+   }
+  },
+  "expected": {}
+ },
+ {
+  "name": "power_curve_leer",
+  "fn": "power_curve_from_response",
+  "input": {
+   "response": {}
+  },
+  "expected": {}
+ },
+ {
+  "name": "power_curve_keine_map",
+  "fn": "power_curve_from_response",
+  "input": {
+   "response": [
+    1,
+    2
+   ]
+  },
+  "expected": {}
+ },
+ {
+  "name": "is_permanent_absence_404",
+  "fn": "is_permanent_absence",
+  "input": {
+   "status": 404,
+   "kind": "api"
+  },
+  "expected": true
+ },
+ {
+  "name": "is_permanent_absence_422",
+  "fn": "is_permanent_absence",
+  "input": {
+   "status": 422,
+   "kind": "api"
+  },
+  "expected": true
+ },
+ {
+  "name": "is_permanent_absence_500",
+  "fn": "is_permanent_absence",
+  "input": {
+   "status": 500,
+   "kind": "api"
+  },
+  "expected": false
+ },
+ {
+  "name": "is_permanent_absence_429",
+  "fn": "is_permanent_absence",
+  "input": {
+   "status": 429,
+   "kind": "api"
+  },
+  "expected": false
+ },
+ {
+  "name": "is_permanent_absence_ohne_status",
+  "fn": "is_permanent_absence",
+  "input": {
+   "status": null,
+   "kind": "api"
+  },
+  "expected": false
+ },
+ {
+  "name": "is_permanent_absence_netz",
+  "fn": "is_permanent_absence",
+  "input": {
+   "status": null,
+   "kind": "other"
+  },
+  "expected": false
+ },
+ {
+  "name": "is_permanent_absence_kein_fehler",
+  "fn": "is_permanent_absence",
+  "input": {
+   "status": null,
+   "kind": "none"
+  },
+  "expected": false
+ },
+ {
+  "name": "parse_pace_minsec",
+  "fn": "parse_pace_to_speed",
+  "input": {
+   "text": "4:30"
+  },
+  "expected": 3.7037037037037037
+ },
+ {
+  "name": "parse_pace_sekunden",
+  "fn": "parse_pace_to_speed",
+  "input": {
+   "text": "270"
+  },
+  "expected": 3.7037037037037037
+ },
+ {
+  "name": "parse_pace_komma",
+  "fn": "parse_pace_to_speed",
+  "input": {
+   "text": "4,5"
+  },
+  "expected": 250.0
+ },
+ {
+  "name": "parse_pace_leer",
+  "fn": "parse_pace_to_speed",
+  "input": {
+   "text": ""
+  },
+  "expected": null
+ },
+ {
+  "name": "parse_pace_kaputt",
+  "fn": "parse_pace_to_speed",
+  "input": {
+   "text": "x:y"
+  },
+  "expected": null
+ },
+ {
+  "name": "parse_pace_null",
+  "fn": "parse_pace_to_speed",
+  "input": {
+   "text": "0"
+  },
+  "expected": null
+ },
+ {
+  "name": "age_from_birthdate_vor_geburtstag",
+  "fn": "age_from_birthdate",
+  "input": {
+   "birthdate": "1990-12-16",
+   "today": "2026-12-15"
+  },
+  "expected": 35
+ },
+ {
+  "name": "age_from_birthdate_am_tag",
+  "fn": "age_from_birthdate",
+  "input": {
+   "birthdate": "1990-12-15",
+   "today": "2026-12-15"
+  },
+  "expected": 36
+ },
+ {
+  "name": "age_from_birthdate_kaputt",
+  "fn": "age_from_birthdate",
+  "input": {
+   "birthdate": null,
+   "today": "2026-12-15"
+  },
+  "expected": null
+ }
+]

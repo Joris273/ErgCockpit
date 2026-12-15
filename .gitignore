@@ -1,0 +1,20 @@
+*.iml
+.gradle/
+.kotlin/
+.idea/
+/local.properties
+build/
+/release/
+/captures
+.DS_Store
+*.apk
+*.aab
+*.keystore
+*.jks
+signing.properties
+__pycache__/
+# Ausgabe der VS-Code-Java-Erweiterung
+bin/
+.vscode/
+# lokales Arbeitsprotokoll, nicht öffentlich
+/docs/state.md

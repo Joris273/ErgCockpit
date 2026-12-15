@@ -1,0 +1,221 @@
+package de.ergcockpit.core.workout
+
+import de.ergcockpit.core.domain.Workout
+import de.ergcockpit.core.domain.WorkoutStep
+import kotlin.math.max
+
+enum class PlayerStatus { READY, RUNNING, PAUSED, FINISHED }
+
+sealed interface PlayerEvent {
+    /** Ein neuer Schritt beginnt (auch nach manuellem Sprung). */
+    data class StepStarted(val index: Int, val manual: Boolean) : PlayerEvent
+
+    /** Noch [secondsLeft] Sekunden bis zum Schrittwechsel oder – im letzten Schritt – bis zum Ende (5 … 1). */
+    data class Countdown(val secondsLeft: Int) : PlayerEvent
+
+    data object Finished : PlayerEvent
+}
+
+/** Momentaufnahme des Players für Anzeige und Regelung. */
+data class PlayerSnapshot(
+    val status: PlayerStatus,
+    val stepIndex: Int,
+    val stepCount: Int,
+    val step: WorkoutStep?,
+    val elapsedInStepS: Int,
+    /** aktuelle Schrittdauer inkl. Verlängerung; `null` bei offenem Schritt */
+    val stepDurationS: Int?,
+    val remainingInStepS: Int?,
+    val totalElapsedS: Int,
+    val totalRemainingS: Int?,
+    /** Sollleistung laut Workout ohne Bias */
+    val planTargetW: Double?,
+    /** Sollleistung inkl. manuellem Bias – Eingang der HR+-Regelung */
+    val baseTargetW: Double?,
+    val nextStep: WorkoutStep?,
+    val nextTargetW: Double?,
+    val biasPercent: Double,
+    val biasWatts: Double,
+)
+
+/**
+ * Spielt ein strukturiertes Workout im Sekundentakt ab.
+ *
+ * Der Player kennt keine Uhr: [tick] schreibt genau eine Sekunde fort, wenn das Workout läuft.
+ * Dadurch ist der Ablauf mit virtueller Zeit prüfbar und Pausen kosten keine Workout-Zeit.
+ */
+class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
+
+    private val steps = workout.steps
+    private val extraSeconds = IntArray(steps.size)
+
+    var status: PlayerStatus = PlayerStatus.READY
+        private set
+    var stepIndex: Int = 0
+        private set
+    var elapsedInStepS: Int = 0
+        private set
+    var totalElapsedS: Int = 0
+        private set
+
+    /** Bias in Prozent der Sollleistung (wirkt auf alle Schritte) */
+    var biasPercent: Double = 0.0
+        private set
+
+    /** Bias in Watt (wirkt auf alle Schritte) */
+    var biasWatts: Double = 0.0
+        private set
+
+    /** manuelle Sollleistung für offene Schritte (freier ERG-Modus) */
+    var manualTargetW: Double? = null
+
+    private val currentStep: WorkoutStep? get() = steps.getOrNull(stepIndex)
+
+    fun stepDurationS(index: Int): Int = steps[index].durationS + extraSeconds[index]
+
+    fun start(): List<PlayerEvent> {
+        if (status != PlayerStatus.READY) return emptyList()
+        if (steps.isEmpty()) {
+            status = PlayerStatus.FINISHED
+            return listOf(PlayerEvent.Finished)
+        }
+        status = PlayerStatus.RUNNING
+        return listOf(PlayerEvent.StepStarted(0, manual = false))
+    }
+
+    fun pause() {
+        if (status == PlayerStatus.RUNNING) status = PlayerStatus.PAUSED
+    }
+
+    fun resume() {
+        if (status == PlayerStatus.PAUSED) status = PlayerStatus.RUNNING
+    }
+
+    fun stop(): List<PlayerEvent> {
+        if (status == PlayerStatus.FINISHED) return emptyList()
+        status = PlayerStatus.FINISHED
+        return listOf(PlayerEvent.Finished)
+    }
+
+    /** Schreibt eine Sekunde fort; ohne Wirkung, wenn pausiert oder beendet. */
+    fun tick(): List<PlayerEvent> {
+        if (status != PlayerStatus.RUNNING) return emptyList()
+        val step = currentStep ?: return stop()
+        elapsedInStepS++
+        totalElapsedS++
+        if (step.openEnded) return emptyList()
+        val remaining = stepDurationS(stepIndex) - elapsedInStepS
+        return when {
+            remaining <= 0 -> advance(manual = false)
+            remaining <= COUNTDOWN_SECONDS -> listOf(PlayerEvent.Countdown(remaining))
+            else -> emptyList()
+        }
+    }
+
+    /** Springt zum nächsten Schritt; im letzten Schritt endet das Workout. */
+    fun skipForward(): List<PlayerEvent> {
+        if (status == PlayerStatus.FINISHED || status == PlayerStatus.READY) return emptyList()
+        return advance(manual = true)
+    }
+
+    /** Startet den laufenden Schritt neu; kurz nach Schrittbeginn geht es einen Schritt zurück. */
+    fun skipBack(): List<PlayerEvent> {
+        if (status == PlayerStatus.FINISHED || status == PlayerStatus.READY) return emptyList()
+        if (elapsedInStepS <= RESTART_GRACE_SECONDS && stepIndex > 0) stepIndex--
+        elapsedInStepS = 0
+        return listOf(PlayerEvent.StepStarted(stepIndex, manual = true))
+    }
+
+    /** Springt direkt zu einem Schritt (z. B. zum Ausfahren nach einem Stufentest). */
+    fun jumpTo(index: Int): List<PlayerEvent> {
+        if (status == PlayerStatus.FINISHED || status == PlayerStatus.READY) return emptyList()
+        if (index !in steps.indices) return emptyList()
+        stepIndex = index
+        elapsedInStepS = 0
+        return listOf(PlayerEvent.StepStarted(stepIndex, manual = true))
+    }
+
+    /**
+     * Verlängert (positiv) oder verkürzt (negativ) den laufenden Schritt.
+     * Beim Verkürzen bleiben mindestens [MIN_REMAINING_SECONDS] Sekunden Restzeit.
+     */
+    fun adjustCurrentStep(deltaSeconds: Int) {
+        val step = currentStep ?: return
+        if (step.openEnded || status == PlayerStatus.FINISHED) return
+        val current = stepDurationS(stepIndex)
+        val minimum = max(1, elapsedInStepS + MIN_REMAINING_SECONDS)
+        val target = max(minimum, current + deltaSeconds)
+        // Liegt die Restzeit schon unter dem Minimum, wird nicht weiter verkürzt.
+        val newDuration = if (deltaSeconds < 0 && current < minimum) current else target
+        extraSeconds[stepIndex] = newDuration - step.durationS
+    }
+
+    fun adjustBiasPercent(delta: Double) {
+        biasPercent = (biasPercent + delta).coerceIn(-50.0, 50.0)
+    }
+
+    fun adjustBiasWatts(delta: Double) {
+        biasWatts = (biasWatts + delta).coerceIn(-300.0, 300.0)
+    }
+
+    fun resetBias() {
+        biasPercent = 0.0
+        biasWatts = 0.0
+    }
+
+    fun snapshot(): PlayerSnapshot {
+        val step = currentStep
+        val duration = step?.takeIf { !it.openEnded }?.let { stepDurationS(stepIndex) }
+        val remainingInStep = duration?.let { max(0, it - elapsedInStepS) }
+        val laterOpen = steps.drop(stepIndex + 1).any { it.openEnded }
+        val totalRemaining = if (step == null || status == PlayerStatus.FINISHED) {
+            0
+        } else if (remainingInStep == null || laterOpen) {
+            null
+        } else {
+            remainingInStep + (stepIndex + 1..steps.lastIndex).sumOf { stepDurationS(it) }
+        }
+        val plan = step?.let { planTarget(it, stepIndex, elapsedInStepS.toDouble()) }
+        val next = steps.getOrNull(stepIndex + 1)
+        return PlayerSnapshot(
+            status = status,
+            stepIndex = stepIndex,
+            stepCount = steps.size,
+            step = step,
+            elapsedInStepS = elapsedInStepS,
+            stepDurationS = duration,
+            remainingInStepS = remainingInStep,
+            totalElapsedS = totalElapsedS,
+            totalRemainingS = totalRemaining,
+            planTargetW = plan,
+            baseTargetW = plan?.let { withBias(it) },
+            nextStep = next,
+            nextTargetW = next?.let { planTarget(it, stepIndex + 1, 0.0) }?.let { withBias(it) },
+            biasPercent = biasPercent,
+            biasWatts = biasWatts,
+        )
+    }
+
+    private fun planTarget(step: WorkoutStep, index: Int, elapsedS: Double): Double? {
+        if (step.openEnded && manualTargetW != null) return manualTargetW
+        return step.targetW(elapsedS, ftpW, stepDurationS(index))
+    }
+
+    private fun withBias(planW: Double): Double = max(0.0, planW * (1.0 + biasPercent / 100.0) + biasWatts)
+
+    private fun advance(manual: Boolean): List<PlayerEvent> {
+        if (stepIndex >= steps.lastIndex) {
+            status = PlayerStatus.FINISHED
+            return listOf(PlayerEvent.Finished)
+        }
+        stepIndex++
+        elapsedInStepS = 0
+        return listOf(PlayerEvent.StepStarted(stepIndex, manual))
+    }
+
+    companion object {
+        const val COUNTDOWN_SECONDS = 5
+        const val RESTART_GRACE_SECONDS = 5
+        const val MIN_REMAINING_SECONDS = 5
+    }
+}

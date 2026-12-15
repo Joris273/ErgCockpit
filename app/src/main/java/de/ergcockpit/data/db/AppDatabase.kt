@@ -1,0 +1,144 @@
+package de.ergcockpit.data.db
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Update
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface SessionDao {
+    @Insert
+    suspend fun insert(session: SessionEntity): Long
+
+    @Update
+    suspend fun update(session: SessionEntity)
+
+    @Query("SELECT * FROM session WHERE id = :id")
+    suspend fun byId(id: Long): SessionEntity?
+
+    @Query("SELECT * FROM session ORDER BY startMs DESC")
+    fun observeAll(): Flow<List<SessionEntity>>
+
+    @Query("SELECT * FROM session WHERE status = 'RUNNING' ORDER BY startMs DESC")
+    suspend fun unfinished(): List<SessionEntity>
+
+    @Query("UPDATE session SET lastStepIndex = :stepIndex, durationS = :durationS WHERE id = :id")
+    suspend fun progress(id: Long, stepIndex: Int, durationS: Int)
+
+    @Query("DELETE FROM session WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface RecordingDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSamples(rows: List<SampleEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRr(rows: List<RrEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMarks(rows: List<ArtifactMarkEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLaps(rows: List<LapEntity>)
+
+    @Insert
+    suspend fun insertSnapshots(rows: List<EcgSnapshotEntity>)
+
+    @Query("SELECT * FROM sample WHERE sessionId = :sessionId ORDER BY idx")
+    suspend fun samples(sessionId: Long): List<SampleEntity>
+
+    @Query("SELECT * FROM rr_interval WHERE sessionId = :sessionId ORDER BY idx")
+    suspend fun rr(sessionId: Long): List<RrEntity>
+
+    @Query("SELECT * FROM artifact_mark WHERE sessionId = :sessionId")
+    suspend fun marks(sessionId: Long): List<ArtifactMarkEntity>
+
+    @Query("SELECT * FROM lap WHERE sessionId = :sessionId ORDER BY idx")
+    suspend fun laps(sessionId: Long): List<LapEntity>
+
+    @Query("SELECT * FROM ecg_snapshot WHERE sessionId = :sessionId ORDER BY eventTimeMs")
+    suspend fun snapshots(sessionId: Long): List<EcgSnapshotEntity>
+}
+
+@Dao
+interface WorkoutDao {
+    @Upsert
+    suspend fun upsert(rows: List<WorkoutEntity>)
+
+    @Query("SELECT * FROM workout ORDER BY plannedDate IS NULL, plannedDate, name")
+    fun observeAll(): Flow<List<WorkoutEntity>>
+
+    @Query("SELECT * FROM workout WHERE id = :id")
+    suspend fun byId(id: String): WorkoutEntity?
+
+    @Query("DELETE FROM workout WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM workout WHERE fromCalendar = 1")
+    suspend fun clearCalendar()
+}
+
+@Dao
+interface UploadDao {
+    @Upsert
+    suspend fun upsert(row: UploadEntity)
+
+    @Query("SELECT * FROM upload WHERE sessionId = :sessionId")
+    fun observe(sessionId: Long): Flow<List<UploadEntity>>
+
+    @Query("SELECT * FROM upload")
+    fun observeAll(): Flow<List<UploadEntity>>
+
+    @Query("SELECT * FROM upload WHERE sessionId = :sessionId AND target = :target")
+    suspend fun find(sessionId: Long, target: String): UploadEntity?
+
+    /** nach einem App-Abbruch hängen gebliebene Uploads wieder als offen markieren */
+    @Query("UPDATE upload SET status = 'PENDING' WHERE status = 'RUNNING'")
+    suspend fun resetRunning()
+
+    @Query("SELECT * FROM upload WHERE status = 'PENDING'")
+    suspend fun pending(): List<UploadEntity>
+}
+
+@Dao
+interface EventLogDao {
+    @Insert
+    suspend fun insert(row: EventLogEntity)
+
+    @Query("SELECT * FROM event_log ORDER BY id DESC LIMIT :limit")
+    fun recent(limit: Int): Flow<List<EventLogEntity>>
+
+    @Query("DELETE FROM event_log WHERE id < (SELECT MAX(id) FROM event_log) - :keep")
+    suspend fun prune(keep: Int)
+}
+
+@Database(
+    entities = [
+        SessionEntity::class, SampleEntity::class, RrEntity::class, ArtifactMarkEntity::class,
+        LapEntity::class, EcgSnapshotEntity::class, WorkoutEntity::class, UploadEntity::class,
+        EventLogEntity::class,
+    ],
+    version = 1,
+    exportSchema = true,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun sessions(): SessionDao
+    abstract fun recording(): RecordingDao
+    abstract fun workouts(): WorkoutDao
+    abstract fun uploads(): UploadDao
+    abstract fun eventLog(): EventLogDao
+
+    companion object {
+        fun create(context: Context): AppDatabase =
+            Room.databaseBuilder(context, AppDatabase::class.java, "ergcockpit.db").build()
+    }
+}

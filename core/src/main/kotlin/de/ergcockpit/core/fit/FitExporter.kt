@@ -1,0 +1,279 @@
+package de.ergcockpit.core.fit
+
+import com.garmin.fit.Activity
+import com.garmin.fit.ActivityMesg
+import com.garmin.fit.DateTime
+import com.garmin.fit.DeveloperDataIdMesg
+import com.garmin.fit.DeveloperField
+import com.garmin.fit.DeviceInfoMesg
+import com.garmin.fit.Event
+import com.garmin.fit.EventMesg
+import com.garmin.fit.EventType
+import com.garmin.fit.FieldDescriptionMesg
+import com.garmin.fit.FileEncoder
+import com.garmin.fit.FileIdMesg
+import com.garmin.fit.Fit
+import com.garmin.fit.FitBaseType
+import com.garmin.fit.HrvMesg
+import com.garmin.fit.LapMesg
+import com.garmin.fit.LapTrigger
+import com.garmin.fit.Manufacturer
+import com.garmin.fit.MesgNum
+import com.garmin.fit.RecordMesg
+import com.garmin.fit.SessionMesg
+import com.garmin.fit.SessionTrigger
+import com.garmin.fit.Sport
+import com.garmin.fit.SubSport
+import de.ergcockpit.core.dsp.RrBeat
+import de.ergcockpit.core.engine.LapMark
+import de.ergcockpit.core.engine.RangeStats
+import de.ergcockpit.core.engine.RideSample
+import de.ergcockpit.core.engine.RideSummary
+import java.io.File
+import java.util.Date
+import kotlin.math.roundToInt
+
+/**
+ * Namen und Kennungen der Developer-Felder in den `record`-Nachrichten.
+ *
+ * Intervals.icu erkennt DFA a1 am Feldnamen der Connect-IQ-App alphaHRV. Belegt ist `Alpha1`
+ * (Aussage des Intervals.icu-Entwicklers im Forum). `Artifacts` schreiben auch andere Apps unter
+ * diesem Namen. Für die Atemfrequenz gibt es keinen belegten Entwicklerfeld-Namen; sie steht
+ * deshalb zusätzlich im nativen FIT-Feld `enhanced_respiration_rate`.
+ */
+object DevFields {
+    const val ALPHA1 = "Alpha1"
+    const val ARTIFACTS = "Artifacts"
+    const val RESPIRATION = "RespRate"
+
+    const val ALPHA1_NUM: Short = 0
+    const val ARTIFACTS_NUM: Short = 1
+    const val RESPIRATION_NUM: Short = 2
+
+    /**
+     * Feste Anwendungskennung von ErgCockpit (16 Byte, zufällig gewählt).
+     * Nur Werte unter 0x80: das Java-FIT-SDK schreibt größere Bytes als „ungültig“ (0xFF).
+     */
+    val APPLICATION_ID: ByteArray = byteArrayOf(
+        0x7C, 0x1E, 0x5A, 0x13, 0x4B, 0x20, 0x4D, 0x6F,
+        0x21, 0x58, 0x0E, 0x43, 0x1D, 0x42, 0x61, 0x37,
+    )
+}
+
+/** Alles, was für die FIT-Datei einer Einheit nötig ist. */
+data class RideExport(
+    val name: String,
+    val samples: List<RideSample>,
+    /** alle Roh-R-R-Intervalle, auch die als Artefakt markierten */
+    val beats: List<RrBeat>,
+    val laps: List<LapMark>,
+    val ftpW: Int,
+    /** `true` = sub_sport virtual_activity statt indoor_cycling */
+    val virtualActivity: Boolean = false,
+    val appVersion: Int = 100,
+)
+
+/**
+ * Schreibt eine Einheit als FIT-Aktivitätsdatei (Protokoll 2.0, wegen der Developer-Felder).
+ *
+ * Aufbau: file_id, device_info, developer_data_id, field_description ×3, Timer-Start,
+ * `record` je Sekunde mit eingestreuten `hrv`-Nachrichten, `lap` je Runde, Timer-Stopp,
+ * `session`, `activity`. Es werden keine Positionsfelder geschrieben.
+ */
+object FitExporter {
+
+    private const val HRV_VALUES_PER_MESSAGE = 5
+    private const val PAUSE_GAP_MS = 1500L
+
+    fun write(file: File, ride: RideExport) {
+        require(ride.samples.isNotEmpty()) { "Einheit ohne Samples" }
+        val samples = ride.samples
+        val session = RideSummary.of(samples, ftpW = ride.ftpW)!!
+        val encoder = FileEncoder(file, Fit.ProtocolVersion.V2_0)
+        try {
+            encoder.write(fileId(session.startMs))
+            encoder.write(deviceInfo(session.startMs, ride.appVersion))
+
+            val developerId = DeveloperDataIdMesg().apply {
+                DevFields.APPLICATION_ID.forEachIndexed { i, b -> setApplicationId(i, b) }
+                developerDataIndex = 0
+                applicationVersion = ride.appVersion.toLong()
+            }
+            encoder.write(developerId)
+            val alphaDesc = fieldDescription(DevFields.ALPHA1_NUM, DevFields.ALPHA1, "")
+            val artifactsDesc = fieldDescription(DevFields.ARTIFACTS_NUM, DevFields.ARTIFACTS, "%")
+            val respirationDesc = fieldDescription(DevFields.RESPIRATION_NUM, DevFields.RESPIRATION, "brpm")
+            encoder.write(alphaDesc)
+            encoder.write(artifactsDesc)
+            encoder.write(respirationDesc)
+
+            encoder.write(timerEvent(session.startMs, EventType.START))
+
+            val beats = ride.beats.sortedBy { it.timeMs }
+            var beatIndex = 0
+            val pending = ArrayList<Float>(HRV_VALUES_PER_MESSAGE)
+            fun flushHrv() {
+                if (pending.isEmpty()) return
+                val mesg = HrvMesg()
+                pending.forEachIndexed { i, v -> mesg.setTime(i, v) }
+                encoder.write(mesg)
+                pending.clear()
+            }
+
+            val lapStats = RideSummary.laps(samples, ride.laps.ifEmpty { listOf(LapMark(0, 0, ride.name, false)) }, ride.ftpW)
+            val lapEnds = HashMap<Int, Pair<Int, RangeStats>>()
+            lapStats.forEachIndexed { i, (mark, stats) ->
+                val end = lapStats.getOrNull(i + 1)?.first?.startSampleIndex ?: samples.size
+                lapEnds[end - 1] = i to stats
+                check(mark.startSampleIndex < end)
+            }
+
+            for ((i, sample) in samples.withIndex()) {
+                if (i > 0 && sample.timeMs - samples[i - 1].timeMs > PAUSE_GAP_MS) {
+                    // Pause: Timer anhalten und zum nächsten Sample wieder starten.
+                    encoder.write(timerEvent(samples[i - 1].timeMs, EventType.STOP_ALL))
+                    encoder.write(timerEvent(sample.timeMs - 1000, EventType.START))
+                }
+                val record = RecordMesg().apply {
+                    timestamp = fitTime(sample.timeMs)
+                    sample.powerW?.let { power = it.coerceIn(0, 65534) }
+                    sample.heartRate?.let { heartRate = it.coerceIn(0, 254).toShort() }
+                    sample.cadence?.let { cadence = it.coerceIn(0, 254).toShort() }
+                    enhancedSpeed = sample.speedMs.toFloat()
+                    distance = sample.distanceM.toFloat()
+                    sample.respiration?.let { enhancedRespirationRate = it.toFloat() }
+                }
+                sample.alpha1?.let { record.addDeveloperField(developerValue(alphaDesc, developerId, it)) }
+                sample.artifactPct?.let { record.addDeveloperField(developerValue(artifactsDesc, developerId, it)) }
+                sample.respiration?.let { record.addDeveloperField(developerValue(respirationDesc, developerId, it)) }
+                encoder.write(record)
+
+                // R-R-Intervalle bis zu diesem Zeitpunkt, in Sekunden, höchstens fünf je Nachricht
+                while (beatIndex < beats.size && beats[beatIndex].timeMs <= sample.timeMs) {
+                    val rr = beats[beatIndex++].rrMs
+                    if (rr.isFinite() && rr > 0.0 && rr < 65_000.0) {
+                        pending.add((rr / 1000.0).toFloat())
+                        if (pending.size == HRV_VALUES_PER_MESSAGE) flushHrv()
+                    }
+                }
+                flushHrv()
+
+                lapEnds[i]?.let { (lapIndex, stats) ->
+                    val mark = lapStats[lapIndex].first
+                    encoder.write(lap(lapIndex, stats, mark.manual, last = i == samples.lastIndex))
+                }
+            }
+
+            encoder.write(timerEvent(session.endMs, EventType.STOP_ALL))
+            encoder.write(session(session, ride, lapStats.size))
+            encoder.write(
+                ActivityMesg().apply {
+                    timestamp = fitTime(session.endMs)
+                    totalTimerTime = session.timerS.toFloat()
+                    numSessions = 1
+                    type = Activity.MANUAL
+                    event = Event.ACTIVITY
+                    eventType = EventType.STOP
+                },
+            )
+        } finally {
+            encoder.close()
+        }
+    }
+
+    private fun fitTime(epochMs: Long) = DateTime(Date(epochMs))
+
+    private fun fileId(startMs: Long) = FileIdMesg().apply {
+        type = com.garmin.fit.File.ACTIVITY
+        manufacturer = Manufacturer.DEVELOPMENT
+        product = 1
+        serialNumber = 1L
+        timeCreated = fitTime(startMs)
+    }
+
+    private fun deviceInfo(startMs: Long, appVersion: Int) = DeviceInfoMesg().apply {
+        timestamp = fitTime(startMs)
+        deviceIndex = 0
+        manufacturer = Manufacturer.DEVELOPMENT
+        product = 1
+        productName = "ErgCockpit"
+        softwareVersion = appVersion / 100f
+    }
+
+    private fun fieldDescription(number: Short, name: String, units: String) = FieldDescriptionMesg().apply {
+        developerDataIndex = 0
+        fieldDefinitionNumber = number
+        fitBaseTypeId = FitBaseType.FLOAT32
+        setFieldName(0, name)
+        setUnits(0, units)
+        nativeMesgNum = MesgNum.RECORD
+    }
+
+    private fun developerValue(description: FieldDescriptionMesg, id: DeveloperDataIdMesg, value: Double): DeveloperField =
+        DeveloperField(description, id).apply { setValue(value.toFloat()) }
+
+    private fun timerEvent(timeMs: Long, type: EventType) = EventMesg().apply {
+        timestamp = fitTime(timeMs)
+        event = Event.TIMER
+        eventType = type
+    }
+
+    private fun lap(index: Int, s: RangeStats, manual: Boolean, last: Boolean) = LapMesg().apply {
+        messageIndex = index
+        timestamp = fitTime(s.endMs)
+        startTime = fitTime(s.startMs)
+        totalElapsedTime = s.elapsedS.toFloat()
+        totalTimerTime = s.timerS.toFloat()
+        totalDistance = s.distanceM.toFloat()
+        enhancedAvgSpeed = s.avgSpeedMs.toFloat()
+        enhancedMaxSpeed = s.maxSpeedMs.toFloat()
+        s.avgPowerW?.let { avgPower = it.roundToInt() }
+        s.maxPowerW?.let { maxPower = it }
+        s.normalizedPowerW?.let { normalizedPower = it.roundToInt() }
+        s.avgHeartRate?.let { avgHeartRate = it.roundToInt().toShort() }
+        s.maxHeartRate?.let { maxHeartRate = it.toShort() }
+        s.avgCadence?.let { avgCadence = it.roundToInt().toShort() }
+        totalWork = (s.workKj * 1000.0).toLong()
+        event = Event.LAP
+        eventType = EventType.STOP
+        lapTrigger = when {
+            manual -> LapTrigger.MANUAL
+            last -> LapTrigger.SESSION_END
+            else -> LapTrigger.TIME
+        }
+        sport = Sport.CYCLING
+    }
+
+    private fun session(s: RangeStats, ride: RideExport, lapCount: Int) = SessionMesg().apply {
+        messageIndex = 0
+        timestamp = fitTime(s.endMs)
+        startTime = fitTime(s.startMs)
+        totalElapsedTime = s.elapsedS.toFloat()
+        totalTimerTime = s.timerS.toFloat()
+        totalDistance = s.distanceM.toFloat()
+        enhancedAvgSpeed = s.avgSpeedMs.toFloat()
+        enhancedMaxSpeed = s.maxSpeedMs.toFloat()
+        s.avgPowerW?.let { avgPower = it.roundToInt() }
+        s.maxPowerW?.let { maxPower = it }
+        s.normalizedPowerW?.let { np ->
+            normalizedPower = np.roundToInt()
+            if (ride.ftpW > 0) {
+                val intensity = np / ride.ftpW
+                intensityFactor = intensity.toFloat()
+                trainingStressScore = (s.timerS * np * intensity / (ride.ftpW * 3600.0) * 100.0).toFloat()
+            }
+        }
+        if (ride.ftpW > 0) thresholdPower = ride.ftpW
+        s.avgHeartRate?.let { avgHeartRate = it.roundToInt().toShort() }
+        s.maxHeartRate?.let { maxHeartRate = it.toShort() }
+        s.avgCadence?.let { avgCadence = it.roundToInt().toShort() }
+        totalWork = (s.workKj * 1000.0).toLong()
+        sport = Sport.CYCLING
+        subSport = if (ride.virtualActivity) SubSport.VIRTUAL_ACTIVITY else SubSport.INDOOR_CYCLING
+        firstLapIndex = 0
+        numLaps = lapCount
+        event = Event.SESSION
+        eventType = EventType.STOP
+        trigger = SessionTrigger.ACTIVITY_END
+    }
+}

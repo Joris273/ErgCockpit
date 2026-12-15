@@ -1,0 +1,366 @@
+[
+ {
+  "fn": "float",
+  "input": "1.5",
+  "expected": "1.5"
+ },
+ {
+  "fn": "float",
+  "input": " 2 ",
+  "expected": "2.0"
+ },
+ {
+  "fn": "float",
+  "input": "1,5",
+  "expected": null
+ },
+ {
+  "fn": "float",
+  "input": "1_000.5",
+  "expected": "1000.5"
+ },
+ {
+  "fn": "float",
+  "input": "-3",
+  "expected": "-3.0"
+ },
+ {
+  "fn": "float",
+  "input": "+4",
+  "expected": "4.0"
+ },
+ {
+  "fn": "float",
+  "input": "1e3",
+  "expected": "1000.0"
+ },
+ {
+  "fn": "float",
+  "input": "inf",
+  "expected": "inf"
+ },
+ {
+  "fn": "float",
+  "input": "-inf",
+  "expected": "-inf"
+ },
+ {
+  "fn": "float",
+  "input": "nan",
+  "expected": "nan"
+ },
+ {
+  "fn": "float",
+  "input": "x",
+  "expected": null
+ },
+ {
+  "fn": "float",
+  "input": "",
+  "expected": null
+ },
+ {
+  "fn": "float",
+  "input": "1.",
+  "expected": "1.0"
+ },
+ {
+  "fn": "float",
+  "input": ".5",
+  "expected": "0.5"
+ },
+ {
+  "fn": "float",
+  "input": "1__0",
+  "expected": null
+ },
+ {
+  "fn": "int",
+  "input": "12",
+  "expected": "12"
+ },
+ {
+  "fn": "int",
+  "input": " 7 ",
+  "expected": "7"
+ },
+ {
+  "fn": "int",
+  "input": "+3",
+  "expected": "3"
+ },
+ {
+  "fn": "int",
+  "input": "1_000",
+  "expected": "1000"
+ },
+ {
+  "fn": "int",
+  "input": "12.0",
+  "expected": null
+ },
+ {
+  "fn": "int",
+  "input": "x",
+  "expected": null
+ },
+ {
+  "fn": "int",
+  "input": "",
+  "expected": null
+ },
+ {
+  "fn": "int",
+  "input": "-0",
+  "expected": "0"
+ },
+ {
+  "fn": "safe_float",
+  "input": 5,
+  "expected": "5.0"
+ },
+ {
+  "fn": "safe_int",
+  "input": 5,
+  "expected": "5"
+ },
+ {
+  "fn": "safe_float",
+  "input": 5.5,
+  "expected": "5.5"
+ },
+ {
+  "fn": "safe_int",
+  "input": 5.5,
+  "expected": "5"
+ },
+ {
+  "fn": "safe_float",
+  "input": "7.5",
+  "expected": "7.5"
+ },
+ {
+  "fn": "safe_int",
+  "input": "7.5",
+  "expected": "None"
+ },
+ {
+  "fn": "safe_float",
+  "input": "8",
+  "expected": "8.0"
+ },
+ {
+  "fn": "safe_int",
+  "input": "8",
+  "expected": "8"
+ },
+ {
+  "fn": "safe_float",
+  "input": " 9 ",
+  "expected": "9.0"
+ },
+ {
+  "fn": "safe_int",
+  "input": " 9 ",
+  "expected": "9"
+ },
+ {
+  "fn": "safe_float",
+  "input": "x",
+  "expected": "None"
+ },
+ {
+  "fn": "safe_int",
+  "input": "x",
+  "expected": "None"
+ },
+ {
+  "fn": "safe_float",
+  "input": true,
+  "expected": "None"
+ },
+ {
+  "fn": "safe_int",
+  "input": true,
+  "expected": "None"
+ },
+ {
+  "fn": "safe_float",
+  "input": null,
+  "expected": "None"
+ },
+ {
+  "fn": "safe_int",
+  "input": null,
+  "expected": "None"
+ },
+ {
+  "fn": "safe_float",
+  "input": "1_000",
+  "expected": "1000.0"
+ },
+ {
+  "fn": "safe_int",
+  "input": "1_000",
+  "expected": "1000"
+ },
+ {
+  "fn": "safe_float",
+  "input": "nan",
+  "expected": "None"
+ },
+ {
+  "fn": "safe_int",
+  "input": "nan",
+  "expected": "None"
+ },
+ {
+  "fn": "safe_float",
+  "input": 12.9,
+  "expected": "12.9"
+ },
+ {
+  "fn": "safe_int",
+  "input": 12.9,
+  "expected": "12"
+ },
+ {
+  "fn": "safe_float",
+  "input": -3.7,
+  "expected": "-3.7"
+ },
+ {
+  "fn": "safe_int",
+  "input": -3.7,
+  "expected": "-3"
+ },
+ {
+  "fn": "fmt_pace",
+  "input": 4.0,
+  "expected": "4:10/km"
+ },
+ {
+  "fn": "fmt_pace",
+  "input": 0.0,
+  "expected": "-"
+ },
+ {
+  "fn": "fmt_pace",
+  "input": 2.5,
+  "expected": "6:40/km"
+ },
+ {
+  "fn": "fmt_pace",
+  "input": 3.3333,
+  "expected": "5:00/km"
+ },
+ {
+  "fn": "format_duration",
+  "input": 0,
+  "expected": "0min"
+ },
+ {
+  "fn": "format_duration",
+  "input": 59,
+  "expected": "0min"
+ },
+ {
+  "fn": "format_duration",
+  "input": 60,
+  "expected": "1min"
+ },
+ {
+  "fn": "format_duration",
+  "input": 4500,
+  "expected": "1:15h"
+ },
+ {
+  "fn": "format_duration",
+  "input": 3600,
+  "expected": "1:00h"
+ },
+ {
+  "fn": "format_duration",
+  "input": 5400,
+  "expected": "1:30h"
+ },
+ {
+  "fn": "format_duration",
+  "input": 7261,
+  "expected": "2:01h"
+ },
+ {
+  "fn": "round0",
+  "input": 0.5,
+  "expected": "0"
+ },
+ {
+  "fn": "round2",
+  "input": 0.5,
+  "expected": "0.5"
+ },
+ {
+  "fn": "round0",
+  "input": 1.5,
+  "expected": "2"
+ },
+ {
+  "fn": "round2",
+  "input": 1.5,
+  "expected": "1.5"
+ },
+ {
+  "fn": "round0",
+  "input": 2.5,
+  "expected": "2"
+ },
+ {
+  "fn": "round2",
+  "input": 2.5,
+  "expected": "2.5"
+ },
+ {
+  "fn": "round0",
+  "input": -0.5,
+  "expected": "0"
+ },
+ {
+  "fn": "round2",
+  "input": -0.5,
+  "expected": "-0.5"
+ },
+ {
+  "fn": "round0",
+  "input": 2.675,
+  "expected": "3"
+ },
+ {
+  "fn": "round2",
+  "input": 2.675,
+  "expected": "2.67"
+ },
+ {
+  "fn": "fixed",
+  "input": 0.125,
+  "expected": "0.12",
+  "decimals": 2
+ },
+ {
+  "fn": "fixed",
+  "input": 2.5,
+  "expected": "2",
+  "decimals": 0
+ },
+ {
+  "fn": "fixed",
+  "input": -0.0001,
+  "expected": "-0.0",
+  "decimals": 1
+ },
+ {
+  "fn": "fixed",
+  "input": 1234.5678,
+  "expected": "1234.6",
+  "decimals": 1
+ }
+]

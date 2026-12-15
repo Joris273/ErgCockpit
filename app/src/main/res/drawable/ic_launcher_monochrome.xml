@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Leistungsbogen: 240 Grad, unten offen; das letzte Stück markiert die Grenze -->
+    <path
+        android:pathData="M33.22,68 A24,24 0 0 1 74.78,44"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFFFFF" />
+    <path
+        android:pathData="M77.18,49.79 A24,24 0 0 1 74.78,68"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFFFFF" />
+    <!-- EKG-Linie mit R-Zacke -->
+    <path
+        android:pathData="M36,58 L44,58 L47.5,53 L51,66 L55.5,39 L59.5,62 L62,58 L72,58"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeColor="#FFFFFF" /></vector>

@@ -1,0 +1,2648 @@
+[
+ {
+  "name": "auswahl_zeitraum_kategorie",
+  "type": "select",
+  "input": {
+   "events": [
+    {
+     "id": 1,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-14T07:00:00",
+     "name": "Gestern"
+    },
+    {
+     "id": 2,
+     "category": "workout",
+     "start_date_local": "2026-12-15T18:30:00",
+     "name": "Heute Kleinbuchstaben"
+    },
+    {
+     "id": 3,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-29T08:00:00",
+     "name": "Letzter Tag"
+    },
+    {
+     "id": 4,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-30T08:00:00",
+     "name": "Zu spaet"
+    },
+    {
+     "id": 5,
+     "category": "RACE_A",
+     "start_date_local": "2026-12-20T09:00:00",
+     "name": "Rennen"
+    },
+    {
+     "id": 6,
+     "category": "NOTE",
+     "start_date_local": "2026-12-20T09:00:00",
+     "name": "Notiz"
+    },
+    {
+     "id": 7,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-20",
+     "name": "Nur Datum"
+    },
+    {
+     "id": 8,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-20T10:00:00",
+     "name": "Alpha"
+    },
+    {
+     "id": 9,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-20T10:00:00",
+     "name": "Beta"
+    },
+    {
+     "id": 10,
+     "category": "WORKOUT",
+     "name": "Ohne Datum"
+    },
+    {
+     "id": 11,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-16T06:00:00",
+     "name": "Ümlaut Ö Ärger"
+    },
+    "kein Objekt"
+   ],
+   "oldest": "2026-12-15",
+   "newest": "2026-12-29"
+  },
+  "expected": [
+   {
+    "id": 2,
+    "category": "workout",
+    "start_date_local": "2026-12-15T18:30:00",
+    "name": "Heute Kleinbuchstaben"
+   },
+   {
+    "id": 11,
+    "category": "WORKOUT",
+    "start_date_local": "2026-12-16T06:00:00",
+    "name": "Ümlaut Ö Ärger"
+   },
+   {
+    "id": 7,
+    "category": "WORKOUT",
+    "start_date_local": "2026-12-20",
+    "name": "Nur Datum"
+   },
+   {
+    "id": 8,
+    "category": "WORKOUT",
+    "start_date_local": "2026-12-20T10:00:00",
+    "name": "Alpha"
+   },
+   {
+    "id": 9,
+    "category": "WORKOUT",
+    "start_date_local": "2026-12-20T10:00:00",
+    "name": "Beta"
+   },
+   {
+    "id": 3,
+    "category": "WORKOUT",
+    "start_date_local": "2026-12-29T08:00:00",
+    "name": "Letzter Tag"
+   }
+  ]
+ },
+ {
+  "name": "extract_rad_ftp_prozent",
+  "type": "extract",
+  "input": {
+   "event": {
+    "id": "ev-101",
+    "category": "WORKOUT",
+    "type": "Ride",
+    "indoor": true,
+    "start_date_local": "2026-12-16T17:45:00",
+    "name": "Schwelle | 3x8",
+    "description": "Einfahren\n```\nRampe\n```\nZügig|weiter",
+    "moving_time": null,
+    "joules": 1234567.0,
+    "icu_training_load": 96,
+    "icu_intensity": 84.5,
+    "target": "POWER",
+    "tags": [
+     "Schwelle",
+     "",
+     "Intervall"
+    ],
+    "icu_ftp": null,
+    "workout_doc": {
+     "duration": 4200,
+     "zoneTimes": [
+      {
+       "id": "Z1",
+       "secs": 900
+      },
+      {
+       "id": "Z2",
+       "secs": 1200
+      },
+      {
+       "id": "SS",
+       "secs": 300
+      },
+      {
+       "id": "Z4",
+       "secs": 1800
+      },
+      {
+       "id": "Z5",
+       "secs": 0
+      }
+     ],
+     "hrZoneTimes": [
+      600,
+      1200,
+      1500,
+      0
+     ],
+     "steps": [
+      {
+       "duration": 600,
+       "text": "Einrollen",
+       "warmup": true,
+       "power": {
+        "units": "%ftp",
+        "start": 50,
+        "end": 70
+       },
+       "ramp": true,
+       "cadence": {
+        "units": "rpm",
+        "value": 90
+       }
+      },
+      {
+       "reps": 3,
+       "steps": [
+        {
+         "duration": 480,
+         "power": {
+          "units": "%ftp",
+          "value": 95
+         },
+         "hr": {
+          "units": "%lthr",
+          "value": 88
+         }
+        },
+        {
+         "duration": 240,
+         "power": {
+          "units": "%ftp",
+          "value": 55
+         },
+         "until_lap_press": true
+        }
+       ]
+      },
+      {
+       "duration": 300,
+       "power": {
+        "units": "power_zone",
+        "value": 2
+       },
+       "text": "locker"
+      },
+      {
+       "duration": 180,
+       "power": {
+        "units": "w",
+        "value": 300
+       },
+       "maxeffort": true
+      },
+      {
+       "distance": 1500,
+       "freeride": true,
+       "text": "frei"
+      },
+      {
+       "duration": 120,
+       "power": {
+        "units": "%ftp",
+        "start": 40,
+        "end": 120
+       },
+       "ramp": true,
+       "_power": {
+        "units": "w",
+        "start": 100,
+        "end": 300
+       }
+      },
+      {
+       "duration": 600,
+       "cooldown": true,
+       "hr": {
+        "units": "%hr",
+        "start": 60,
+        "end": 70
+       }
+      }
+     ]
+    }
+   },
+   "profile": {
+    "cycling": {
+     "ftp": 250,
+     "ftp_outdoor": 250,
+     "ftp_indoor": 240,
+     "w_prime": 15000,
+     "p_max": 900,
+     "vo2max": 55.5,
+     "lthr": 165,
+     "weight_kg": 70.0,
+     "max_hr": 190,
+     "age": 40,
+     "power_zones": [
+      55,
+      75,
+      90,
+      105,
+      120,
+      150,
+      999
+     ],
+     "power_zone_names": [
+      "Aktiv",
+      "Grundlage",
+      "Tempo",
+      "Schwelle",
+      "VO2max",
+      "Anaerob",
+      "Neuromuskulär"
+     ],
+     "hr_zones": [
+      120,
+      140,
+      160,
+      175,
+      185
+     ],
+     "hr_zone_names": [
+      "Z1",
+      "Z2",
+      "Z3",
+      "Schwelle",
+      "Max"
+     ],
+     "sweet_spot_pct": [
+      88.0,
+      94.0
+     ]
+    },
+    "running": {
+     "run_ftp": 260,
+     "threshold_speed": 4.0,
+     "threshold_pace_sec_per_km": 250,
+     "lthr": 170,
+     "weight_kg": 70.0,
+     "max_hr": 195,
+     "age": 40,
+     "pace_zones": [
+      77.5,
+      87.7,
+      94.8,
+      103.3,
+      999
+     ],
+     "pace_zone_names": [
+      "Z1 Erholung",
+      "Z2 Grund",
+      "Z3 Tempo",
+      "Z4 Schwelle",
+      "Z5 Intervall"
+     ],
+     "hr_zones": [
+      130,
+      150,
+      165,
+      178,
+      190
+     ]
+    },
+    "body": {
+     "weight_kg": 70.0,
+     "weight_date": "2026-12-14",
+     "vo2max": 55.5
+    },
+    "sources": {
+     "weight": "Intervals.icu Wellness"
+    }
+   }
+  },
+  "expected": {
+   "id": "ev-101",
+   "date": "2026-12-16",
+   "weekday": "Mi",
+   "time": "17:45",
+   "sport": "cycling",
+   "type": "Ride",
+   "name": "Schwelle | 3x8",
+   "description": "Einfahren\n```\nRampe\n```\nZügig|weiter",
+   "indoor": true,
+   "duration_sec": 4200,
+   "distance_m": null,
+   "training_load": 96,
+   "intensity_factor": 0.845,
+   "work_kj": 1235,
+   "target": "POWER",
+   "tags": [
+    "Schwelle",
+    "Intervall"
+   ],
+   "refs": {
+    "ftp": 240.0,
+    "lthr": 165.0,
+    "max_hr": 190.0,
+    "threshold_speed": null
+   },
+   "bounds": {
+    "power": {
+     "Z1": [
+      0.0,
+      132.0,
+      "Aktiv"
+     ],
+     "Z2": [
+      132.0,
+      180.0,
+      "Grundlage"
+     ],
+     "Z3": [
+      180.0,
+      216.0,
+      "Tempo"
+     ],
+     "Z4": [
+      216.0,
+      252.0,
+      "Schwelle"
+     ],
+     "Z5": [
+      252.0,
+      288.0,
+      "VO2max"
+     ],
+     "Z6": [
+      288.0,
+      360.0,
+      "Anaerob"
+     ],
+     "Z7": [
+      360.0,
+      null,
+      "Neuromuskulär"
+     ]
+    },
+    "hr": {
+     "Z1": [
+      0.0,
+      120.0,
+      "Z1"
+     ],
+     "Z2": [
+      120.0,
+      140.0,
+      "Z2"
+     ],
+     "Z3": [
+      140.0,
+      160.0,
+      "Z3"
+     ],
+     "Z4": [
+      160.0,
+      175.0,
+      "Schwelle"
+     ],
+     "Z5": [
+      175.0,
+      185.0,
+      "Max"
+     ]
+    },
+    "pace": {}
+   },
+   "zone_names": {
+    "power": [
+     "Aktiv",
+     "Grundlage",
+     "Tempo",
+     "Schwelle",
+     "VO2max",
+     "Anaerob",
+     "Neuromuskulär"
+    ],
+    "hr": [
+     "Z1",
+     "Z2",
+     "Z3",
+     "Schwelle",
+     "Max"
+    ],
+    "pace": null
+   },
+   "steps": [
+    {
+     "number": "1",
+     "start_sec": 0,
+     "depth": 0,
+     "is_block": false,
+     "label": "Warm-up",
+     "reps": 1,
+     "length": "10min",
+     "relative": "50→70% FTP",
+     "absolute": "120→168 W",
+     "cadence": "90 rpm",
+     "note": "Einrollen"
+    },
+    {
+     "number": "2",
+     "start_sec": 600,
+     "depth": 0,
+     "is_block": true,
+     "label": "3× Wiederholung",
+     "reps": 3,
+     "length": "36min",
+     "relative": "",
+     "absolute": "",
+     "cadence": "",
+     "note": "je Durchgang 12min"
+    },
+    {
+     "number": "2.1",
+     "start_sec": 600,
+     "depth": 1,
+     "is_block": false,
+     "label": "Belastung",
+     "reps": 1,
+     "length": "8min",
+     "relative": "95% FTP · 88% LTHR",
+     "absolute": "228 W · 145 bpm",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "2.2",
+     "start_sec": 1080,
+     "depth": 1,
+     "is_block": false,
+     "label": "Erholung",
+     "reps": 1,
+     "length": "4min",
+     "relative": "55% FTP",
+     "absolute": "132 W",
+     "cadence": "",
+     "note": "bis Rundentaste"
+    },
+    {
+     "number": "3",
+     "start_sec": 2760,
+     "depth": 0,
+     "is_block": false,
+     "label": "Abschnitt",
+     "reps": 1,
+     "length": "5min",
+     "relative": "Z2",
+     "absolute": "132–180 W",
+     "cadence": "",
+     "note": "locker"
+    },
+    {
+     "number": "4",
+     "start_sec": 3060,
+     "depth": 0,
+     "is_block": false,
+     "label": "Maximalbelastung",
+     "reps": 1,
+     "length": "3min",
+     "relative": "300 W",
+     "absolute": "300 W",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "5",
+     "start_sec": 3240,
+     "depth": 0,
+     "is_block": false,
+     "label": "Freie Fahrt",
+     "reps": 1,
+     "length": "1.50 km",
+     "relative": "",
+     "absolute": "",
+     "cadence": "",
+     "note": "frei"
+    },
+    {
+     "number": "6",
+     "start_sec": null,
+     "depth": 0,
+     "is_block": false,
+     "label": "Rampe (Belastung)",
+     "reps": 1,
+     "length": "2min",
+     "relative": "40→120% FTP",
+     "absolute": "100→300 W",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "7",
+     "start_sec": null,
+     "depth": 0,
+     "is_block": false,
+     "label": "Cool-down",
+     "reps": 1,
+     "length": "10min",
+     "relative": "60–70% HFmax",
+     "absolute": "114–133 bpm",
+     "cadence": "",
+     "note": ""
+    }
+   ],
+   "structure": "10min 120→168 W · 3× (8min 228 W / 145 bpm / 4min 132 W) · 5min 132–180 W · 3min 300 W · 1.50 km frei · 2min 100→300 W · 10min 114–133 bpm",
+   "zone_times": {
+    "power": {
+     "Z1": 900,
+     "Z2": 1200,
+     "SS": 300,
+     "Z4": 1800,
+     "Z5": 0
+    },
+    "hr": {
+     "Z1": 600,
+     "Z2": 1200,
+     "Z3": 1500,
+     "Z4": 0
+    }
+   }
+  }
+ },
+ {
+  "name": "extract_lauf_pace",
+  "type": "extract",
+  "input": {
+   "event": {
+    "id": "ev-202",
+    "category": "WORKOUT",
+    "type": "Run",
+    "indoor": false,
+    "start_date_local": "2026-12-17T00:00:00",
+    "name": "Tempo",
+    "description": "",
+    "distance": 12500.0,
+    "icu_training_load": null,
+    "icu_intensity": 0.8,
+    "target": "pace",
+    "workout_doc": {
+     "steps": [
+      {
+       "duration": 900,
+       "warmup": true,
+       "pace": {
+        "units": "%pace",
+        "start": 70,
+        "end": 75
+       },
+       "hr": {
+        "units": "%hr",
+        "value": 75
+       }
+      },
+      {
+       "reps": 2,
+       "steps": [
+        {
+         "duration": 300,
+         "pace": {
+          "units": "%pace",
+          "value": 95
+         },
+         "_pace": {
+          "units": "pace",
+          "value": 240
+         }
+        },
+        {
+         "distance": 400,
+         "pace": {
+          "units": "%xyz",
+          "value": 110
+         },
+         "hr": {
+          "units": "bpm",
+          "start": 150,
+          "end": 170
+         }
+        }
+       ]
+      },
+      {
+       "duration": 600,
+       "cadence": {
+        "start": 160,
+        "end": 170
+       },
+       "freeride": true,
+       "text": "locker laufen"
+      },
+      {
+       "duration": 300,
+       "pace": {
+        "units": "%pace",
+        "value": 80
+       },
+       "ramp": true,
+       "maxeffort": false
+      }
+     ],
+     "zoneTimes": [
+      0,
+      300
+     ],
+     "paceZoneTimes": [
+      {
+       "id": "Z1",
+       "secs": 500
+      },
+      {
+       "id": "Z2",
+       "secs": 700
+      },
+      {
+       "id": "Z3",
+       "secs": 200
+      }
+     ]
+    }
+   },
+   "profile": {
+    "cycling": {
+     "ftp": 250,
+     "ftp_outdoor": 250,
+     "ftp_indoor": 240,
+     "w_prime": 15000,
+     "p_max": 900,
+     "vo2max": 55.5,
+     "lthr": 165,
+     "weight_kg": 70.0,
+     "max_hr": 190,
+     "age": 40,
+     "power_zones": [
+      55,
+      75,
+      90,
+      105,
+      120,
+      150,
+      999
+     ],
+     "power_zone_names": [
+      "Aktiv",
+      "Grundlage",
+      "Tempo",
+      "Schwelle",
+      "VO2max",
+      "Anaerob",
+      "Neuromuskulär"
+     ],
+     "hr_zones": [
+      120,
+      140,
+      160,
+      175,
+      185
+     ],
+     "hr_zone_names": [
+      "Z1",
+      "Z2",
+      "Z3",
+      "Schwelle",
+      "Max"
+     ],
+     "sweet_spot_pct": [
+      88.0,
+      94.0
+     ]
+    },
+    "running": {
+     "run_ftp": 260,
+     "threshold_speed": 4.0,
+     "threshold_pace_sec_per_km": 250,
+     "lthr": 170,
+     "weight_kg": 70.0,
+     "max_hr": 195,
+     "age": 40,
+     "pace_zones": [
+      77.5,
+      87.7,
+      94.8,
+      103.3,
+      999
+     ],
+     "pace_zone_names": [
+      "Z1 Erholung",
+      "Z2 Grund",
+      "Z3 Tempo",
+      "Z4 Schwelle",
+      "Z5 Intervall"
+     ],
+     "hr_zones": [
+      130,
+      150,
+      165,
+      178,
+      190
+     ]
+    },
+    "body": {
+     "weight_kg": 70.0,
+     "weight_date": "2026-12-14",
+     "vo2max": 55.5
+    },
+    "sources": {
+     "weight": "Intervals.icu Wellness"
+    }
+   }
+  },
+  "expected": {
+   "id": "ev-202",
+   "date": "2026-12-17",
+   "weekday": "Do",
+   "time": "",
+   "sport": "running",
+   "type": "Run",
+   "name": "Tempo",
+   "description": "",
+   "indoor": false,
+   "duration_sec": null,
+   "distance_m": 12500.0,
+   "training_load": null,
+   "intensity_factor": 0.8,
+   "work_kj": null,
+   "target": "PACE",
+   "tags": [],
+   "refs": {
+    "ftp": 260.0,
+    "lthr": 170.0,
+    "max_hr": 195.0,
+    "threshold_speed": 4.0
+   },
+   "bounds": {
+    "power": {},
+    "hr": {
+     "Z1": [
+      0.0,
+      130.0,
+      null
+     ],
+     "Z2": [
+      130.0,
+      150.0,
+      null
+     ],
+     "Z3": [
+      150.0,
+      165.0,
+      null
+     ],
+     "Z4": [
+      165.0,
+      178.0,
+      null
+     ],
+     "Z5": [
+      178.0,
+      190.0,
+      null
+     ]
+    },
+    "pace": {
+     "Z1": [
+      0.0,
+      3.1,
+      "Z1 Erholung"
+     ],
+     "Z2": [
+      3.1,
+      3.508,
+      "Z2 Grund"
+     ],
+     "Z3": [
+      3.508,
+      3.792,
+      "Z3 Tempo"
+     ],
+     "Z4": [
+      3.792,
+      4.132,
+      "Z4 Schwelle"
+     ],
+     "Z5": [
+      4.132,
+      null,
+      "Z5 Intervall"
+     ]
+    }
+   },
+   "zone_names": {
+    "power": null,
+    "hr": null,
+    "pace": [
+     "Z1 Erholung",
+     "Z2 Grund",
+     "Z3 Tempo",
+     "Z4 Schwelle",
+     "Z5 Intervall"
+    ]
+   },
+   "steps": [
+    {
+     "number": "1",
+     "start_sec": 0,
+     "depth": 0,
+     "is_block": false,
+     "label": "Warm-up",
+     "reps": 1,
+     "length": "15min",
+     "relative": "75% HFmax · 70–75% Schwellen-Pace",
+     "absolute": "146 bpm · 5:57/km–5:33/km",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "2",
+     "start_sec": 900,
+     "depth": 0,
+     "is_block": true,
+     "label": "2× Wiederholung",
+     "reps": 2,
+     "length": "-",
+     "relative": "",
+     "absolute": "",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "2.1",
+     "start_sec": 900,
+     "depth": 1,
+     "is_block": false,
+     "label": "Belastung",
+     "reps": 1,
+     "length": "5min",
+     "relative": "95% Schwellen-Pace",
+     "absolute": "4:23/km",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "2.2",
+     "start_sec": 1200,
+     "depth": 1,
+     "is_block": false,
+     "label": "Belastung",
+     "reps": 1,
+     "length": "400 m",
+     "relative": "150–170 bpm · 110 %xyz",
+     "absolute": "150–170 bpm",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "3",
+     "start_sec": null,
+     "depth": 0,
+     "is_block": false,
+     "label": "Freie Fahrt",
+     "reps": 1,
+     "length": "10min",
+     "relative": "",
+     "absolute": "",
+     "cadence": "160–170 rpm",
+     "note": "locker laufen"
+    },
+    {
+     "number": "4",
+     "start_sec": null,
+     "depth": 0,
+     "is_block": false,
+     "label": "Rampe (Grundlage)",
+     "reps": 1,
+     "length": "5min",
+     "relative": "80% Schwellen-Pace",
+     "absolute": "5:12/km",
+     "cadence": "",
+     "note": ""
+    }
+   ],
+   "structure": "15min 146 bpm · 5:57/km–5:33/km · 2× (5min 4:23/km / 400 m 150–170 bpm) · 10min frei · 5min 5:12/km",
+   "zone_times": {
+    "power": {
+     "Z1": 0,
+     "Z2": 300
+    },
+    "pace": {
+     "Z1": 500,
+     "Z2": 700,
+     "Z3": 200
+    }
+   }
+  }
+ },
+ {
+  "name": "extract_ohne_struktur",
+  "type": "extract",
+  "input": {
+   "event": {
+    "id": 303,
+    "category": "WORKOUT",
+    "type": "VirtualRide",
+    "start_date_local": "2026-12-18T00:00:00",
+    "description": "Nur Text, keine Struktur.",
+    "moving_time": 0,
+    "workout_doc": {
+     "duration": 2700,
+     "target": "hr",
+     "distance": 0
+    },
+    "indoor": null,
+    "tags": null
+   },
+   "profile": {
+    "cycling": {
+     "ftp": 250,
+     "ftp_outdoor": 250,
+     "ftp_indoor": 240,
+     "w_prime": 15000,
+     "p_max": 900,
+     "vo2max": 55.5,
+     "lthr": 165,
+     "weight_kg": 70.0,
+     "max_hr": 190,
+     "age": 40,
+     "power_zones": [
+      55,
+      75,
+      90,
+      105,
+      120,
+      150,
+      999
+     ],
+     "power_zone_names": [
+      "Aktiv",
+      "Grundlage",
+      "Tempo",
+      "Schwelle",
+      "VO2max",
+      "Anaerob",
+      "Neuromuskulär"
+     ],
+     "hr_zones": [
+      120,
+      140,
+      160,
+      175,
+      185
+     ],
+     "hr_zone_names": [
+      "Z1",
+      "Z2",
+      "Z3",
+      "Schwelle",
+      "Max"
+     ],
+     "sweet_spot_pct": [
+      88.0,
+      94.0
+     ]
+    },
+    "running": {
+     "run_ftp": 260,
+     "threshold_speed": 4.0,
+     "threshold_pace_sec_per_km": 250,
+     "lthr": 170,
+     "weight_kg": 70.0,
+     "max_hr": 195,
+     "age": 40,
+     "pace_zones": [
+      77.5,
+      87.7,
+      94.8,
+      103.3,
+      999
+     ],
+     "pace_zone_names": [
+      "Z1 Erholung",
+      "Z2 Grund",
+      "Z3 Tempo",
+      "Z4 Schwelle",
+      "Z5 Intervall"
+     ],
+     "hr_zones": [
+      130,
+      150,
+      165,
+      178,
+      190
+     ]
+    },
+    "body": {
+     "weight_kg": 70.0,
+     "weight_date": "2026-12-14",
+     "vo2max": 55.5
+    },
+    "sources": {
+     "weight": "Intervals.icu Wellness"
+    }
+   }
+  },
+  "expected": {
+   "id": "303",
+   "date": "2026-12-18",
+   "weekday": "Fr",
+   "time": "",
+   "sport": "cycling",
+   "type": "VirtualRide",
+   "name": "Unbenanntes Workout",
+   "description": "Nur Text, keine Struktur.",
+   "indoor": null,
+   "duration_sec": 2700,
+   "distance_m": 0.0,
+   "training_load": null,
+   "intensity_factor": null,
+   "work_kj": null,
+   "target": "HR",
+   "tags": [],
+   "refs": {
+    "ftp": 240.0,
+    "lthr": 165.0,
+    "max_hr": 190.0,
+    "threshold_speed": null
+   },
+   "bounds": {
+    "power": {
+     "Z1": [
+      0.0,
+      132.0,
+      "Aktiv"
+     ],
+     "Z2": [
+      132.0,
+      180.0,
+      "Grundlage"
+     ],
+     "Z3": [
+      180.0,
+      216.0,
+      "Tempo"
+     ],
+     "Z4": [
+      216.0,
+      252.0,
+      "Schwelle"
+     ],
+     "Z5": [
+      252.0,
+      288.0,
+      "VO2max"
+     ],
+     "Z6": [
+      288.0,
+      360.0,
+      "Anaerob"
+     ],
+     "Z7": [
+      360.0,
+      null,
+      "Neuromuskulär"
+     ]
+    },
+    "hr": {
+     "Z1": [
+      0.0,
+      120.0,
+      "Z1"
+     ],
+     "Z2": [
+      120.0,
+      140.0,
+      "Z2"
+     ],
+     "Z3": [
+      140.0,
+      160.0,
+      "Z3"
+     ],
+     "Z4": [
+      160.0,
+      175.0,
+      "Schwelle"
+     ],
+     "Z5": [
+      175.0,
+      185.0,
+      "Max"
+     ]
+    },
+    "pace": {}
+   },
+   "zone_names": {
+    "power": [
+     "Aktiv",
+     "Grundlage",
+     "Tempo",
+     "Schwelle",
+     "VO2max",
+     "Anaerob",
+     "Neuromuskulär"
+    ],
+    "hr": [
+     "Z1",
+     "Z2",
+     "Z3",
+     "Schwelle",
+     "Max"
+    ],
+    "pace": null
+   },
+   "steps": [],
+   "structure": "",
+   "zone_times": {}
+  }
+ },
+ {
+  "name": "extract_ohne_bezug",
+  "type": "extract",
+  "input": {
+   "event": {
+    "id": "ev-404",
+    "category": "WORKOUT",
+    "type": "Ride",
+    "start_date_local": "2026-12-19T06:05:00",
+    "name": "Ohne Bezug",
+    "workout_doc": {
+     "steps": [
+      {
+       "duration": 300,
+       "power": {
+        "units": "%ftp",
+        "value": 80
+       }
+      },
+      {
+       "duration": 300,
+       "power": {
+        "units": "power_zone",
+        "value": 3
+       },
+       "ramp": true
+      },
+      {
+       "duration": 60,
+       "hr": {
+        "units": "hr_zone",
+        "value": 4
+       }
+      },
+      {
+       "duration": 60,
+       "hr": {
+        "units": "%lthr",
+        "value": 90
+       }
+      }
+     ]
+    }
+   },
+   "profile": {
+    "cycling": {
+     "ftp": null,
+     "power_zones": [
+      55,
+      75,
+      999
+     ],
+     "hr_zones": [
+      120,
+      150,
+      999
+     ]
+    },
+    "running": {
+     "threshold_speed": null,
+     "pace_zones": [
+      77.5,
+      999
+     ]
+    },
+    "body": {}
+   }
+  },
+  "expected": {
+   "id": "ev-404",
+   "date": "2026-12-19",
+   "weekday": "Sa",
+   "time": "06:05",
+   "sport": "cycling",
+   "type": "Ride",
+   "name": "Ohne Bezug",
+   "description": "",
+   "indoor": null,
+   "duration_sec": 720,
+   "distance_m": null,
+   "training_load": null,
+   "intensity_factor": null,
+   "work_kj": null,
+   "target": "",
+   "tags": [],
+   "refs": {
+    "ftp": null,
+    "lthr": null,
+    "max_hr": null,
+    "threshold_speed": null
+   },
+   "bounds": {
+    "power": {},
+    "hr": {
+     "Z1": [
+      0.0,
+      120.0,
+      null
+     ],
+     "Z2": [
+      120.0,
+      150.0,
+      null
+     ],
+     "Z3": [
+      150.0,
+      null,
+      null
+     ]
+    },
+    "pace": {}
+   },
+   "zone_names": {
+    "power": null,
+    "hr": null,
+    "pace": null
+   },
+   "steps": [
+    {
+     "number": "1",
+     "start_sec": 0,
+     "depth": 0,
+     "is_block": false,
+     "label": "Belastung",
+     "reps": 1,
+     "length": "5min",
+     "relative": "80% FTP",
+     "absolute": "",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "2",
+     "start_sec": 300,
+     "depth": 0,
+     "is_block": false,
+     "label": "Rampe",
+     "reps": 1,
+     "length": "5min",
+     "relative": "Z3",
+     "absolute": "",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "3",
+     "start_sec": 600,
+     "depth": 0,
+     "is_block": false,
+     "label": "Abschnitt",
+     "reps": 1,
+     "length": "1min",
+     "relative": "Z4",
+     "absolute": "",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "4",
+     "start_sec": 660,
+     "depth": 0,
+     "is_block": false,
+     "label": "Belastung",
+     "reps": 1,
+     "length": "1min",
+     "relative": "90% LTHR",
+     "absolute": "",
+     "cadence": "",
+     "note": ""
+    }
+   ],
+   "structure": "5min 80% FTP · 5min Z3 · 1min Z4 · 1min 90% LTHR",
+   "zone_times": {}
+  }
+ },
+ {
+  "name": "extract_ohne_profil",
+  "type": "extract",
+  "input": {
+   "event": {
+    "id": "ev-101",
+    "category": "WORKOUT",
+    "type": "Ride",
+    "indoor": true,
+    "start_date_local": "2026-12-16T17:45:00",
+    "name": "Schwelle | 3x8",
+    "description": "Einfahren\n```\nRampe\n```\nZügig|weiter",
+    "moving_time": null,
+    "joules": 1234567.0,
+    "icu_training_load": 96,
+    "icu_intensity": 84.5,
+    "target": "POWER",
+    "tags": [
+     "Schwelle",
+     "",
+     "Intervall"
+    ],
+    "icu_ftp": null,
+    "workout_doc": {
+     "duration": 4200,
+     "zoneTimes": [
+      {
+       "id": "Z1",
+       "secs": 900
+      },
+      {
+       "id": "Z2",
+       "secs": 1200
+      },
+      {
+       "id": "SS",
+       "secs": 300
+      },
+      {
+       "id": "Z4",
+       "secs": 1800
+      },
+      {
+       "id": "Z5",
+       "secs": 0
+      }
+     ],
+     "hrZoneTimes": [
+      600,
+      1200,
+      1500,
+      0
+     ],
+     "steps": [
+      {
+       "duration": 600,
+       "text": "Einrollen",
+       "warmup": true,
+       "power": {
+        "units": "%ftp",
+        "start": 50,
+        "end": 70
+       },
+       "ramp": true,
+       "cadence": {
+        "units": "rpm",
+        "value": 90
+       }
+      },
+      {
+       "reps": 3,
+       "steps": [
+        {
+         "duration": 480,
+         "power": {
+          "units": "%ftp",
+          "value": 95
+         },
+         "hr": {
+          "units": "%lthr",
+          "value": 88
+         }
+        },
+        {
+         "duration": 240,
+         "power": {
+          "units": "%ftp",
+          "value": 55
+         },
+         "until_lap_press": true
+        }
+       ]
+      },
+      {
+       "duration": 300,
+       "power": {
+        "units": "power_zone",
+        "value": 2
+       },
+       "text": "locker"
+      },
+      {
+       "duration": 180,
+       "power": {
+        "units": "w",
+        "value": 300
+       },
+       "maxeffort": true
+      },
+      {
+       "distance": 1500,
+       "freeride": true,
+       "text": "frei"
+      },
+      {
+       "duration": 120,
+       "power": {
+        "units": "%ftp",
+        "start": 40,
+        "end": 120
+       },
+       "ramp": true,
+       "_power": {
+        "units": "w",
+        "start": 100,
+        "end": 300
+       }
+      },
+      {
+       "duration": 600,
+       "cooldown": true,
+       "hr": {
+        "units": "%hr",
+        "start": 60,
+        "end": 70
+       }
+      }
+     ]
+    }
+   },
+   "profile": null
+  },
+  "expected": {
+   "id": "ev-101",
+   "date": "2026-12-16",
+   "weekday": "Mi",
+   "time": "17:45",
+   "sport": "cycling",
+   "type": "Ride",
+   "name": "Schwelle | 3x8",
+   "description": "Einfahren\n```\nRampe\n```\nZügig|weiter",
+   "indoor": true,
+   "duration_sec": 4200,
+   "distance_m": null,
+   "training_load": 96,
+   "intensity_factor": 0.845,
+   "work_kj": 1235,
+   "target": "POWER",
+   "tags": [
+    "Schwelle",
+    "Intervall"
+   ],
+   "refs": {
+    "ftp": null,
+    "lthr": null,
+    "max_hr": null,
+    "threshold_speed": null
+   },
+   "bounds": {
+    "power": {},
+    "hr": {},
+    "pace": {}
+   },
+   "zone_names": {
+    "power": null,
+    "hr": null,
+    "pace": null
+   },
+   "steps": [
+    {
+     "number": "1",
+     "start_sec": 0,
+     "depth": 0,
+     "is_block": false,
+     "label": "Warm-up",
+     "reps": 1,
+     "length": "10min",
+     "relative": "50→70% FTP",
+     "absolute": "",
+     "cadence": "90 rpm",
+     "note": "Einrollen"
+    },
+    {
+     "number": "2",
+     "start_sec": 600,
+     "depth": 0,
+     "is_block": true,
+     "label": "3× Wiederholung",
+     "reps": 3,
+     "length": "36min",
+     "relative": "",
+     "absolute": "",
+     "cadence": "",
+     "note": "je Durchgang 12min"
+    },
+    {
+     "number": "2.1",
+     "start_sec": 600,
+     "depth": 1,
+     "is_block": false,
+     "label": "Belastung",
+     "reps": 1,
+     "length": "8min",
+     "relative": "95% FTP · 88% LTHR",
+     "absolute": "",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "2.2",
+     "start_sec": 1080,
+     "depth": 1,
+     "is_block": false,
+     "label": "Erholung",
+     "reps": 1,
+     "length": "4min",
+     "relative": "55% FTP",
+     "absolute": "",
+     "cadence": "",
+     "note": "bis Rundentaste"
+    },
+    {
+     "number": "3",
+     "start_sec": 2760,
+     "depth": 0,
+     "is_block": false,
+     "label": "Abschnitt",
+     "reps": 1,
+     "length": "5min",
+     "relative": "Z2",
+     "absolute": "",
+     "cadence": "",
+     "note": "locker"
+    },
+    {
+     "number": "4",
+     "start_sec": 3060,
+     "depth": 0,
+     "is_block": false,
+     "label": "Maximalbelastung",
+     "reps": 1,
+     "length": "3min",
+     "relative": "300 W",
+     "absolute": "300 W",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "5",
+     "start_sec": 3240,
+     "depth": 0,
+     "is_block": false,
+     "label": "Freie Fahrt",
+     "reps": 1,
+     "length": "1.50 km",
+     "relative": "",
+     "absolute": "",
+     "cadence": "",
+     "note": "frei"
+    },
+    {
+     "number": "6",
+     "start_sec": null,
+     "depth": 0,
+     "is_block": false,
+     "label": "Rampe (Belastung)",
+     "reps": 1,
+     "length": "2min",
+     "relative": "40→120% FTP",
+     "absolute": "100→300 W",
+     "cadence": "",
+     "note": ""
+    },
+    {
+     "number": "7",
+     "start_sec": null,
+     "depth": 0,
+     "is_block": false,
+     "label": "Cool-down",
+     "reps": 1,
+     "length": "10min",
+     "relative": "60–70% HFmax",
+     "absolute": "",
+     "cadence": "",
+     "note": ""
+    }
+   ],
+   "structure": "10min 50→70% FTP · 3× (8min 95% FTP / 88% LTHR / 4min 55% FTP) · 5min Z2 · 3min 300 W · 1.50 km frei · 2min 100→300 W · 10min 60–70% HFmax",
+   "zone_times": {
+    "power": {
+     "Z1": 900,
+     "Z2": 1200,
+     "SS": 300,
+     "Z4": 1800,
+     "Z5": 0
+    },
+    "hr": {
+     "Z1": 600,
+     "Z2": 1200,
+     "Z3": 1500,
+     "Z4": 0
+    }
+   }
+  }
+ },
+ {
+  "name": "gross",
+  "type": "markdown",
+  "input": {
+   "events": [
+    {
+     "id": 1,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-14T07:00:00",
+     "name": "Gestern"
+    },
+    {
+     "id": 2,
+     "category": "workout",
+     "start_date_local": "2026-12-15T18:30:00",
+     "name": "Heute Kleinbuchstaben"
+    },
+    {
+     "id": 3,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-29T08:00:00",
+     "name": "Letzter Tag"
+    },
+    {
+     "id": 4,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-30T08:00:00",
+     "name": "Zu spaet"
+    },
+    {
+     "id": 5,
+     "category": "RACE_A",
+     "start_date_local": "2026-12-20T09:00:00",
+     "name": "Rennen"
+    },
+    {
+     "id": 6,
+     "category": "NOTE",
+     "start_date_local": "2026-12-20T09:00:00",
+     "name": "Notiz"
+    },
+    {
+     "id": 7,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-20",
+     "name": "Nur Datum"
+    },
+    {
+     "id": 8,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-20T10:00:00",
+     "name": "Alpha"
+    },
+    {
+     "id": 9,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-20T10:00:00",
+     "name": "Beta"
+    },
+    {
+     "id": 10,
+     "category": "WORKOUT",
+     "name": "Ohne Datum"
+    },
+    {
+     "id": 11,
+     "category": "WORKOUT",
+     "start_date_local": "2026-12-16T06:00:00",
+     "name": "Ümlaut Ö Ärger"
+    },
+    "kein Objekt",
+    {
+     "id": "ev-101",
+     "category": "WORKOUT",
+     "type": "Ride",
+     "indoor": true,
+     "start_date_local": "2026-12-16T17:45:00",
+     "name": "Schwelle | 3x8",
+     "description": "Einfahren\n```\nRampe\n```\nZügig|weiter",
+     "moving_time": null,
+     "joules": 1234567.0,
+     "icu_training_load": 96,
+     "icu_intensity": 84.5,
+     "target": "POWER",
+     "tags": [
+      "Schwelle",
+      "",
+      "Intervall"
+     ],
+     "icu_ftp": null,
+     "workout_doc": {
+      "duration": 4200,
+      "zoneTimes": [
+       {
+        "id": "Z1",
+        "secs": 900
+       },
+       {
+        "id": "Z2",
+        "secs": 1200
+       },
+       {
+        "id": "SS",
+        "secs": 300
+       },
+       {
+        "id": "Z4",
+        "secs": 1800
+       },
+       {
+        "id": "Z5",
+        "secs": 0
+       }
+      ],
+      "hrZoneTimes": [
+       600,
+       1200,
+       1500,
+       0
+      ],
+      "steps": [
+       {
+        "duration": 600,
+        "text": "Einrollen",
+        "warmup": true,
+        "power": {
+         "units": "%ftp",
+         "start": 50,
+         "end": 70
+        },
+        "ramp": true,
+        "cadence": {
+         "units": "rpm",
+         "value": 90
+        }
+       },
+       {
+        "reps": 3,
+        "steps": [
+         {
+          "duration": 480,
+          "power": {
+           "units": "%ftp",
+           "value": 95
+          },
+          "hr": {
+           "units": "%lthr",
+           "value": 88
+          }
+         },
+         {
+          "duration": 240,
+          "power": {
+           "units": "%ftp",
+           "value": 55
+          },
+          "until_lap_press": true
+         }
+        ]
+       },
+       {
+        "duration": 300,
+        "power": {
+         "units": "power_zone",
+         "value": 2
+        },
+        "text": "locker"
+       },
+       {
+        "duration": 180,
+        "power": {
+         "units": "w",
+         "value": 300
+        },
+        "maxeffort": true
+       },
+       {
+        "distance": 1500,
+        "freeride": true,
+        "text": "frei"
+       },
+       {
+        "duration": 120,
+        "power": {
+         "units": "%ftp",
+         "start": 40,
+         "end": 120
+        },
+        "ramp": true,
+        "_power": {
+         "units": "w",
+         "start": 100,
+         "end": 300
+        }
+       },
+       {
+        "duration": 600,
+        "cooldown": true,
+        "hr": {
+         "units": "%hr",
+         "start": 60,
+         "end": 70
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "ev-202",
+     "category": "WORKOUT",
+     "type": "Run",
+     "indoor": false,
+     "start_date_local": "2026-12-17T00:00:00",
+     "name": "Tempo",
+     "description": "",
+     "distance": 12500.0,
+     "icu_training_load": null,
+     "icu_intensity": 0.8,
+     "target": "pace",
+     "workout_doc": {
+      "steps": [
+       {
+        "duration": 900,
+        "warmup": true,
+        "pace": {
+         "units": "%pace",
+         "start": 70,
+         "end": 75
+        },
+        "hr": {
+         "units": "%hr",
+         "value": 75
+        }
+       },
+       {
+        "reps": 2,
+        "steps": [
+         {
+          "duration": 300,
+          "pace": {
+           "units": "%pace",
+           "value": 95
+          },
+          "_pace": {
+           "units": "pace",
+           "value": 240
+          }
+         },
+         {
+          "distance": 400,
+          "pace": {
+           "units": "%xyz",
+           "value": 110
+          },
+          "hr": {
+           "units": "bpm",
+           "start": 150,
+           "end": 170
+          }
+         }
+        ]
+       },
+       {
+        "duration": 600,
+        "cadence": {
+         "start": 160,
+         "end": 170
+        },
+        "freeride": true,
+        "text": "locker laufen"
+       },
+       {
+        "duration": 300,
+        "pace": {
+         "units": "%pace",
+         "value": 80
+        },
+        "ramp": true,
+        "maxeffort": false
+       }
+      ],
+      "zoneTimes": [
+       0,
+       300
+      ],
+      "paceZoneTimes": [
+       {
+        "id": "Z1",
+        "secs": 500
+       },
+       {
+        "id": "Z2",
+        "secs": 700
+       },
+       {
+        "id": "Z3",
+        "secs": 200
+       }
+      ]
+     }
+    },
+    {
+     "id": 303,
+     "category": "WORKOUT",
+     "type": "VirtualRide",
+     "start_date_local": "2026-12-18T00:00:00",
+     "description": "Nur Text, keine Struktur.",
+     "moving_time": 0,
+     "workout_doc": {
+      "duration": 2700,
+      "target": "hr",
+      "distance": 0
+     },
+     "indoor": null,
+     "tags": null
+    },
+    {
+     "id": "ev-404",
+     "category": "WORKOUT",
+     "type": "Ride",
+     "start_date_local": "2026-12-19T06:05:00",
+     "name": "Ohne Bezug",
+     "workout_doc": {
+      "steps": [
+       {
+        "duration": 300,
+        "power": {
+         "units": "%ftp",
+         "value": 80
+        }
+       },
+       {
+        "duration": 300,
+        "power": {
+         "units": "power_zone",
+         "value": 3
+        },
+        "ramp": true
+       },
+       {
+        "duration": 60,
+        "hr": {
+         "units": "hr_zone",
+         "value": 4
+        }
+       },
+       {
+        "duration": 60,
+        "hr": {
+         "units": "%lthr",
+         "value": 90
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "profile": {
+    "cycling": {
+     "ftp": 250,
+     "ftp_outdoor": 250,
+     "ftp_indoor": 240,
+     "w_prime": 15000,
+     "p_max": 900,
+     "vo2max": 55.5,
+     "lthr": 165,
+     "weight_kg": 70.0,
+     "max_hr": 190,
+     "age": 40,
+     "power_zones": [
+      55,
+      75,
+      90,
+      105,
+      120,
+      150,
+      999
+     ],
+     "power_zone_names": [
+      "Aktiv",
+      "Grundlage",
+      "Tempo",
+      "Schwelle",
+      "VO2max",
+      "Anaerob",
+      "Neuromuskulär"
+     ],
+     "hr_zones": [
+      120,
+      140,
+      160,
+      175,
+      185
+     ],
+     "hr_zone_names": [
+      "Z1",
+      "Z2",
+      "Z3",
+      "Schwelle",
+      "Max"
+     ],
+     "sweet_spot_pct": [
+      88.0,
+      94.0
+     ]
+    },
+    "running": {
+     "run_ftp": 260,
+     "threshold_speed": 4.0,
+     "threshold_pace_sec_per_km": 250,
+     "lthr": 170,
+     "weight_kg": 70.0,
+     "max_hr": 195,
+     "age": 40,
+     "pace_zones": [
+      77.5,
+      87.7,
+      94.8,
+      103.3,
+      999
+     ],
+     "pace_zone_names": [
+      "Z1 Erholung",
+      "Z2 Grund",
+      "Z3 Tempo",
+      "Z4 Schwelle",
+      "Z5 Intervall"
+     ],
+     "hr_zones": [
+      130,
+      150,
+      165,
+      178,
+      190
+     ]
+    },
+    "body": {
+     "weight_kg": 70.0,
+     "weight_date": "2026-12-14",
+     "vo2max": 55.5
+    },
+    "sources": {
+     "weight": "Intervals.icu Wellness"
+    }
+   },
+   "oldest": "2026-12-15",
+   "newest": "2026-12-28"
+  },
+  "generated_at": "2026-12-15T09:30:00",
+  "expected_md": "plan_md_gross.md"
+ },
+ {
+  "name": "leer",
+  "type": "markdown",
+  "input": {
+   "events": [
+    {
+     "id": 9,
+     "category": "NOTE",
+     "start_date_local": "2026-12-16T08:00:00"
+    }
+   ],
+   "profile": {
+    "cycling": {
+     "ftp": 250,
+     "ftp_outdoor": 250,
+     "ftp_indoor": 240,
+     "w_prime": 15000,
+     "p_max": 900,
+     "vo2max": 55.5,
+     "lthr": 165,
+     "weight_kg": 70.0,
+     "max_hr": 190,
+     "age": 40,
+     "power_zones": [
+      55,
+      75,
+      90,
+      105,
+      120,
+      150,
+      999
+     ],
+     "power_zone_names": [
+      "Aktiv",
+      "Grundlage",
+      "Tempo",
+      "Schwelle",
+      "VO2max",
+      "Anaerob",
+      "Neuromuskulär"
+     ],
+     "hr_zones": [
+      120,
+      140,
+      160,
+      175,
+      185
+     ],
+     "hr_zone_names": [
+      "Z1",
+      "Z2",
+      "Z3",
+      "Schwelle",
+      "Max"
+     ],
+     "sweet_spot_pct": [
+      88.0,
+      94.0
+     ]
+    },
+    "running": {
+     "run_ftp": 260,
+     "threshold_speed": 4.0,
+     "threshold_pace_sec_per_km": 250,
+     "lthr": 170,
+     "weight_kg": 70.0,
+     "max_hr": 195,
+     "age": 40,
+     "pace_zones": [
+      77.5,
+      87.7,
+      94.8,
+      103.3,
+      999
+     ],
+     "pace_zone_names": [
+      "Z1 Erholung",
+      "Z2 Grund",
+      "Z3 Tempo",
+      "Z4 Schwelle",
+      "Z5 Intervall"
+     ],
+     "hr_zones": [
+      130,
+      150,
+      165,
+      178,
+      190
+     ]
+    },
+    "body": {
+     "weight_kg": 70.0,
+     "weight_date": "2026-12-14",
+     "vo2max": 55.5
+    },
+    "sources": {
+     "weight": "Intervals.icu Wellness"
+    }
+   },
+   "oldest": "2026-12-15",
+   "newest": "2026-12-21"
+  },
+  "generated_at": "2026-12-15T09:30:00",
+  "expected_md": "plan_md_leer.md"
+ },
+ {
+  "name": "ohne_profil",
+  "type": "markdown",
+  "input": {
+   "events": [
+    {
+     "id": "ev-101",
+     "category": "WORKOUT",
+     "type": "Ride",
+     "indoor": true,
+     "start_date_local": "2026-12-16T17:45:00",
+     "name": "Schwelle | 3x8",
+     "description": "Einfahren\n```\nRampe\n```\nZügig|weiter",
+     "moving_time": null,
+     "joules": 1234567.0,
+     "icu_training_load": 96,
+     "icu_intensity": 84.5,
+     "target": "POWER",
+     "tags": [
+      "Schwelle",
+      "",
+      "Intervall"
+     ],
+     "icu_ftp": null,
+     "workout_doc": {
+      "duration": 4200,
+      "zoneTimes": [
+       {
+        "id": "Z1",
+        "secs": 900
+       },
+       {
+        "id": "Z2",
+        "secs": 1200
+       },
+       {
+        "id": "SS",
+        "secs": 300
+       },
+       {
+        "id": "Z4",
+        "secs": 1800
+       },
+       {
+        "id": "Z5",
+        "secs": 0
+       }
+      ],
+      "hrZoneTimes": [
+       600,
+       1200,
+       1500,
+       0
+      ],
+      "steps": [
+       {
+        "duration": 600,
+        "text": "Einrollen",
+        "warmup": true,
+        "power": {
+         "units": "%ftp",
+         "start": 50,
+         "end": 70
+        },
+        "ramp": true,
+        "cadence": {
+         "units": "rpm",
+         "value": 90
+        }
+       },
+       {
+        "reps": 3,
+        "steps": [
+         {
+          "duration": 480,
+          "power": {
+           "units": "%ftp",
+           "value": 95
+          },
+          "hr": {
+           "units": "%lthr",
+           "value": 88
+          }
+         },
+         {
+          "duration": 240,
+          "power": {
+           "units": "%ftp",
+           "value": 55
+          },
+          "until_lap_press": true
+         }
+        ]
+       },
+       {
+        "duration": 300,
+        "power": {
+         "units": "power_zone",
+         "value": 2
+        },
+        "text": "locker"
+       },
+       {
+        "duration": 180,
+        "power": {
+         "units": "w",
+         "value": 300
+        },
+        "maxeffort": true
+       },
+       {
+        "distance": 1500,
+        "freeride": true,
+        "text": "frei"
+       },
+       {
+        "duration": 120,
+        "power": {
+         "units": "%ftp",
+         "start": 40,
+         "end": 120
+        },
+        "ramp": true,
+        "_power": {
+         "units": "w",
+         "start": 100,
+         "end": 300
+        }
+       },
+       {
+        "duration": 600,
+        "cooldown": true,
+        "hr": {
+         "units": "%hr",
+         "start": 60,
+         "end": 70
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "ev-202",
+     "category": "WORKOUT",
+     "type": "Run",
+     "indoor": false,
+     "start_date_local": "2026-12-17T00:00:00",
+     "name": "Tempo",
+     "description": "",
+     "distance": 12500.0,
+     "icu_training_load": null,
+     "icu_intensity": 0.8,
+     "target": "pace",
+     "workout_doc": {
+      "steps": [
+       {
+        "duration": 900,
+        "warmup": true,
+        "pace": {
+         "units": "%pace",
+         "start": 70,
+         "end": 75
+        },
+        "hr": {
+         "units": "%hr",
+         "value": 75
+        }
+       },
+       {
+        "reps": 2,
+        "steps": [
+         {
+          "duration": 300,
+          "pace": {
+           "units": "%pace",
+           "value": 95
+          },
+          "_pace": {
+           "units": "pace",
+           "value": 240
+          }
+         },
+         {
+          "distance": 400,
+          "pace": {
+           "units": "%xyz",
+           "value": 110
+          },
+          "hr": {
+           "units": "bpm",
+           "start": 150,
+           "end": 170
+          }
+         }
+        ]
+       },
+       {
+        "duration": 600,
+        "cadence": {
+         "start": 160,
+         "end": 170
+        },
+        "freeride": true,
+        "text": "locker laufen"
+       },
+       {
+        "duration": 300,
+        "pace": {
+         "units": "%pace",
+         "value": 80
+        },
+        "ramp": true,
+        "maxeffort": false
+       }
+      ],
+      "zoneTimes": [
+       0,
+       300
+      ],
+      "paceZoneTimes": [
+       {
+        "id": "Z1",
+        "secs": 500
+       },
+       {
+        "id": "Z2",
+        "secs": 700
+       },
+       {
+        "id": "Z3",
+        "secs": 200
+       }
+      ]
+     }
+    }
+   ],
+   "profile": {
+    "cycling": {
+     "ftp": null,
+     "power_zones": [
+      55,
+      75,
+      999
+     ],
+     "hr_zones": [
+      120,
+      150,
+      999
+     ]
+    },
+    "running": {
+     "threshold_speed": null,
+     "pace_zones": [
+      77.5,
+      999
+     ]
+    },
+    "body": {}
+   },
+   "oldest": "2026-12-15",
+   "newest": "2026-12-20"
+  },
+  "generated_at": "2026-12-15T09:30:00",
+  "expected_md": "plan_md_ohne_profil.md"
+ },
+ {
+  "name": "sonderzeichen",
+  "type": "markdown",
+  "input": {
+   "events": [
+    {
+     "id": null,
+     "category": "WORKOUT",
+     "type": "Ride",
+     "indoor": true,
+     "start_date_local": "2026-12-16T17:45:00",
+     "name": "Pipe | und\nZeilenumbruch",
+     "description": "Einfahren\n```\nRampe\n```\nZügig|weiter",
+     "moving_time": null,
+     "joules": 1234567.0,
+     "icu_training_load": 96,
+     "icu_intensity": 84.5,
+     "target": "POWER",
+     "tags": [
+      "Schwelle",
+      "",
+      "Intervall"
+     ],
+     "icu_ftp": null,
+     "workout_doc": {
+      "duration": 4200,
+      "zoneTimes": [
+       {
+        "id": "Z1",
+        "secs": 900
+       },
+       {
+        "id": "Z2",
+        "secs": 1200
+       },
+       {
+        "id": "SS",
+        "secs": 300
+       },
+       {
+        "id": "Z4",
+        "secs": 1800
+       },
+       {
+        "id": "Z5",
+        "secs": 0
+       }
+      ],
+      "hrZoneTimes": [
+       600,
+       1200,
+       1500,
+       0
+      ],
+      "steps": [
+       {
+        "duration": 600,
+        "text": "Einrollen",
+        "warmup": true,
+        "power": {
+         "units": "%ftp",
+         "start": 50,
+         "end": 70
+        },
+        "ramp": true,
+        "cadence": {
+         "units": "rpm",
+         "value": 90
+        }
+       },
+       {
+        "reps": 3,
+        "steps": [
+         {
+          "duration": 480,
+          "power": {
+           "units": "%ftp",
+           "value": 95
+          },
+          "hr": {
+           "units": "%lthr",
+           "value": 88
+          }
+         },
+         {
+          "duration": 240,
+          "power": {
+           "units": "%ftp",
+           "value": 55
+          },
+          "until_lap_press": true
+         }
+        ]
+       },
+       {
+        "duration": 300,
+        "power": {
+         "units": "power_zone",
+         "value": 2
+        },
+        "text": "locker"
+       },
+       {
+        "duration": 180,
+        "power": {
+         "units": "w",
+         "value": 300
+        },
+        "maxeffort": true
+       },
+       {
+        "distance": 1500,
+        "freeride": true,
+        "text": "frei"
+       },
+       {
+        "duration": 120,
+        "power": {
+         "units": "%ftp",
+         "start": 40,
+         "end": 120
+        },
+        "ramp": true,
+        "_power": {
+         "units": "w",
+         "start": 100,
+         "end": 300
+        }
+       },
+       {
+        "duration": 600,
+        "cooldown": true,
+        "hr": {
+         "units": "%hr",
+         "start": 60,
+         "end": 70
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "profile": null,
+   "oldest": "2026-12-16",
+   "newest": "2026-12-16"
+  },
+  "generated_at": "2026-12-15T09:30:00",
+  "expected_md": "plan_md_sonderzeichen.md"
+ }
+]

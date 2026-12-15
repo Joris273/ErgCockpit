@@ -1,0 +1,700 @@
+package de.ergcockpit.core.engine
+
+import de.ergcockpit.core.control.DfaGuard
+import de.ergcockpit.core.control.DfaGuardConfig
+import de.ergcockpit.core.control.HrPlusConfig
+import de.ergcockpit.core.control.HrLimitSource
+import de.ergcockpit.core.control.HrPlusController
+import de.ergcockpit.core.control.HrSpikeFilter
+import de.ergcockpit.core.control.LimiterState
+import de.ergcockpit.core.control.SoftStart
+import de.ergcockpit.core.control.ZoneHrLimit
+import de.ergcockpit.core.domain.AthleteProfile
+import de.ergcockpit.core.domain.StepKind
+import de.ergcockpit.core.domain.Workout
+import de.ergcockpit.core.domain.WorkoutStep
+import de.ergcockpit.core.dsp.HrvAnalyzer
+import de.ergcockpit.core.dsp.HrvConfig
+import de.ergcockpit.core.dsp.HrvSnapshot
+import de.ergcockpit.core.dsp.RrBeat
+import de.ergcockpit.core.ecg.EcgRingBuffer
+import de.ergcockpit.core.ecg.EcgSnapshot
+import de.ergcockpit.core.ecg.SnapshotReason
+import de.ergcockpit.core.ecg.SnapshotTrigger
+import de.ergcockpit.core.metrics.Decoupling
+import de.ergcockpit.core.metrics.PowerMetrics
+import de.ergcockpit.core.metrics.RollingMean
+import de.ergcockpit.core.physics.PhysicsParams
+import de.ergcockpit.core.physics.SpeedModel
+import de.ergcockpit.core.workout.PlayerEvent
+import de.ergcockpit.core.workout.PlayerSnapshot
+import de.ergcockpit.core.workout.PlayerStatus
+import de.ergcockpit.core.workout.WorkoutPlayer
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Einstellungen einer Fahrt.
+ *
+ * @param useWorkoutHrAsLimit trägt ein Workout-Schritt eine HF-Obergrenze, gilt sie als HR+-Grenze
+ * @param useTrainerSpeed Geschwindigkeit direkt vom Trainer statt aus dem Physikmodell
+ * @param hrLimitFromZone ohne HF-Vorgabe des Schritts gilt die Obergrenze der HF-Zone, die zur Leistungszone
+ *   des Schritts gehört (siehe [ZoneHrLimit]); `false` = feste Grenze aus [HrPlusConfig.limitBpm]
+ * @param hrLimitOffsetBpm persönliche Korrektur der automatisch ermittelten Grenze (Workout oder Zone)
+ * @param hrPlusRestInRecovery in Erholungsabschnitten (Leistungszone 1) ruht HR+, es gilt die reine ERG-Leistung
+ */
+data class EngineConfig(
+    val athlete: AthleteProfile = AthleteProfile(),
+    val physics: PhysicsParams = PhysicsParams(),
+    val hrPlus: HrPlusConfig = HrPlusConfig(),
+    val hrPlusEnabled: Boolean = false,
+    val dfaGuard: DfaGuardConfig = DfaGuardConfig(),
+    val dfaGuardEnabled: Boolean = false,
+    val hrv: HrvConfig = HrvConfig(),
+    val useWorkoutHrAsLimit: Boolean = false,
+    val useTrainerSpeed: Boolean = false,
+    val softStartSeconds: Int = 5,
+    val hrLimitFromZone: Boolean = false,
+    val hrLimitOffsetBpm: Int = 0,
+    val hrPlusRestInRecovery: Boolean = false,
+)
+
+/** Richtung eines Lastwechsels zwischen zwei Abschnitten – bestimmt, wie er angekündigt wird. */
+enum class LoadChange {
+    /** die Sollleistung steigt deutlich: Last kommt */
+    UP,
+
+    /** die Sollleistung fällt deutlich oder der ERG-Modus gibt frei: Last geht */
+    DOWN,
+
+    /** kein spürbarer Unterschied */
+    SAME,
+
+    /** Ende des Workouts */
+    END;
+
+    companion object {
+        /** kleinere Unterschiede als dieser Anteil der höheren Leistung gelten nicht als Lastwechsel */
+        private const val MIN_FRACTION = 0.05
+        private const val MIN_WATTS = 10.0
+
+        /**
+         * @param fromW Sollleistung am Ende des laufenden Abschnitts; `null` = kein ERG-Ziel
+         * @param toW Sollleistung am Anfang des nächsten Abschnitts; `null` = kein ERG-Ziel
+         */
+        fun between(fromW: Double?, toW: Double?): LoadChange {
+            if (fromW == null && toW == null) return SAME
+            if (fromW == null) return UP
+            if (toW == null) return DOWN
+            val threshold = max(MIN_WATTS, MIN_FRACTION * max(fromW, toW))
+            return when {
+                toW - fromW > threshold -> UP
+                fromW - toW > threshold -> DOWN
+                else -> SAME
+            }
+        }
+    }
+}
+
+/** Ereignisse einer Sekunde für Ton, Anzeige und Protokoll. */
+sealed interface RideEvent {
+    /** @param change Richtung des Lastwechsels gegenüber dem vorigen Abschnitt */
+    data class StepStarted(val index: Int, val name: String, val manual: Boolean, val change: LoadChange = LoadChange.SAME) : RideEvent
+
+    /** @param change Richtung des bevorstehenden Lastwechsels; [LoadChange.END] im letzten Abschnitt */
+    data class Countdown(val secondsLeft: Int, val change: LoadChange = LoadChange.SAME) : RideEvent
+    data class LimiterChanged(val reductionW: Int, val previousW: Int) : RideEvent
+    data class ArtifactsFiltered(val count: Int) : RideEvent
+    data class HrSpikeFiltered(val rawBpm: Int) : RideEvent
+    data class SnapshotSaved(val reason: SnapshotReason) : RideEvent
+    data class DecouplingHint(val stepName: String, val percent: Double) : RideEvent
+    data class LapStarted(val index: Int, val manual: Boolean) : RideEvent
+    data object Finished : RideEvent
+}
+
+/** Vollständiger Anzeigezustand des Cockpits. */
+data class RideState(
+    val status: PlayerStatus = PlayerStatus.READY,
+    val player: PlayerSnapshot? = null,
+    val workoutName: String = "",
+    val powerW: Int? = null,
+    val power3sW: Double? = null,
+    val power10sW: Double? = null,
+    val cadenceRpm: Int? = null,
+    val heartRate: Int? = null,
+    val smoothedHr: Double? = null,
+    val powerZone: Int? = null,
+    val hrZone: Int? = null,
+    /** an den Trainer gesendete Sollleistung */
+    val targetW: Int? = null,
+    /** Original-Soll inkl. Bias, vor HR+ */
+    val baseTargetW: Int? = null,
+    val hrReductionW: Int = 0,
+    val dfaReductionW: Int = 0,
+    val hrPlusEnabled: Boolean = false,
+    val hrPlusActive: Boolean = false,
+    val hrPlusState: LimiterState = LimiterState.OFF,
+    val hrLimitBpm: Int = 0,
+    /** Herkunft der Grenze; bei [HrLimitSource.NO_LIMIT] und [HrLimitSource.RECOVERY] ruht HR+ */
+    val hrLimitSource: HrLimitSource = HrLimitSource.MANUAL,
+    /** HF-Zone, deren Obergrenze gerade gilt (nur bei [HrLimitSource.ZONE]) */
+    val hrLimitZone: Int? = null,
+    val dfaGuardEnabled: Boolean = false,
+    val dfaGuardState: LimiterState = LimiterState.OFF,
+    val alpha1: Double? = null,
+    val alpha1Reliable: Boolean = true,
+    /** −1 fallend, 0 gleich, +1 steigend (gegenüber vor 30 s) */
+    val alpha1Trend: Int = 0,
+    val artifactPct: Double? = null,
+    val artifactWarning: Boolean = false,
+    /** in den letzten Sekunden wurden Artefakte oder HF-Spikes herausgefiltert */
+    val filteredRecently: Boolean = false,
+    val respirationRate: Double? = null,
+    val speedKmh: Double = 0.0,
+    val distanceKm: Double = 0.0,
+    val avgPowerW: Double? = null,
+    val normalizedPowerW: Double? = null,
+    val intensityFactor: Double? = null,
+    val tss: Double? = null,
+    val workKj: Double = 0.0,
+    val decouplingPct: Double? = null,
+    val lapIndex: Int = 0,
+    val lapElapsedS: Int = 0,
+    val throttledSeconds: Int = 0,
+    val snapshotCount: Int = 0,
+    val softStartActive: Boolean = false,
+    val trainerFresh: Boolean = false,
+    val heartFresh: Boolean = false,
+    val ecgFresh: Boolean = false,
+    val sampleCount: Int = 0,
+)
+
+class TickResult(
+    val state: RideState,
+    /** aufgezeichneter Sekundenwert oder `null` (Pause, noch nicht gestartet) */
+    val sample: RideSample?,
+    /** in dieser Sekunde eingetroffene R-R-Intervalle, roh und mit Markierung */
+    val newBeats: List<RrBeat>,
+    /** an den Trainer zu sendende Sollleistung oder `null`, wenn nichts zu senden ist */
+    val targetCommandW: Int?,
+    val events: List<RideEvent>,
+    val snapshot: EcgSnapshot?,
+    val newLap: LapMark?,
+)
+
+/**
+ * Zustandsmaschine einer Fahrt. Sie hat keine eigenen Threads und keine Uhr: Sensorwerte kommen
+ * über die `on…`-Methoden herein, [tick] verarbeitet genau eine Sekunde. Alle Aufrufe müssen aus
+ * demselben Thread kommen (der Dienst reiht sie in eine Warteschlange).
+ *
+ * Reihenfolge je Sekunde: R-R-Artefakte markieren → HF plausibilisieren → Sekundenwert
+ * aufzeichnen → Workout fortschreiben → HR+ und DFA-Wächter → Sollleistung für den Trainer.
+ */
+class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
+
+    var config: EngineConfig = config
+        private set
+
+    private val player = WorkoutPlayer(workout, config.athlete.ftpW)
+    private val hrFilter = HrSpikeFilter()
+    private val hrPlus = HrPlusController(config.hrPlus)
+    private val dfaGuard = DfaGuard(config.dfaGuard)
+    private val softStart = SoftStart(config.softStartSeconds)
+    private val speedModel = SpeedModel(config.physics)
+    private val hrv = HrvAnalyzer(config.hrv)
+    private val metrics = PowerMetrics(config.athlete.ftpW)
+    private val power3s = RollingMean(3)
+    private val power10s = RollingMean(10)
+    private val ecgBuffer = EcgRingBuffer()
+    private val snapshotTrigger = SnapshotTrigger()
+
+    private val _samples = ArrayList<RideSample>()
+    private val _beats = ArrayList<RrBeat>()
+    private val _laps = ArrayList<LapMark>()
+    private val _snapshots = ArrayList<EcgSnapshot>()
+
+    /** alle Sekundenwerte der Fahrt */
+    val samples: List<RideSample> get() = _samples
+
+    /** alle R-R-Intervalle, roh und mit Markierung */
+    val beats: List<RrBeat> get() = _beats
+    val laps: List<LapMark> get() = _laps
+    val snapshots: List<EcgSnapshot> get() = _snapshots
+
+    val status: PlayerStatus get() = player.status
+    val hrPlusThrottledSeconds: Int get() = hrPlus.throttledSeconds
+    val hrPlusPeakReductionW: Double get() = hrPlus.peakReductionW
+    val dfaGuardThrottledSeconds: Int get() = dfaGuard.throttledSeconds
+    val totalBeats: Int get() = hrv.totalBeats
+    val totalArtifacts: Int get() = hrv.totalArtifacts
+    val suppressedSnapshots: Int get() = snapshotTrigger.suppressed
+
+    // Sensor-Eingänge seit dem letzten Tick
+    private var trainer: TrainerData? = null
+    private val heartPackets = ArrayList<HeartPacket>()
+    private var lastHeartMs = Long.MIN_VALUE / 2
+    private var lastBpm: Int? = null
+    private var lastEcgMs = Long.MIN_VALUE / 2
+
+    private var hrvSnapshot: HrvSnapshot? = null
+    private val alphaHistory = ArrayDeque<Double>()
+    private var lastCommandW: Int? = null
+    private var secondsSinceCommand = 0
+    private var lastReductionW = 0
+
+    /** Sollleistung der zuletzt verarbeiteten Sekunde – Bezug für die Richtung eines Lastwechsels */
+    private var previousTargetW: Double? = null
+    private var rideStarted = false
+    private var filteredAgo = Int.MAX_VALUE / 2
+    private var decoupling: Double? = null
+    private var tickCount = 0
+    private val pendingEvents = ArrayList<RideEvent>()
+    private var pendingLap: LapMark? = null
+    private var state = RideState(workoutName = workout.name)
+
+    /** Ändert Einstellungen während der Fahrt (HR+-Grenze, Schalter, Reglerwerte). */
+    fun updateConfig(transform: (EngineConfig) -> EngineConfig) {
+        config = transform(config)
+        hrPlus.config = config.hrPlus
+        dfaGuard.config = config.dfaGuard
+        hrv.config = config.hrv
+        speedModel.params = config.physics
+        player.ftpW = config.athlete.ftpW
+        metrics.ftpW = config.athlete.ftpW
+    }
+
+    fun onTrainerData(data: TrainerData) {
+        trainer = data
+    }
+
+    fun onHeartRate(packet: HeartPacket) {
+        heartPackets.add(packet)
+    }
+
+    fun onEcg(packet: EcgPacket) {
+        ecgBuffer.add(packet.frame.samplesUv, packet.timeMs)
+        lastEcgMs = packet.timeMs
+    }
+
+    // ---- Bedienung ----
+
+    fun start() {
+        handle(player.start())
+        softStart.trigger()
+    }
+
+    fun pause() = player.pause()
+
+    fun resume() {
+        if (player.status == PlayerStatus.PAUSED) {
+            player.resume()
+            softStart.trigger()
+        }
+    }
+
+    fun stop() = handle(player.stop())
+
+    // Bei Sprüngen und Intervallwechseln gibt es bewusst keinen Sanftanlauf: das volle Soll gilt ab der
+    // ersten Sekunde, sonst fehlt kurzen Intervallen Zeit in der Zielzone.
+    fun skipForward() = handle(player.skipForward())
+
+    fun skipBack() = handle(player.skipBack())
+
+    fun jumpTo(index: Int) = handle(player.jumpTo(index))
+
+    fun adjustStep(deltaSeconds: Int) = player.adjustCurrentStep(deltaSeconds)
+
+    fun adjustBiasPercent(delta: Double) = player.adjustBiasPercent(delta)
+
+    fun adjustBiasWatts(delta: Double) {
+        // Im freien ERG-Modus verstellen die Watt-Tasten direkt die Sollleistung.
+        val step = player.snapshot().step
+        if (step != null && step.openEnded && step.start != null) {
+            val current = player.manualTargetW ?: step.start.watts(config.athlete.ftpW)
+            player.manualTargetW = (current + delta).coerceIn(0.0, 2000.0)
+        } else {
+            player.adjustBiasWatts(delta)
+        }
+    }
+
+    fun resetBias() = player.resetBias()
+
+    /** Setzt eine manuelle Runde. */
+    fun lap() {
+        if (player.status != PlayerStatus.RUNNING && player.status != PlayerStatus.PAUSED) return
+        addLap(manual = true, name = "Runde ${_laps.size + 1}")
+    }
+
+    /** Merkt einen EKG-Ausschnitt von Hand vor (z. B. bei spürbarem Stolpern). */
+    fun markEcg(nowMs: Long) {
+        snapshotTrigger.onEvent(nowMs, SnapshotReason.MANUAL, trainer?.powerW, lastBpm)
+    }
+
+    private fun handle(events: List<PlayerEvent>) {
+        for (event in events) {
+            when (event) {
+                is PlayerEvent.StepStarted -> {
+                    val step = workout.steps[event.index]
+                    closeStep(event.index)
+                    val target = player.snapshot().baseTargetW
+                    // Der erste Abschnitt nach dem Start bringt immer Last auf die Beine
+                    val change = if (rideStarted) LoadChange.between(previousTargetW, target) else LoadChange.between(null, target)
+                    rideStarted = true
+                    pendingEvents += RideEvent.StepStarted(event.index, step.name, event.manual, change)
+                    addLap(manual = false, name = step.name)
+                }
+                is PlayerEvent.Countdown -> {
+                    val snap = player.snapshot()
+                    val change = if (snap.nextStep == null) LoadChange.END else LoadChange.between(snap.baseTargetW, snap.nextTargetW)
+                    pendingEvents += RideEvent.Countdown(event.secondsLeft, change)
+                }
+                PlayerEvent.Finished -> {
+                    closeStep(workout.steps.size)
+                    pendingEvents += RideEvent.Finished
+                }
+            }
+        }
+    }
+
+    private fun addLap(manual: Boolean, name: String) {
+        // Eine Runde ohne Samples wird ersetzt statt verdoppelt (z. B. mehrfaches Springen).
+        if (_laps.isNotEmpty() && _laps.last().startSampleIndex == _samples.size) _laps.removeAt(_laps.lastIndex)
+        val mark = LapMark(_laps.size, _samples.size, name, manual, player.stepIndex)
+        _laps += mark
+        pendingLap = mark
+        pendingEvents += RideEvent.LapStarted(mark.index, manual)
+    }
+
+    /** Prüft beim Verlassen eines stabilen Grundlagenblocks die aerobe Entkopplung. */
+    private fun closeStep(nextIndex: Int) {
+        val lap = _laps.lastOrNull() ?: return
+        val stepIndex = lap.stepIndex ?: return
+        if (stepIndex == nextIndex) return
+        val step = workout.steps.getOrNull(stepIndex) ?: return
+        if (!isSteadyEndurance(step)) return
+        val block = _samples.subList(lap.startSampleIndex, _samples.size)
+        if (block.size < STEADY_BLOCK_SECONDS) return
+        val percent = Decoupling.percent(
+            DoubleArray(block.size) { block[it].powerW?.toDouble() ?: 0.0 },
+            DoubleArray(block.size) { block[it].heartRate?.toDouble() ?: 0.0 },
+        ) ?: return
+        pendingEvents += RideEvent.DecouplingHint(step.name, percent)
+    }
+
+    private fun isSteadyEndurance(step: WorkoutStep): Boolean {
+        if (step.isRamp || step.start == null) return false
+        if (step.kind == StepKind.WARMUP || step.kind == StepKind.COOLDOWN) return false
+        val ftp = config.athlete.ftpW
+        val mean = step.meanTargetW(ftp) ?: return false
+        return ftp > 0 && mean / ftp <= 0.85
+    }
+
+    // ---- Sekundentakt ----
+
+    fun tick(nowMs: Long): TickResult {
+        tickCount++
+        filteredAgo++
+        val athlete = config.athlete
+
+        // 1. R-R-Intervalle: roh speichern, Artefakte nur markieren
+        val newBeats = ArrayList<RrBeat>()
+        var rawBpm: Int? = null
+        for (packet in heartPackets) {
+            rawBpm = packet.measurement.bpm
+            lastHeartMs = packet.timeMs
+            newBeats += hrv.addPacket(packet.timeMs, packet.measurement.rrMs)
+        }
+        heartPackets.clear()
+        // Aufgezeichnet werden nur Schläge der laufenden Fahrt. Schläge vor dem Start und in der Pause
+        // würden die R-R-Reihe gegen die Zeitachse der FIT-Datei verschieben; die Auswertung (DFA a1,
+        // Artefaktrate) läuft unabhängig davon durch.
+        val recordedBeats: List<RrBeat> = if (player.status == PlayerStatus.RUNNING) newBeats else emptyList()
+        _beats += recordedBeats
+        val artifacts = newBeats.count { it.isArtifact }
+        val heartFresh = nowMs - lastHeartMs <= STALE_MS
+        if (rawBpm == null && heartFresh) rawBpm = lastBpm
+        if (!heartFresh) rawBpm = null
+        lastBpm = rawBpm
+
+        // 2. Herzfrequenz für die Regelung plausibilisieren
+        val filtered = hrFilter.accept(rawBpm, rrSuspect = artifacts > 0)
+        // Angezeigt und aufgezeichnet wird der plausibilisierte Wert: ein Störimpuls soll weder die
+        // Kurve noch die Maximal-HF der Aktivität verfälschen. Die R-R-Reihe bleibt davon unberührt.
+        val shownBpm = filtered.bpm?.roundToInt()
+        val trainerNow = trainer?.takeIf { nowMs - it.timeMs <= STALE_MS }
+        if (artifacts > 0) {
+            filteredAgo = 0
+            pendingEvents += RideEvent.ArtifactsFiltered(artifacts)
+            snapshotTrigger.onEvent(nowMs, SnapshotReason.RR_ARTIFACT, trainerNow?.powerW, rawBpm)
+        }
+        if (filtered.rejected && rawBpm != null) {
+            filteredAgo = 0
+            pendingEvents += RideEvent.HrSpikeFiltered(rawBpm)
+            snapshotTrigger.onEvent(nowMs, SnapshotReason.HR_JUMP, trainerNow?.powerW, rawBpm)
+        }
+
+        // 3. DFA a1, Artefaktrate und Atemfrequenz alle fünf Sekunden
+        if (tickCount % HRV_UPDATE_SECONDS == 0 && hrv.totalBeats > 0) {
+            val snap = hrv.compute(nowMs)
+            hrvSnapshot = if (heartFresh) snap else null
+            snap.alpha1?.let {
+                alphaHistory.addLast(it)
+                while (alphaHistory.size > ALPHA_TREND_VALUES) alphaHistory.removeFirst()
+            }
+        }
+        val hrvNow = hrvSnapshot
+        val alphaReliable = hrvNow?.reliable ?: true
+
+        // 4. Sekundenwert aufzeichnen und Workout fortschreiben
+        val before = player.snapshot()
+        var sample: RideSample? = null
+        val running = player.status == PlayerStatus.RUNNING
+        if (running) {
+            val power = trainerNow?.powerW
+            val trainerSpeed = trainerNow?.speedKmh?.takeIf { config.useTrainerSpeed }
+            if (trainerSpeed != null) {
+                speedModel.reset(trainerSpeed / 3.6, speedModel.distance + trainerSpeed / 3.6)
+            } else {
+                speedModel.step(power?.toDouble() ?: 0.0)
+            }
+            metrics.add(power?.toDouble())
+            power3s.add(power?.toDouble() ?: 0.0)
+            power10s.add(power?.toDouble() ?: 0.0)
+            sample = RideSample(
+                timeMs = nowMs,
+                elapsedS = _samples.size + 1,
+                powerW = power,
+                heartRate = shownBpm,
+                cadence = trainerNow?.cadenceRpm?.roundToInt(),
+                speedMs = speedModel.speed,
+                distanceM = speedModel.distance,
+                targetW = lastCommandW,
+                baseTargetW = before.baseTargetW?.roundToInt(),
+                reductionW = lastReductionW,
+                alpha1 = hrvNow?.alpha1?.takeIf { alphaReliable },
+                artifactPct = hrvNow?.artifactPct,
+                respiration = hrvNow?.respirationRate,
+                stepIndex = before.stepIndex,
+                lapIndex = max(0, _laps.size - 1),
+            )
+            _samples += sample
+            if (_samples.size % 10 == 0) decoupling = liveDecoupling()
+            handle(player.tick())
+        }
+
+        // 5. Regelung: HR+ und DFA-Wächter wirken auf das Soll der kommenden Sekunde
+        val now = player.snapshot()
+        val step = now.step
+        val base = now.baseTargetW.takeIf { player.status == PlayerStatus.RUNNING }
+        previousTargetW = now.baseTargetW
+        // Grenze des Abschnitts: HF-Vorgabe des Schritts, sonst Zonen-Automatik, sonst feste Grenze
+        val choice = resolveHrLimit(step, now.baseTargetW)
+        val limitBpm = choice.effectiveBpm(config.hrLimitOffsetBpm)
+        var ceiling = config.hrPlus.boostCeilingW
+        // Mit Zonen-Grenze hebt HR+ nie über den Leistungsbereich des Schritts hinaus an
+        if (choice.source == HrLimitSource.ZONE && ceiling != null && choice.ceilingW != null) {
+            ceiling = min(ceiling, choice.ceilingW)
+        }
+        val wanted = config.hrPlus.copy(limitBpm = limitBpm, boostCeilingW = ceiling)
+        if (hrPlus.config != wanted) hrPlus.config = wanted
+        val hrActive = config.hrPlusEnabled && (step?.hrPlus ?: true) && choice.regulates
+        val dfaActive = config.dfaGuardEnabled && (step?.hrPlus ?: true)
+        var command: Int? = null
+        var hrState = if (config.hrPlusEnabled) LimiterState.IDLE else LimiterState.OFF
+        var dfaState = if (config.dfaGuardEnabled) LimiterState.IDLE else LimiterState.OFF
+        var hrReduction = 0.0
+        var dfaReduction = 0.0
+        var smoothed: Double? = null
+        if (player.status == PlayerStatus.RUNNING) {
+            // Wird nicht oder weit unter Soll getreten, hebt HR+ nicht an (sinkender Puls im Stand)
+            val pedaling = (power3s.mean ?: 0.0) >= max(PEDALING_MIN_W, PEDALING_MIN_FRACTION * (lastCommandW ?: 0))
+            val hrOut = hrPlus.update(base, filtered.bpm, hrActive, pedaling)
+            hrState = hrOut.state
+            hrReduction = hrOut.reductionW
+            smoothed = hrOut.smoothedHr
+            if (base != null) {
+                val room = max(0.0, base - hrOut.floorW - hrReduction)
+                val dfaOut = dfaGuard.update(
+                    alpha1 = hrvNow?.alpha1,
+                    artifactPct = hrvNow?.artifactPct,
+                    maxReductionW = room,
+                    active = dfaActive,
+                )
+                dfaState = dfaOut.state
+                dfaReduction = dfaOut.reductionW
+                val target = softStart.apply(base - hrReduction - dfaReduction)
+                val rounded = target.roundToInt().coerceAtLeast(0)
+                secondsSinceCommand++
+                // Senden bei Änderung, sonst alle zehn Sekunden zur Auffrischung
+                if (rounded != lastCommandW || secondsSinceCommand >= COMMAND_REFRESH_SECONDS) {
+                    command = rounded
+                    lastCommandW = rounded
+                    secondsSinceCommand = 0
+                }
+            } else {
+                lastCommandW = null
+            }
+        }
+        val totalReduction = (hrReduction + dfaReduction).roundToInt()
+        if (totalReduction != lastReductionW) {
+            pendingEvents += RideEvent.LimiterChanged(totalReduction, lastReductionW)
+            lastReductionW = totalReduction
+        }
+
+        // 6. EKG-Ausschnitt, sobald die Nachlaufzeit im Puffer liegt
+        val snapshot = snapshotTrigger.poll(nowMs, ecgBuffer, _beats.takeLast(60))
+        if (snapshot != null) {
+            _snapshots += snapshot
+            pendingEvents += RideEvent.SnapshotSaved(snapshot.reason)
+        }
+
+        // 7. Anzeigezustand
+        val livePower = trainerNow?.powerW
+        val lapStart = _laps.lastOrNull()?.startSampleIndex ?: 0
+        state = RideState(
+            status = player.status,
+            player = now,
+            workoutName = workout.name,
+            powerW = livePower,
+            power3sW = power3s.mean,
+            power10sW = power10s.mean,
+            cadenceRpm = trainerNow?.cadenceRpm?.roundToInt(),
+            heartRate = shownBpm,
+            smoothedHr = smoothed ?: filtered.bpm,
+            powerZone = livePower?.let { athlete.powerZone(it.toDouble()) },
+            hrZone = shownBpm?.let { athlete.hrZone(it.toDouble()) },
+            targetW = lastCommandW,
+            baseTargetW = now.baseTargetW?.roundToInt(),
+            hrReductionW = hrReduction.roundToInt(),
+            dfaReductionW = dfaReduction.roundToInt(),
+            hrPlusEnabled = config.hrPlusEnabled,
+            hrPlusActive = hrActive,
+            hrPlusState = hrState,
+            hrLimitBpm = limitBpm,
+            hrLimitSource = choice.source,
+            hrLimitZone = choice.hrZone,
+            dfaGuardEnabled = config.dfaGuardEnabled,
+            dfaGuardState = dfaState,
+            alpha1 = hrvNow?.alpha1,
+            alpha1Reliable = alphaReliable,
+            alpha1Trend = alphaTrend(),
+            artifactPct = hrvNow?.artifactPct,
+            artifactWarning = (hrvNow?.artifactPct ?: 0.0) > config.hrv.warnArtifactPct,
+            filteredRecently = filteredAgo <= FILTER_NOTICE_SECONDS,
+            respirationRate = hrvNow?.respirationRate,
+            speedKmh = speedModel.speed * 3.6,
+            distanceKm = speedModel.distance / 1000.0,
+            avgPowerW = metrics.avgPowerW,
+            normalizedPowerW = metrics.normalizedPowerW,
+            intensityFactor = metrics.intensityFactor,
+            tss = metrics.tss,
+            workKj = metrics.workKj,
+            decouplingPct = decoupling,
+            lapIndex = max(0, _laps.size - 1),
+            lapElapsedS = _samples.size - lapStart,
+            throttledSeconds = hrPlus.throttledSeconds + dfaGuard.throttledSeconds,
+            snapshotCount = _snapshots.size,
+            softStartActive = softStart.active,
+            trainerFresh = trainerNow != null,
+            heartFresh = heartFresh,
+            ecgFresh = nowMs - lastEcgMs <= STALE_MS,
+            sampleCount = _samples.size,
+        )
+
+        val events = pendingEvents.toList()
+        pendingEvents.clear()
+        val lap = pendingLap
+        pendingLap = null
+        return TickResult(state, sample, recordedBeats, command, events, snapshot, lap)
+    }
+
+    /** Letzter Anzeigezustand (ohne neue Sekunde zu verarbeiten). */
+    fun currentState(): RideState = state
+
+    /** Gerade geltende HR+-Grenze samt Herkunft; [rawBpm] ist der Wert vor der persönlichen Korrektur. */
+    private data class LimitChoice(
+        val source: HrLimitSource,
+        val rawBpm: Int,
+        val hrZone: Int?,
+        val ceilingW: Double?,
+    ) {
+        /** `false`: HR+ ruht in diesem Abschnitt */
+        val regulates: Boolean get() = source != HrLimitSource.NO_LIMIT && source != HrLimitSource.RECOVERY
+
+        /** Die Korrektur gilt nur für automatisch ermittelte Grenzen; die feste Grenze stellt man direkt ein. */
+        fun effectiveBpm(offset: Int): Int = when (source) {
+            HrLimitSource.WORKOUT, HrLimitSource.ZONE -> (rawBpm + offset).coerceIn(HR_LIMIT_MIN, HR_LIMIT_MAX)
+            else -> rawBpm
+        }
+    }
+
+    /**
+     * Bestimmt die HR+-Grenze des Abschnitts. Reihenfolge: HF-Obergrenze des Workout-Schritts, Ruhe in
+     * Erholungsabschnitten, Zonen-Automatik, feste Grenze.
+     *
+     * @param targetW Sollleistung inkl. Bias, auch vor dem Start und in der Pause; `null` ohne ERG-Ziel
+     */
+    private fun resolveHrLimit(step: WorkoutStep?, targetW: Double?): LimitChoice {
+        val manual = LimitChoice(HrLimitSource.MANUAL, config.hrPlus.limitBpm, null, null)
+        val stepLimit = step?.hrHighBpm?.takeIf { config.useWorkoutHrAsLimit }
+        if (stepLimit != null) return LimitChoice(HrLimitSource.WORKOUT, stepLimit, null, null)
+        if (!config.hrLimitFromZone && !config.hrPlusRestInRecovery) return manual
+        if (targetW == null) return manual
+        val zone = ZoneHrLimit.forTarget(config.athlete, targetW)
+        // Schaltet das Workout HR+ für den Schritt ausdrücklich ein, bleibt es auch in Zone 1 aktiv
+        if (config.hrPlusRestInRecovery && zone.powerZone == 1 && step?.hrPlus != true) {
+            return LimitChoice(HrLimitSource.RECOVERY, config.hrPlus.limitBpm, null, null)
+        }
+        if (!config.hrLimitFromZone) return manual
+        val limit = zone.limitBpm ?: return LimitChoice(HrLimitSource.NO_LIMIT, config.hrPlus.limitBpm, null, null)
+        return LimitChoice(HrLimitSource.ZONE, limit, zone.hrZone, zone.ceilingW)
+    }
+
+    private fun alphaTrend(): Int {
+        if (alphaHistory.size < ALPHA_TREND_VALUES) return 0
+        val delta = alphaHistory.last() - alphaHistory.first()
+        return when {
+            delta > ALPHA_TREND_DELTA -> 1
+            delta < -ALPHA_TREND_DELTA -> -1
+            else -> 0
+        }
+    }
+
+    private fun liveDecoupling(): Double? {
+        if (_samples.size < Decoupling.MIN_SECONDS) return null
+        return Decoupling.percent(
+            DoubleArray(_samples.size) { _samples[it].powerW?.toDouble() ?: 0.0 },
+            DoubleArray(_samples.size) { _samples[it].heartRate?.toDouble() ?: 0.0 },
+        )
+    }
+
+    /** Daten für die FIT-Datei. */
+    fun export(name: String = workout.name, virtualActivity: Boolean = false, appVersion: Int = 100) =
+        de.ergcockpit.core.fit.RideExport(
+            name = name,
+            samples = _samples.toList(),
+            beats = _beats.toList(),
+            laps = _laps.toList(),
+            ftpW = config.athlete.ftpW,
+            virtualActivity = virtualActivity,
+            appVersion = appVersion,
+        )
+
+    companion object {
+        const val STALE_MS = 3500L
+        const val HRV_UPDATE_SECONDS = 5
+        const val COMMAND_REFRESH_SECONDS = 10
+        const val FILTER_NOTICE_SECONDS = 8
+        const val STEADY_BLOCK_SECONDS = 1200
+        const val HR_LIMIT_MIN = 80
+        const val HR_LIMIT_MAX = 220
+        const val HR_OFFSET_MAX = 20
+
+        /** unter dieser Leistung bzw. diesem Anteil des gesendeten Solls gilt: es wird nicht getreten */
+        const val PEDALING_MIN_W = 30.0
+        const val PEDALING_MIN_FRACTION = 0.5
+        private const val ALPHA_TREND_VALUES = 7 // 30 s bei einem Wert alle 5 s
+        private const val ALPHA_TREND_DELTA = 0.03
+    }
+}

@@ -1,0 +1,3558 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/athlete/0",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/athlete/i4242/wellness",
+      "params": [
+        [
+          "oldest",
+          "2026-09-16"
+        ],
+        [
+          "newest",
+          "2026-12-15"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/athlete/i4242/events",
+      "params": [
+        [
+          "oldest",
+          "2026-12-15"
+        ],
+        [
+          "newest",
+          "2026-12-28"
+        ],
+        [
+          "resolve",
+          "true"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/athlete/i4242/activities",
+      "params": [
+        [
+          "oldest",
+          "2025-12-15T00:00:00"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/athlete/i4242/activities",
+      "params": [
+        [
+          "oldest",
+          "2025-12-15T00:00:00"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/athlete/i4242/wellness",
+      "params": [
+        [
+          "oldest",
+          "2025-11-03"
+        ],
+        [
+          "newest",
+          "2026-12-15"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1001",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1001/intervals",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1001/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1001/power-curve",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1008",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1008/intervals",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1008/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1008/power-curve",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1008/streams",
+      "params": [
+        [
+          "types",
+          "dfa_a1,respiration,heartrate,watts"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1002",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1002/intervals",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1002/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time,velocity_smooth"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1003",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1003/intervals",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1003/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1003/streams",
+      "params": [
+        [
+          "types",
+          "dfa_a1,respiration,heartrate,watts"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1004",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1004",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1004/intervals",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1004/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1004/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1004/power-curve",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1005",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1005/intervals",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1005/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time,velocity_smooth"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1006",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1006/intervals",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1006/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1006/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1006/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1006/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1007",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1007/intervals",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1007/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1007/power-curve",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/o2001",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/o2001/intervals",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/o2001/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/o2001/power-curve",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/o2002",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/o2002/intervals",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/o2002/streams",
+      "params": [
+        [
+          "types",
+          "watts,heartrate,cadence,time,velocity_smooth"
+        ]
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1003/power-curve",
+      "params": []
+    },
+    {
+      "method": "GET",
+      "path": "/activity/r1006/power-curve",
+      "params": []
+    }
+  ],
+  "waits_ms": [
+    3000,
+    250,
+    250,
+    250,
+    250,
+    3000,
+    2000,
+    250,
+    250,
+    2000,
+    2000,
+    2000,
+    250,
+    250,
+    250,
+    250,
+    250,
+    250
+  ],
+  "status": [
+    [
+      0.05,
+      "Lade Trainingsplan..."
+    ],
+    [
+      0.08,
+      "Lade Aktivitätenliste (12 Monate)..."
+    ],
+    [
+      0.12,
+      "Lade Erholungsdaten..."
+    ],
+    [
+      0.15,
+      "[1/7] Analysiere: Intervalle Schwelle..."
+    ],
+    [
+      0.18571428571428572,
+      "[2/7] Analysiere: Rolle Intervalle..."
+    ],
+    [
+      0.22142857142857142,
+      "[3/7] Analysiere: Lauf locker..."
+    ],
+    [
+      0.2571428571428571,
+      "[4/7] Analysiere: Rolle Grundlage..."
+    ],
+    [
+      0.2928571428571428,
+      "[5/7] Analysiere: Ausfahrt Huegel..."
+    ],
+    [
+      0.32857142857142857,
+      "[6/7] Analysiere: Trail..."
+    ],
+    [
+      0.36428571428571427,
+      "[7/7] Analysiere: Tempoblock..."
+    ],
+    [
+      0.4,
+      "[1/3] Nachlauf: Ausfahrt flach..."
+    ],
+    [
+      0.5333333333333333,
+      "[2/3] Nachlauf: Grundlage..."
+    ],
+    [
+      0.6666666666666667,
+      "[3/3] Nachlauf: Lauf Intervalle..."
+    ],
+    [
+      0.82,
+      "Ergänze Bestwerte-Kurven (1/2)..."
+    ],
+    [
+      0.85,
+      "Erstelle Quick-Export..."
+    ],
+    [
+      0.88,
+      "Erstelle Historie und Detailarchiv..."
+    ]
+  ],
+  "plan": {
+    "note": " · Trainingsplan: 2 Workout(s), 14 Tage"
+  },
+  "cache_migrated": true,
+  "cache_saves": 5,
+  "files": [
+    "gemini_quick_export.md",
+    "gemini_quick_export.json",
+    "gemini_training_history.md",
+    "gemini_training_details.md",
+    "gemini_training_plan.md"
+  ],
+  "result": {
+    "quick_count": 7,
+    "window_ids": [
+      "r1001",
+      "r1008",
+      "r1002",
+      "r1003",
+      "r1004",
+      "r1005",
+      "r1006"
+    ],
+    "skipped": 0,
+    "incomplete": 1,
+    "removed": 0,
+    "backfilled": 3,
+    "backfill_pending": 0,
+    "cancelled": false,
+    "save_failed": false,
+    "duplicates": [
+      [
+        {
+          "id": "r1008",
+          "name": "Rolle Intervalle",
+          "type": "Ride",
+          "start_date_local": "2026-12-14T07:03:00",
+          "moving_time": 2400,
+          "elapsed_time": 2520,
+          "distance": 0.0,
+          "icu_training_load": 80
+        },
+        {
+          "id": "r1001",
+          "name": "Intervalle Schwelle",
+          "type": "Ride",
+          "start_date_local": "2026-12-14T07:05:00",
+          "moving_time": 3900,
+          "elapsed_time": 4020,
+          "distance": 42000.0,
+          "icu_training_load": 95
+        }
+      ]
+    ],
+    "wellness_error": null,
+    "detail_count": 10,
+    "quick_activities": [
+      {
+        "id": "r1001",
+        "date": "2026-12-14T07:05:00",
+        "name": "Intervalle Schwelle",
+        "type": "Ride",
+        "sport": "cycling",
+        "source": "intervals.icu",
+        "description": "Synthetische Notiz",
+        "has_power_data": false,
+        "session_metrics": {
+          "duration_sec": 3900,
+          "elapsed_time_sec": 4020,
+          "distance_m": 42000.0,
+          "elevation_gain_m": null,
+          "elevation_loss_m": null,
+          "avg_power": null,
+          "max_power": null,
+          "norm_power": null,
+          "avg_hr": 140,
+          "max_hr": 175,
+          "avg_cadence": null,
+          "avg_torque": null,
+          "training_stress_score": 95,
+          "intensity_factor": null,
+          "variability_index": null,
+          "efficiency_factor": null,
+          "aerobic_decoupling": null,
+          "calories": null,
+          "carbs_used_g": null,
+          "ctl_fitness": null,
+          "atl_fatigue": null,
+          "joules_above_ftp": null,
+          "max_wbal_depletion": null,
+          "heart_rate_recovery": null,
+          "polarization_index": null,
+          "power_zones_sec": {
+            "Z1": 780,
+            "Z2": 1170,
+            "Z3": 780,
+            "Z4": 585,
+            "Z5": 390,
+            "Z6": 195,
+            "Z7": 0
+          },
+          "hr_zones_sec": {
+            "Z1": 0,
+            "Z2": 195,
+            "Z3": 390,
+            "Z4": 585,
+            "Z5": 780,
+            "Z6": 1170,
+            "Z7": 780
+          },
+          "feel": null,
+          "perceived_exertion": null,
+          "trainer": null,
+          "weight_kg": null,
+          "ftp_w": 255,
+          "eftp_w": null
+        },
+        "intervals": [
+          {
+            "interval_number": 1,
+            "label": "Block 1",
+            "start_offset_sec": 600,
+            "duration_sec": 300,
+            "avg_power": 280,
+            "max_power": null,
+            "norm_power": null,
+            "avg_hr": 160,
+            "max_hr": null,
+            "min_hr": null,
+            "avg_cadence": null,
+            "avg_torque": null,
+            "distance_m": 0.0,
+            "elevation_gain_m": null,
+            "elevation_loss_m": null,
+            "intensity_pct": null,
+            "joules_above_ftp": null,
+            "wbal_min": null,
+            "decoupling": null,
+            "is_work_interval": true,
+            "avg_dfa_a1": 0.61
+          },
+          {
+            "interval_number": 2,
+            "label": "Block 2",
+            "start_offset_sec": 1200,
+            "duration_sec": 300,
+            "avg_power": 285,
+            "max_power": null,
+            "norm_power": null,
+            "avg_hr": 163,
+            "max_hr": null,
+            "min_hr": null,
+            "avg_cadence": null,
+            "avg_torque": null,
+            "distance_m": 0.0,
+            "elevation_gain_m": null,
+            "elevation_loss_m": null,
+            "intensity_pct": null,
+            "joules_above_ftp": null,
+            "wbal_min": null,
+            "decoupling": null,
+            "is_work_interval": true,
+            "avg_respiration": 31.2
+          }
+        ],
+        "zone_bounds": {
+          "power": {
+            "Z1": [
+              0.0,
+              140.25,
+              "Active Recovery"
+            ],
+            "Z2": [
+              140.25,
+              191.25,
+              "Endurance"
+            ],
+            "Z3": [
+              191.25,
+              229.5,
+              "Tempo"
+            ],
+            "Z4": [
+              229.5,
+              267.75,
+              "Threshold"
+            ],
+            "Z5": [
+              267.75,
+              306.0,
+              "VO2 Max"
+            ],
+            "Z6": [
+              306.0,
+              382.5,
+              "Anaerobic"
+            ],
+            "Z7": [
+              382.5,
+              null,
+              "Neuromuscular"
+            ]
+          },
+          "hr": {
+            "Z1": [
+              0.0,
+              128.0,
+              "Recovery"
+            ],
+            "Z2": [
+              128.0,
+              141.0,
+              "Aerobic"
+            ],
+            "Z3": [
+              141.0,
+              149.0,
+              "Tempo"
+            ],
+            "Z4": [
+              149.0,
+              157.0,
+              "SubThreshold"
+            ],
+            "Z5": [
+              157.0,
+              162.0,
+              "SuperThreshold"
+            ],
+            "Z6": [
+              162.0,
+              167.0,
+              "Aerobic Capacity"
+            ],
+            "Z7": [
+              167.0,
+              185.0,
+              "Anaerobic"
+            ]
+          },
+          "pace": {}
+        },
+        "recovery_context": {
+          "sleep_hours": 7.99,
+          "sleep_score": 89,
+          "resting_hr": 50,
+          "hrv": 58.4,
+          "steps": 10789
+        },
+        "deep_analysis": {
+          "power_curve": {
+            "5s": 900,
+            "15s": 855,
+            "30s": 810,
+            "1min": 765,
+            "2min": 720,
+            "3min": 675,
+            "5min": 630,
+            "10min": 584,
+            "20min": 540,
+            "30min": 495,
+            "60min": 450
+          },
+          "detected_efforts": [
+            {
+              "start_offset_sec": 0,
+              "duration_sec": 115,
+              "avg_power": 317,
+              "max_power": 379,
+              "intensity_pct": 124.3,
+              "avg_hr": 140,
+              "max_hr": 150,
+              "avg_cadence": 90
+            },
+            {
+              "start_offset_sec": 267,
+              "duration_sec": 144,
+              "avg_power": 298,
+              "max_power": 370,
+              "intensity_pct": 116.9,
+              "avg_hr": 113,
+              "max_hr": 134,
+              "avg_cadence": 85
+            },
+            {
+              "start_offset_sec": 564,
+              "duration_sec": 120,
+              "avg_power": 313,
+              "max_power": 378,
+              "intensity_pct": 122.7,
+              "avg_hr": 93,
+              "max_hr": 109,
+              "avg_cadence": 89
+            },
+            {
+              "start_offset_sec": 836,
+              "duration_sec": 64,
+              "avg_power": 307,
+              "max_power": 375,
+              "intensity_pct": 120.4,
+              "avg_hr": 148,
+              "max_hr": 151,
+              "avg_cadence": 84
+            }
+          ],
+          "power_timeseries": [
+            {
+              "t_min": 0.0,
+              "avg_w": 307,
+              "avg_hr": 131
+            },
+            {
+              "t_min": 0.5,
+              "avg_w": 344,
+              "avg_hr": 139
+            },
+            {
+              "t_min": 1.0,
+              "avg_w": 321,
+              "avg_hr": 144
+            },
+            {
+              "t_min": 1.5,
+              "avg_w": 277,
+              "avg_hr": 148
+            },
+            {
+              "t_min": 2.0,
+              "avg_w": 184,
+              "avg_hr": 150
+            },
+            {
+              "t_min": 2.5,
+              "avg_w": 91,
+              "avg_hr": 149
+            },
+            {
+              "t_min": 3.0,
+              "avg_w": 77,
+              "avg_hr": 147
+            },
+            {
+              "t_min": 3.5,
+              "avg_w": 106,
+              "avg_hr": 142
+            },
+            {
+              "t_min": 4.0,
+              "avg_w": 163,
+              "avg_hr": 136
+            },
+            {
+              "t_min": 4.5,
+              "avg_w": 266,
+              "avg_hr": 129
+            },
+            {
+              "t_min": 5.0,
+              "avg_w": 339,
+              "avg_hr": 120
+            },
+            {
+              "t_min": 5.5,
+              "avg_w": 334,
+              "avg_hr": 112
+            },
+            {
+              "t_min": 6.0,
+              "avg_w": 300,
+              "avg_hr": 103
+            },
+            {
+              "t_min": 6.5,
+              "avg_w": 229,
+              "avg_hr": 95
+            },
+            {
+              "t_min": 7.0,
+              "avg_w": 123,
+              "avg_hr": 89
+            },
+            {
+              "t_min": 7.5,
+              "avg_w": 73,
+              "avg_hr": 84
+            },
+            {
+              "t_min": 8.0,
+              "avg_w": 92,
+              "avg_hr": 81
+            },
+            {
+              "t_min": 8.5,
+              "avg_w": 133,
+              "avg_hr": 81
+            },
+            {
+              "t_min": 9.0,
+              "avg_w": 219,
+              "avg_hr": 81
+            },
+            {
+              "t_min": 9.5,
+              "avg_w": 318,
+              "avg_hr": 85
+            },
+            {
+              "t_min": 10.0,
+              "avg_w": 344,
+              "avg_hr": 90
+            },
+            {
+              "t_min": 10.5,
+              "avg_w": 316,
+              "avg_hr": 97
+            },
+            {
+              "t_min": 11.0,
+              "avg_w": 266,
+              "avg_hr": 105
+            },
+            {
+              "t_min": 11.5,
+              "avg_w": 167,
+              "avg_hr": 114
+            },
+            {
+              "t_min": 12.0,
+              "avg_w": 83,
+              "avg_hr": 122
+            },
+            {
+              "t_min": 12.5,
+              "avg_w": 80,
+              "avg_hr": 130
+            },
+            {
+              "t_min": 13.0,
+              "avg_w": 113,
+              "avg_hr": 138
+            },
+            {
+              "t_min": 13.5,
+              "avg_w": 176,
+              "avg_hr": 144
+            },
+            {
+              "t_min": 14.0,
+              "avg_w": 281,
+              "avg_hr": 148
+            },
+            {
+              "t_min": 14.5,
+              "avg_w": 343,
+              "avg_hr": 150
+            }
+          ],
+          "power_distribution": {
+            "25-50": 18,
+            "50-75": 69,
+            "75-100": 81,
+            "100-125": 68,
+            "125-150": 57,
+            "150-175": 71,
+            "175-200": 49,
+            "200-225": 44,
+            "225-250": 45,
+            "250-275": 53,
+            "275-300": 70,
+            "300-325": 124,
+            "325-350": 65,
+            "350-375": 69,
+            "375-400": 17
+          },
+          "coasting_stats": {
+            "total_moving_sec": 900,
+            "pedaling_sec": 900,
+            "coasting_sec": 0,
+            "pedaling_pct": 100.0,
+            "coasting_pct": 0.0
+          },
+          "pacing_segments": [
+            {
+              "phase": "Phase 1 (0-25%)",
+              "start_offset_sec": 0,
+              "duration_sec": 225,
+              "avg_power": 219,
+              "norm_power": 275,
+              "avg_hr": 144,
+              "avg_cadence": 88,
+              "efficiency_factor": 1.9,
+              "decoupling_pct": null
+            },
+            {
+              "phase": "Phase 2 (25-50%)",
+              "start_offset_sec": 225,
+              "duration_sec": 225,
+              "avg_power": 244,
+              "norm_power": 284,
+              "avg_hr": 114,
+              "avg_cadence": 88,
+              "efficiency_factor": 2.48,
+              "decoupling_pct": -30.4
+            },
+            {
+              "phase": "Phase 3 (50-75%)",
+              "start_offset_sec": 450,
+              "duration_sec": 225,
+              "avg_power": 220,
+              "norm_power": 275,
+              "avg_hr": 87,
+              "avg_cadence": 88,
+              "efficiency_factor": 3.15,
+              "decoupling_pct": -65.7
+            },
+            {
+              "phase": "Phase 4 (75-100%)",
+              "start_offset_sec": 675,
+              "duration_sec": 225,
+              "avg_power": 182,
+              "norm_power": 216,
+              "avg_hr": 134,
+              "avg_cadence": 87,
+              "efficiency_factor": 1.62,
+              "decoupling_pct": 15.0
+            }
+          ]
+        },
+        "deep_complete": true
+      },
+      {
+        "id": "r1008",
+        "date": "2026-12-14T07:03:00",
+        "name": "Rolle Intervalle",
+        "type": "Ride",
+        "sport": "cycling",
+        "source": "intervals.icu",
+        "description": "Synthetische Notiz",
+        "has_power_data": true,
+        "session_metrics": {
+          "duration_sec": 2400,
+          "elapsed_time_sec": 2520,
+          "distance_m": 0.0,
+          "elevation_gain_m": null,
+          "elevation_loss_m": null,
+          "avg_power": 215,
+          "max_power": null,
+          "norm_power": null,
+          "avg_hr": 140,
+          "max_hr": 175,
+          "avg_cadence": 87,
+          "avg_torque": null,
+          "training_stress_score": 80,
+          "intensity_factor": null,
+          "variability_index": null,
+          "efficiency_factor": null,
+          "aerobic_decoupling": null,
+          "calories": null,
+          "carbs_used_g": null,
+          "ctl_fitness": null,
+          "atl_fatigue": null,
+          "joules_above_ftp": null,
+          "max_wbal_depletion": null,
+          "heart_rate_recovery": null,
+          "polarization_index": null,
+          "power_zones_sec": {
+            "Z1": 480,
+            "Z2": 720,
+            "Z3": 480,
+            "Z4": 360,
+            "Z5": 240,
+            "Z6": 120,
+            "Z7": 0
+          },
+          "hr_zones_sec": {
+            "Z1": 0,
+            "Z2": 120,
+            "Z3": 240,
+            "Z4": 360,
+            "Z5": 480,
+            "Z6": 720,
+            "Z7": 480
+          },
+          "feel": null,
+          "perceived_exertion": null,
+          "trainer": null,
+          "weight_kg": null,
+          "ftp_w": 255,
+          "eftp_w": null,
+          "dfa_a1_avg": 1.16,
+          "dfa_a1_valid_sec": 545,
+          "dfa_a1_above_hrvt1_sec": 464,
+          "dfa_a1_below_hrvt2_sec": 0,
+          "hrvt1_hr": 143,
+          "respiration_avg": 19.8,
+          "respiration_max": 28.2
+        },
+        "intervals": [],
+        "zone_bounds": {
+          "power": {
+            "Z1": [
+              0.0,
+              140.25,
+              null
+            ],
+            "Z2": [
+              140.25,
+              191.25,
+              null
+            ],
+            "Z3": [
+              191.25,
+              229.5,
+              null
+            ],
+            "Z4": [
+              229.5,
+              267.75,
+              null
+            ],
+            "Z5": [
+              267.75,
+              306.0,
+              null
+            ],
+            "Z6": [
+              306.0,
+              382.5,
+              null
+            ],
+            "Z7": [
+              382.5,
+              null,
+              null
+            ]
+          },
+          "hr": {
+            "Z1": [
+              0.0,
+              128.0,
+              null
+            ],
+            "Z2": [
+              128.0,
+              141.0,
+              null
+            ],
+            "Z3": [
+              141.0,
+              149.0,
+              null
+            ],
+            "Z4": [
+              149.0,
+              157.0,
+              null
+            ],
+            "Z5": [
+              157.0,
+              162.0,
+              null
+            ],
+            "Z6": [
+              162.0,
+              167.0,
+              null
+            ],
+            "Z7": [
+              167.0,
+              185.0,
+              null
+            ]
+          },
+          "pace": {}
+        },
+        "recovery_context": {
+          "sleep_hours": 7.99,
+          "sleep_score": 89,
+          "resting_hr": 50,
+          "hrv": 58.4,
+          "steps": 10789
+        },
+        "deep_analysis": {
+          "power_curve": {
+            "5s": 690,
+            "15s": 655,
+            "30s": 621,
+            "1min": 586,
+            "2min": 552,
+            "3min": 517,
+            "5min": 482,
+            "10min": 448,
+            "20min": 414,
+            "30min": 379,
+            "60min": 345
+          },
+          "detected_efforts": [
+            {
+              "start_offset_sec": 165,
+              "duration_sec": 121,
+              "avg_power": 312,
+              "max_power": 376,
+              "intensity_pct": 122.4,
+              "avg_hr": 82,
+              "max_hr": 88,
+              "avg_cadence": 89
+            },
+            {
+              "start_offset_sec": 439,
+              "duration_sec": 121,
+              "avg_power": 312,
+              "max_power": 377,
+              "intensity_pct": 122.4,
+              "avg_hr": 140,
+              "max_hr": 150,
+              "avg_cadence": 85
+            }
+          ],
+          "power_timeseries": [
+            {
+              "t_min": 0.0,
+              "avg_w": 200,
+              "avg_hr": 117
+            },
+            {
+              "t_min": 0.5,
+              "avg_w": 111,
+              "avg_hr": 108
+            },
+            {
+              "t_min": 1.0,
+              "avg_w": 61,
+              "avg_hr": 100
+            },
+            {
+              "t_min": 1.5,
+              "avg_w": 102,
+              "avg_hr": 93
+            },
+            {
+              "t_min": 2.0,
+              "avg_w": 168,
+              "avg_hr": 87
+            },
+            {
+              "t_min": 2.5,
+              "avg_w": 242,
+              "avg_hr": 83
+            },
+            {
+              "t_min": 3.0,
+              "avg_w": 330,
+              "avg_hr": 81
+            },
+            {
+              "t_min": 3.5,
+              "avg_w": 353,
+              "avg_hr": 81
+            },
+            {
+              "t_min": 4.0,
+              "avg_w": 297,
+              "avg_hr": 82
+            },
+            {
+              "t_min": 4.5,
+              "avg_w": 231,
+              "avg_hr": 87
+            },
+            {
+              "t_min": 5.0,
+              "avg_w": 150,
+              "avg_hr": 92
+            },
+            {
+              "t_min": 5.5,
+              "avg_w": 71,
+              "avg_hr": 100
+            },
+            {
+              "t_min": 6.0,
+              "avg_w": 76,
+              "avg_hr": 108
+            },
+            {
+              "t_min": 6.5,
+              "avg_w": 141,
+              "avg_hr": 117
+            },
+            {
+              "t_min": 7.0,
+              "avg_w": 208,
+              "avg_hr": 125
+            },
+            {
+              "t_min": 7.5,
+              "avg_w": 295,
+              "avg_hr": 133
+            },
+            {
+              "t_min": 8.0,
+              "avg_w": 356,
+              "avg_hr": 140
+            },
+            {
+              "t_min": 8.5,
+              "avg_w": 326,
+              "avg_hr": 145
+            },
+            {
+              "t_min": 9.0,
+              "avg_w": 258,
+              "avg_hr": 149
+            },
+            {
+              "t_min": 9.5,
+              "avg_w": 188,
+              "avg_hr": 150
+            }
+          ],
+          "power_distribution": {
+            "25-50": 11,
+            "50-75": 46,
+            "75-100": 50,
+            "100-125": 66,
+            "125-150": 21,
+            "150-175": 66,
+            "175-200": 21,
+            "200-225": 57,
+            "225-250": 38,
+            "250-275": 15,
+            "275-300": 61,
+            "300-325": 53,
+            "325-350": 56,
+            "350-375": 29,
+            "375-400": 10
+          },
+          "coasting_stats": {
+            "total_moving_sec": 600,
+            "pedaling_sec": 600,
+            "coasting_sec": 0,
+            "pedaling_pct": 100.0,
+            "coasting_pct": 0.0
+          },
+          "pacing_segments": [
+            {
+              "phase": "Phase 1 (0-25%)",
+              "start_offset_sec": 0,
+              "duration_sec": 150,
+              "avg_power": 129,
+              "norm_power": 124,
+              "avg_hr": 102,
+              "avg_cadence": 88,
+              "efficiency_factor": 1.22,
+              "decoupling_pct": null
+            },
+            {
+              "phase": "Phase 2 (25-50%)",
+              "start_offset_sec": 150,
+              "duration_sec": 150,
+              "avg_power": 291,
+              "norm_power": 314,
+              "avg_hr": 83,
+              "avg_cadence": 89,
+              "efficiency_factor": 3.78,
+              "decoupling_pct": -209.7
+            },
+            {
+              "phase": "Phase 3 (50-75%)",
+              "start_offset_sec": 300,
+              "duration_sec": 150,
+              "avg_power": 130,
+              "norm_power": 133,
+              "avg_hr": 109,
+              "avg_cadence": 87,
+              "efficiency_factor": 1.22,
+              "decoupling_pct": -0.0
+            },
+            {
+              "phase": "Phase 4 (75-100%)",
+              "start_offset_sec": 450,
+              "duration_sec": 150,
+              "avg_power": 285,
+              "norm_power": 309,
+              "avg_hr": 144,
+              "avg_cadence": 86,
+              "efficiency_factor": 2.15,
+              "decoupling_pct": -76.0
+            }
+          ]
+        },
+        "deep_complete": true
+      },
+      {
+        "id": "r1002",
+        "date": "2026-12-13T18:00:00",
+        "name": "Lauf locker",
+        "type": "Run",
+        "sport": "running",
+        "source": "intervals.icu",
+        "description": "Synthetische Notiz",
+        "has_power_data": false,
+        "session_metrics": {
+          "duration_sec": 2700,
+          "elapsed_time_sec": 2820,
+          "distance_m": 8200.0,
+          "elevation_gain_m": null,
+          "elevation_loss_m": null,
+          "avg_power": null,
+          "max_power": null,
+          "norm_power": null,
+          "avg_hr": 140,
+          "max_hr": 175,
+          "avg_cadence": null,
+          "avg_torque": null,
+          "training_stress_score": 45,
+          "intensity_factor": null,
+          "variability_index": null,
+          "efficiency_factor": null,
+          "aerobic_decoupling": null,
+          "calories": null,
+          "carbs_used_g": null,
+          "ctl_fitness": null,
+          "atl_fatigue": null,
+          "joules_above_ftp": null,
+          "max_wbal_depletion": null,
+          "heart_rate_recovery": null,
+          "polarization_index": null,
+          "power_zones_sec": {},
+          "hr_zones_sec": {
+            "Z1": 540,
+            "Z2": 810,
+            "Z3": 540,
+            "Z4": 405,
+            "Z5": 270,
+            "Z6": 135,
+            "Z7": 0
+          },
+          "feel": null,
+          "perceived_exertion": null,
+          "trainer": null,
+          "weight_kg": null,
+          "ftp_w": null,
+          "eftp_w": null,
+          "avg_pace_sec_per_km": null,
+          "gap_pace_sec_per_km": null,
+          "avg_cadence_spm": null,
+          "avg_stride_m": null
+        },
+        "intervals": [],
+        "zone_bounds": {
+          "power": {},
+          "hr": {
+            "Z1": [
+              0.0,
+              130.0,
+              null
+            ],
+            "Z2": [
+              130.0,
+              144.0,
+              null
+            ],
+            "Z3": [
+              144.0,
+              152.0,
+              null
+            ],
+            "Z4": [
+              152.0,
+              160.0,
+              null
+            ],
+            "Z5": [
+              160.0,
+              165.0,
+              null
+            ],
+            "Z6": [
+              165.0,
+              170.0,
+              null
+            ],
+            "Z7": [
+              170.0,
+              188.0,
+              null
+            ]
+          },
+          "pace": {
+            "Z1": [
+              0.0,
+              2.79,
+              null
+            ],
+            "Z2": [
+              2.79,
+              3.1572,
+              null
+            ],
+            "Z3": [
+              3.1572,
+              3.3948,
+              null
+            ],
+            "Z4": [
+              3.3948,
+              3.6,
+              null
+            ],
+            "Z5": [
+              3.6,
+              3.7224000000000004,
+              null
+            ],
+            "Z6": [
+              3.7224000000000004,
+              4.014,
+              null
+            ],
+            "Z7": [
+              4.014,
+              null,
+              null
+            ]
+          }
+        },
+        "recovery_context": {
+          "sleep_hours": 7.98,
+          "sleep_score": 88,
+          "resting_hr": 49,
+          "hrv": 56.9,
+          "steps": 10578
+        },
+        "deep_analysis": {
+          "analysis_basis": "pace",
+          "pace_curve": {
+            "5s": 244,
+            "15s": 244,
+            "30s": 244,
+            "1min": 246,
+            "2min": 250,
+            "3min": 258,
+            "5min": 281,
+            "10min": 296
+          },
+          "detected_efforts": [
+            {
+              "start_offset_sec": 0,
+              "duration_sec": 166,
+              "avg_pace_sec_per_km": 259,
+              "best_pace_sec_per_km": 244,
+              "intensity_pct": 107.3,
+              "avg_hr": 147,
+              "max_hr": 151
+            },
+            {
+              "start_offset_sec": 392,
+              "duration_sec": 213,
+              "avg_pace_sec_per_km": 264,
+              "best_pace_sec_per_km": 244,
+              "intensity_pct": 105.3,
+              "avg_hr": 85,
+              "max_hr": 99
+            },
+            {
+              "start_offset_sec": 831,
+              "duration_sec": 69,
+              "avg_pace_sec_per_km": 275,
+              "best_pace_sec_per_km": 252,
+              "intensity_pct": 101.0,
+              "avg_hr": 149,
+              "max_hr": 151
+            }
+          ],
+          "pace_timeseries": [
+            {
+              "t_min": 0.0,
+              "pace_sec_per_km": 255,
+              "avg_hr": 142
+            },
+            {
+              "t_min": 0.5,
+              "pace_sec_per_km": 245,
+              "avg_hr": 146
+            },
+            {
+              "t_min": 1.0,
+              "pace_sec_per_km": 246,
+              "avg_hr": 149
+            },
+            {
+              "t_min": 1.5,
+              "pace_sec_per_km": 256,
+              "avg_hr": 150
+            },
+            {
+              "t_min": 2.0,
+              "pace_sec_per_km": 277,
+              "avg_hr": 149
+            },
+            {
+              "t_min": 2.5,
+              "pace_sec_per_km": 308,
+              "avg_hr": 145
+            },
+            {
+              "t_min": 3.0,
+              "pace_sec_per_km": 348,
+              "avg_hr": 140
+            },
+            {
+              "t_min": 3.5,
+              "pace_sec_per_km": 391,
+              "avg_hr": 133
+            },
+            {
+              "t_min": 4.0,
+              "pace_sec_per_km": 424,
+              "avg_hr": 125
+            },
+            {
+              "t_min": 4.5,
+              "pace_sec_per_km": 433,
+              "avg_hr": 116
+            },
+            {
+              "t_min": 5.0,
+              "pace_sec_per_km": 412,
+              "avg_hr": 107
+            },
+            {
+              "t_min": 5.5,
+              "pace_sec_per_km": 373,
+              "avg_hr": 99
+            },
+            {
+              "t_min": 6.0,
+              "pace_sec_per_km": 330,
+              "avg_hr": 92
+            },
+            {
+              "t_min": 6.5,
+              "pace_sec_per_km": 293,
+              "avg_hr": 86
+            },
+            {
+              "t_min": 7.0,
+              "pace_sec_per_km": 267,
+              "avg_hr": 82
+            },
+            {
+              "t_min": 7.5,
+              "pace_sec_per_km": 250,
+              "avg_hr": 81
+            },
+            {
+              "t_min": 8.0,
+              "pace_sec_per_km": 244,
+              "avg_hr": 81
+            },
+            {
+              "t_min": 8.5,
+              "pace_sec_per_km": 248,
+              "avg_hr": 83
+            },
+            {
+              "t_min": 9.0,
+              "pace_sec_per_km": 262,
+              "avg_hr": 87
+            },
+            {
+              "t_min": 9.5,
+              "pace_sec_per_km": 286,
+              "avg_hr": 93
+            },
+            {
+              "t_min": 10.0,
+              "pace_sec_per_km": 321,
+              "avg_hr": 101
+            },
+            {
+              "t_min": 10.5,
+              "pace_sec_per_km": 363,
+              "avg_hr": 109
+            },
+            {
+              "t_min": 11.0,
+              "pace_sec_per_km": 404,
+              "avg_hr": 118
+            },
+            {
+              "t_min": 11.5,
+              "pace_sec_per_km": 430,
+              "avg_hr": 126
+            },
+            {
+              "t_min": 12.0,
+              "pace_sec_per_km": 429,
+              "avg_hr": 134
+            },
+            {
+              "t_min": 12.5,
+              "pace_sec_per_km": 400,
+              "avg_hr": 141
+            },
+            {
+              "t_min": 13.0,
+              "pace_sec_per_km": 358,
+              "avg_hr": 146
+            },
+            {
+              "t_min": 13.5,
+              "pace_sec_per_km": 317,
+              "avg_hr": 149
+            },
+            {
+              "t_min": 14.0,
+              "pace_sec_per_km": 283,
+              "avg_hr": 150
+            },
+            {
+              "t_min": 14.5,
+              "pace_sec_per_km": 260,
+              "avg_hr": 149
+            }
+          ],
+          "pace_distribution": {
+            "240-255": 179,
+            "255-270": 111,
+            "270-285": 70,
+            "285-300": 58,
+            "300-315": 48,
+            "315-330": 46,
+            "330-345": 42,
+            "345-360": 41,
+            "360-375": 42,
+            "375-390": 41,
+            "390-405": 46,
+            "405-420": 54,
+            "420-435": 106,
+            "435-450": 16
+          }
+        },
+        "deep_complete": true
+      },
+      {
+        "id": "r1003",
+        "date": "2026-12-12T19:30:00",
+        "name": "Rolle Grundlage",
+        "type": "VirtualRide",
+        "sport": "cycling",
+        "source": "intervals.icu",
+        "description": "Synthetische Notiz",
+        "has_power_data": false,
+        "session_metrics": {
+          "duration_sec": 3600,
+          "elapsed_time_sec": 3720,
+          "distance_m": 0.0,
+          "elevation_gain_m": null,
+          "elevation_loss_m": null,
+          "avg_power": null,
+          "max_power": null,
+          "norm_power": null,
+          "avg_hr": 140,
+          "max_hr": 175,
+          "avg_cadence": null,
+          "avg_torque": null,
+          "training_stress_score": 60,
+          "intensity_factor": null,
+          "variability_index": null,
+          "efficiency_factor": null,
+          "aerobic_decoupling": null,
+          "calories": null,
+          "carbs_used_g": null,
+          "ctl_fitness": null,
+          "atl_fatigue": null,
+          "joules_above_ftp": null,
+          "max_wbal_depletion": null,
+          "heart_rate_recovery": null,
+          "polarization_index": null,
+          "power_zones_sec": {
+            "Z1": 720,
+            "Z2": 1080,
+            "Z3": 720,
+            "Z4": 540,
+            "Z5": 360,
+            "Z6": 180,
+            "Z7": 0
+          },
+          "hr_zones_sec": {
+            "Z1": 0,
+            "Z2": 180,
+            "Z3": 360,
+            "Z4": 540,
+            "Z5": 720,
+            "Z6": 1080,
+            "Z7": 720
+          },
+          "feel": null,
+          "perceived_exertion": null,
+          "trainer": null,
+          "weight_kg": null,
+          "ftp_w": 255,
+          "eftp_w": null
+        },
+        "intervals": [],
+        "zone_bounds": {
+          "power": {
+            "Z1": [
+              0.0,
+              140.25,
+              null
+            ],
+            "Z2": [
+              140.25,
+              191.25,
+              null
+            ],
+            "Z3": [
+              191.25,
+              229.5,
+              null
+            ],
+            "Z4": [
+              229.5,
+              267.75,
+              null
+            ],
+            "Z5": [
+              267.75,
+              306.0,
+              null
+            ],
+            "Z6": [
+              306.0,
+              382.5,
+              null
+            ],
+            "Z7": [
+              382.5,
+              null,
+              null
+            ]
+          },
+          "hr": {
+            "Z1": [
+              0.0,
+              128.0,
+              null
+            ],
+            "Z2": [
+              128.0,
+              141.0,
+              null
+            ],
+            "Z3": [
+              141.0,
+              149.0,
+              null
+            ],
+            "Z4": [
+              149.0,
+              157.0,
+              null
+            ],
+            "Z5": [
+              157.0,
+              162.0,
+              null
+            ],
+            "Z6": [
+              162.0,
+              167.0,
+              null
+            ],
+            "Z7": [
+              167.0,
+              185.0,
+              null
+            ]
+          },
+          "pace": {}
+        },
+        "recovery_context": {
+          "sleep_hours": 7.97,
+          "sleep_score": 87,
+          "resting_hr": 48,
+          "hrv": 55.5,
+          "steps": 10367,
+          "weight_kg": 72.5
+        },
+        "deep_complete": true
+      },
+      {
+        "id": "r1004",
+        "date": "2026-12-11T08:00:00",
+        "name": "Ausfahrt Huegel",
+        "type": "Ride",
+        "sport": "cycling",
+        "source": "intervals.icu",
+        "description": "Synthetische Notiz",
+        "has_power_data": false,
+        "session_metrics": {
+          "duration_sec": 5400,
+          "elapsed_time_sec": 5520,
+          "distance_m": 98000.0,
+          "elevation_gain_m": null,
+          "elevation_loss_m": null,
+          "avg_power": null,
+          "max_power": null,
+          "norm_power": null,
+          "avg_hr": 140,
+          "max_hr": 175,
+          "avg_cadence": null,
+          "avg_torque": null,
+          "training_stress_score": 130,
+          "intensity_factor": null,
+          "variability_index": null,
+          "efficiency_factor": null,
+          "aerobic_decoupling": null,
+          "calories": null,
+          "carbs_used_g": null,
+          "ctl_fitness": null,
+          "atl_fatigue": null,
+          "joules_above_ftp": null,
+          "max_wbal_depletion": null,
+          "heart_rate_recovery": null,
+          "polarization_index": null,
+          "power_zones_sec": {
+            "Z1": 1080,
+            "Z2": 1620,
+            "Z3": 1080,
+            "Z4": 810,
+            "Z5": 540,
+            "Z6": 270,
+            "Z7": 0
+          },
+          "hr_zones_sec": {
+            "Z1": 0,
+            "Z2": 270,
+            "Z3": 540,
+            "Z4": 810,
+            "Z5": 1080,
+            "Z6": 1620,
+            "Z7": 1080
+          },
+          "feel": null,
+          "perceived_exertion": null,
+          "trainer": null,
+          "weight_kg": null,
+          "ftp_w": 255,
+          "eftp_w": null
+        },
+        "intervals": [],
+        "zone_bounds": {
+          "power": {
+            "Z1": [
+              0.0,
+              140.25,
+              null
+            ],
+            "Z2": [
+              140.25,
+              191.25,
+              null
+            ],
+            "Z3": [
+              191.25,
+              229.5,
+              null
+            ],
+            "Z4": [
+              229.5,
+              267.75,
+              null
+            ],
+            "Z5": [
+              267.75,
+              306.0,
+              null
+            ],
+            "Z6": [
+              306.0,
+              382.5,
+              null
+            ],
+            "Z7": [
+              382.5,
+              null,
+              null
+            ]
+          },
+          "hr": {
+            "Z1": [
+              0.0,
+              128.0,
+              null
+            ],
+            "Z2": [
+              128.0,
+              141.0,
+              null
+            ],
+            "Z3": [
+              141.0,
+              149.0,
+              null
+            ],
+            "Z4": [
+              149.0,
+              157.0,
+              null
+            ],
+            "Z5": [
+              157.0,
+              162.0,
+              null
+            ],
+            "Z6": [
+              162.0,
+              167.0,
+              null
+            ],
+            "Z7": [
+              167.0,
+              185.0,
+              null
+            ]
+          },
+          "pace": {}
+        },
+        "recovery_context": {
+          "sleep_hours": 7.96,
+          "sleep_score": 86,
+          "resting_hr": 47,
+          "hrv": 54.3,
+          "steps": 10156
+        },
+        "deep_analysis": {
+          "power_curve": {
+            "5s": 810,
+            "15s": 769,
+            "30s": 729,
+            "1min": 688,
+            "2min": 648,
+            "3min": 607,
+            "5min": 567,
+            "10min": 526,
+            "20min": 486,
+            "30min": 445,
+            "60min": 405
+          },
+          "detected_efforts": [
+            {
+              "start_offset_sec": 0,
+              "duration_sec": 68,
+              "avg_power": 316,
+              "max_power": 378,
+              "intensity_pct": 123.9,
+              "avg_hr": 149,
+              "max_hr": 151,
+              "avg_cadence": 91
+            },
+            {
+              "start_offset_sec": 221,
+              "duration_sec": 123,
+              "avg_power": 310,
+              "max_power": 375,
+              "intensity_pct": 121.6,
+              "avg_hr": 94,
+              "max_hr": 110,
+              "avg_cadence": 87
+            },
+            {
+              "start_offset_sec": 495,
+              "duration_sec": 142,
+              "avg_power": 299,
+              "max_power": 374,
+              "intensity_pct": 117.3,
+              "avg_hr": 112,
+              "max_hr": 133,
+              "avg_cadence": 87
+            },
+            {
+              "start_offset_sec": 790,
+              "duration_sec": 110,
+              "avg_power": 319,
+              "max_power": 378,
+              "intensity_pct": 125.1,
+              "avg_hr": 142,
+              "max_hr": 151,
+              "avg_cadence": 87
+            }
+          ],
+          "power_timeseries": [
+            {
+              "t_min": 0.0,
+              "avg_w": 353,
+              "avg_hr": 150
+            },
+            {
+              "t_min": 0.5,
+              "avg_w": 296,
+              "avg_hr": 149
+            },
+            {
+              "t_min": 1.0,
+              "avg_w": 199,
+              "avg_hr": 145
+            },
+            {
+              "t_min": 1.5,
+              "avg_w": 133,
+              "avg_hr": 140
+            },
+            {
+              "t_min": 2.0,
+              "avg_w": 80,
+              "avg_hr": 133
+            },
+            {
+              "t_min": 2.5,
+              "avg_w": 72,
+              "avg_hr": 125
+            },
+            {
+              "t_min": 3.0,
+              "avg_w": 151,
+              "avg_hr": 116
+            },
+            {
+              "t_min": 3.5,
+              "avg_w": 242,
+              "avg_hr": 108
+            },
+            {
+              "t_min": 4.0,
+              "avg_w": 301,
+              "avg_hr": 100
+            },
+            {
+              "t_min": 4.5,
+              "avg_w": 349,
+              "avg_hr": 92
+            },
+            {
+              "t_min": 5.0,
+              "avg_w": 331,
+              "avg_hr": 86
+            },
+            {
+              "t_min": 5.5,
+              "avg_w": 238,
+              "avg_hr": 82
+            },
+            {
+              "t_min": 6.0,
+              "avg_w": 157,
+              "avg_hr": 81
+            },
+            {
+              "t_min": 6.5,
+              "avg_w": 101,
+              "avg_hr": 81
+            },
+            {
+              "t_min": 7.0,
+              "avg_w": 65,
+              "avg_hr": 83
+            },
+            {
+              "t_min": 7.5,
+              "avg_w": 110,
+              "avg_hr": 87
+            },
+            {
+              "t_min": 8.0,
+              "avg_w": 207,
+              "avg_hr": 93
+            },
+            {
+              "t_min": 8.5,
+              "avg_w": 278,
+              "avg_hr": 100
+            },
+            {
+              "t_min": 9.0,
+              "avg_w": 332,
+              "avg_hr": 109
+            },
+            {
+              "t_min": 9.5,
+              "avg_w": 350,
+              "avg_hr": 117
+            },
+            {
+              "t_min": 10.0,
+              "avg_w": 281,
+              "avg_hr": 126
+            },
+            {
+              "t_min": 10.5,
+              "avg_w": 186,
+              "avg_hr": 134
+            },
+            {
+              "t_min": 11.0,
+              "avg_w": 124,
+              "avg_hr": 140
+            },
+            {
+              "t_min": 11.5,
+              "avg_w": 74,
+              "avg_hr": 146
+            },
+            {
+              "t_min": 12.0,
+              "avg_w": 79,
+              "avg_hr": 149
+            },
+            {
+              "t_min": 12.5,
+              "avg_w": 166,
+              "avg_hr": 150
+            },
+            {
+              "t_min": 13.0,
+              "avg_w": 252,
+              "avg_hr": 149
+            },
+            {
+              "t_min": 13.5,
+              "avg_w": 309,
+              "avg_hr": 146
+            },
+            {
+              "t_min": 14.0,
+              "avg_w": 351,
+              "avg_hr": 141
+            },
+            {
+              "t_min": 14.5,
+              "avg_w": 320,
+              "avg_hr": 134
+            }
+          ],
+          "power_distribution": {
+            "25-50": 11,
+            "50-75": 77,
+            "75-100": 83,
+            "100-125": 71,
+            "125-150": 38,
+            "150-175": 98,
+            "175-200": 34,
+            "200-225": 32,
+            "225-250": 58,
+            "250-275": 27,
+            "275-300": 105,
+            "300-325": 97,
+            "325-350": 88,
+            "350-375": 65,
+            "375-400": 16
+          },
+          "coasting_stats": {
+            "total_moving_sec": 900,
+            "pedaling_sec": 900,
+            "coasting_sec": 0,
+            "pedaling_pct": 100.0,
+            "coasting_pct": 0.0
+          },
+          "pacing_segments": [
+            {
+              "phase": "Phase 1 (0-25%)",
+              "start_offset_sec": 0,
+              "duration_sec": 225,
+              "avg_power": 185,
+              "norm_power": 227,
+              "avg_hr": 135,
+              "avg_cadence": 88,
+              "efficiency_factor": 1.68,
+              "decoupling_pct": null
+            },
+            {
+              "phase": "Phase 2 (25-50%)",
+              "start_offset_sec": 225,
+              "duration_sec": 225,
+              "avg_power": 225,
+              "norm_power": 278,
+              "avg_hr": 88,
+              "avg_cadence": 88,
+              "efficiency_factor": 3.15,
+              "decoupling_pct": -88.3
+            },
+            {
+              "phase": "Phase 3 (50-75%)",
+              "start_offset_sec": 450,
+              "duration_sec": 225,
+              "avg_power": 243,
+              "norm_power": 284,
+              "avg_hr": 112,
+              "avg_cadence": 88,
+              "efficiency_factor": 2.54,
+              "decoupling_pct": -51.5
+            },
+            {
+              "phase": "Phase 4 (75-100%)",
+              "start_offset_sec": 675,
+              "duration_sec": 225,
+              "avg_power": 214,
+              "norm_power": 271,
+              "avg_hr": 145,
+              "avg_cadence": 87,
+              "efficiency_factor": 1.87,
+              "decoupling_pct": -11.5
+            }
+          ]
+        },
+        "deep_complete": true
+      },
+      {
+        "id": "r1005",
+        "date": "2026-12-10T10:00:00",
+        "name": "Trail",
+        "type": "TrailRun",
+        "sport": "running",
+        "source": "intervals.icu",
+        "description": "Synthetische Notiz",
+        "has_power_data": false,
+        "session_metrics": {
+          "duration_sec": 3000,
+          "elapsed_time_sec": 3120,
+          "distance_m": 9500.0,
+          "elevation_gain_m": null,
+          "elevation_loss_m": null,
+          "avg_power": null,
+          "max_power": null,
+          "norm_power": null,
+          "avg_hr": 140,
+          "max_hr": 175,
+          "avg_cadence": null,
+          "avg_torque": null,
+          "training_stress_score": 70,
+          "intensity_factor": null,
+          "variability_index": null,
+          "efficiency_factor": null,
+          "aerobic_decoupling": null,
+          "calories": null,
+          "carbs_used_g": null,
+          "ctl_fitness": null,
+          "atl_fatigue": null,
+          "joules_above_ftp": null,
+          "max_wbal_depletion": null,
+          "heart_rate_recovery": null,
+          "polarization_index": null,
+          "power_zones_sec": {},
+          "hr_zones_sec": {
+            "Z1": 600,
+            "Z2": 900,
+            "Z3": 600,
+            "Z4": 450,
+            "Z5": 300,
+            "Z6": 150,
+            "Z7": 0
+          },
+          "feel": null,
+          "perceived_exertion": null,
+          "trainer": null,
+          "weight_kg": null,
+          "ftp_w": null,
+          "eftp_w": null,
+          "avg_pace_sec_per_km": null,
+          "gap_pace_sec_per_km": null,
+          "avg_cadence_spm": null,
+          "avg_stride_m": null
+        },
+        "intervals": [],
+        "zone_bounds": {
+          "power": {},
+          "hr": {
+            "Z1": [
+              0.0,
+              130.0,
+              null
+            ],
+            "Z2": [
+              130.0,
+              144.0,
+              null
+            ],
+            "Z3": [
+              144.0,
+              152.0,
+              null
+            ],
+            "Z4": [
+              152.0,
+              160.0,
+              null
+            ],
+            "Z5": [
+              160.0,
+              165.0,
+              null
+            ],
+            "Z6": [
+              165.0,
+              170.0,
+              null
+            ],
+            "Z7": [
+              170.0,
+              188.0,
+              null
+            ]
+          },
+          "pace": {
+            "Z1": [
+              0.0,
+              2.79,
+              null
+            ],
+            "Z2": [
+              2.79,
+              3.1572,
+              null
+            ],
+            "Z3": [
+              3.1572,
+              3.3948,
+              null
+            ],
+            "Z4": [
+              3.3948,
+              3.6,
+              null
+            ],
+            "Z5": [
+              3.6,
+              3.7224000000000004,
+              null
+            ],
+            "Z6": [
+              3.7224000000000004,
+              4.014,
+              null
+            ],
+            "Z7": [
+              4.014,
+              null,
+              null
+            ]
+          }
+        },
+        "recovery_context": {
+          "sleep_hours": 7.95,
+          "sleep_score": 85,
+          "resting_hr": 50,
+          "hrv": 53.3,
+          "steps": 9945
+        },
+        "deep_complete": true
+      },
+      {
+        "id": "r1006",
+        "date": "2026-12-09T09:00:00",
+        "name": "Tempoblock",
+        "type": "Ride",
+        "sport": "cycling",
+        "source": "intervals.icu",
+        "description": "Synthetische Notiz",
+        "has_power_data": false,
+        "session_metrics": {
+          "duration_sec": 3300,
+          "elapsed_time_sec": 3420,
+          "distance_m": 55000.0,
+          "elevation_gain_m": null,
+          "elevation_loss_m": null,
+          "avg_power": null,
+          "max_power": null,
+          "norm_power": null,
+          "avg_hr": 140,
+          "max_hr": 175,
+          "avg_cadence": null,
+          "avg_torque": null,
+          "training_stress_score": 110,
+          "intensity_factor": null,
+          "variability_index": null,
+          "efficiency_factor": null,
+          "aerobic_decoupling": null,
+          "calories": null,
+          "carbs_used_g": null,
+          "ctl_fitness": null,
+          "atl_fatigue": null,
+          "joules_above_ftp": null,
+          "max_wbal_depletion": null,
+          "heart_rate_recovery": null,
+          "polarization_index": null,
+          "power_zones_sec": {
+            "Z1": 660,
+            "Z2": 990,
+            "Z3": 660,
+            "Z4": 495,
+            "Z5": 330,
+            "Z6": 165,
+            "Z7": 0
+          },
+          "hr_zones_sec": {
+            "Z1": 0,
+            "Z2": 165,
+            "Z3": 330,
+            "Z4": 495,
+            "Z5": 660,
+            "Z6": 990,
+            "Z7": 660
+          },
+          "feel": null,
+          "perceived_exertion": null,
+          "trainer": null,
+          "weight_kg": null,
+          "ftp_w": 255,
+          "eftp_w": null
+        },
+        "intervals": [],
+        "zone_bounds": {
+          "power": {
+            "Z1": [
+              0.0,
+              140.25,
+              null
+            ],
+            "Z2": [
+              140.25,
+              191.25,
+              null
+            ],
+            "Z3": [
+              191.25,
+              229.5,
+              null
+            ],
+            "Z4": [
+              229.5,
+              267.75,
+              null
+            ],
+            "Z5": [
+              267.75,
+              306.0,
+              null
+            ],
+            "Z6": [
+              306.0,
+              382.5,
+              null
+            ],
+            "Z7": [
+              382.5,
+              null,
+              null
+            ]
+          },
+          "hr": {
+            "Z1": [
+              0.0,
+              128.0,
+              null
+            ],
+            "Z2": [
+              128.0,
+              141.0,
+              null
+            ],
+            "Z3": [
+              141.0,
+              149.0,
+              null
+            ],
+            "Z4": [
+              149.0,
+              157.0,
+              null
+            ],
+            "Z5": [
+              157.0,
+              162.0,
+              null
+            ],
+            "Z6": [
+              162.0,
+              167.0,
+              null
+            ],
+            "Z7": [
+              167.0,
+              185.0,
+              null
+            ]
+          },
+          "pace": {}
+        },
+        "recovery_context": {
+          "sleep_hours": 7.94,
+          "sleep_score": 84,
+          "resting_hr": 49,
+          "hrv": 52.5,
+          "steps": 9734,
+          "weight_kg": 72.4
+        },
+        "deep_missing": true
+      }
+    ],
+    "wellness_map": {
+      "2026-08-07": {
+        "sleep_hours": 7.66,
+        "sleep_score": 80,
+        "resting_hr": 49,
+        "hrv": 53.9,
+        "steps": 8570
+      },
+      "2026-08-08": {
+        "sleep_hours": 7.67,
+        "sleep_score": 81,
+        "resting_hr": 50,
+        "hrv": 55.0,
+        "steps": 8781,
+        "weight_kg": 72.4
+      },
+      "2026-08-09": {
+        "sleep_hours": 7.68,
+        "sleep_score": 82,
+        "resting_hr": 47,
+        "hrv": 56.4,
+        "steps": 8992
+      },
+      "2026-08-10": {
+        "sleep_hours": 7.69,
+        "sleep_score": 83,
+        "resting_hr": 48,
+        "hrv": 57.9,
+        "steps": 9203
+      },
+      "2026-08-11": {
+        "sleep_hours": 7.71,
+        "sleep_score": 84,
+        "resting_hr": 49,
+        "hrv": 59.5,
+        "steps": 9414,
+        "weight_kg": 72.4
+      },
+      "2026-08-12": {
+        "sleep_hours": 7.72,
+        "sleep_score": 85,
+        "resting_hr": 50,
+        "hrv": 61.1,
+        "steps": 9625
+      },
+      "2026-08-13": {
+        "sleep_hours": 7.73,
+        "sleep_score": 86,
+        "resting_hr": 47,
+        "hrv": 62.6,
+        "steps": 9836
+      },
+      "2026-08-14": {
+        "sleep_hours": 7.74,
+        "sleep_score": 87,
+        "resting_hr": 48,
+        "hrv": 64.1,
+        "steps": 10047,
+        "weight_kg": 72.4
+      },
+      "2026-08-15": {
+        "sleep_hours": 7.75,
+        "sleep_score": 88,
+        "resting_hr": 49,
+        "hrv": 65.4,
+        "steps": 10258
+      },
+      "2026-08-16": {
+        "sleep_hours": 7.76,
+        "sleep_score": 89,
+        "resting_hr": 50,
+        "hrv": 66.4,
+        "steps": 10469
+      },
+      "2026-08-17": {
+        "sleep_hours": 7.77,
+        "sleep_score": 70,
+        "resting_hr": 47,
+        "hrv": 67.2,
+        "vo2max": 54.0,
+        "steps": 10680,
+        "weight_kg": 72.4
+      },
+      "2026-08-18": {
+        "sleep_hours": 7.78,
+        "sleep_score": 71,
+        "resting_hr": 48,
+        "hrv": 67.8,
+        "steps": 10891
+      },
+      "2026-08-19": {
+        "sleep_hours": 7.79,
+        "sleep_score": 72,
+        "resting_hr": 49,
+        "hrv": 68.0,
+        "steps": 6102
+      },
+      "2026-08-20": {
+        "sleep_hours": 7.8,
+        "sleep_score": 73,
+        "resting_hr": 50,
+        "hrv": 67.9,
+        "steps": 6313,
+        "weight_kg": 72.5
+      },
+      "2026-08-21": {
+        "sleep_hours": 7.81,
+        "sleep_score": 74,
+        "resting_hr": 47,
+        "hrv": 67.5,
+        "steps": 6524
+      },
+      "2026-08-22": {
+        "sleep_hours": 7.82,
+        "sleep_score": 75,
+        "resting_hr": 48,
+        "hrv": 66.8,
+        "steps": 6735
+      },
+      "2026-08-23": {
+        "sleep_hours": 7.83,
+        "sleep_score": 76,
+        "resting_hr": 49,
+        "hrv": 65.8,
+        "steps": 6946,
+        "weight_kg": 72.5
+      },
+      "2026-08-24": {
+        "sleep_hours": 7.84,
+        "sleep_score": 77,
+        "resting_hr": 50,
+        "hrv": 64.6,
+        "steps": 7157
+      },
+      "2026-08-25": {
+        "sleep_hours": 7.85,
+        "sleep_score": 78,
+        "resting_hr": 47,
+        "hrv": 63.2,
+        "steps": 7368
+      },
+      "2026-08-26": {
+        "sleep_hours": 7.86,
+        "sleep_score": 79,
+        "resting_hr": 48,
+        "hrv": 61.7,
+        "steps": 7579,
+        "weight_kg": 72.5
+      },
+      "2026-08-27": {
+        "sleep_hours": 7.87,
+        "sleep_score": 80,
+        "resting_hr": 49,
+        "hrv": 60.1,
+        "steps": 7790
+      },
+      "2026-08-28": {
+        "sleep_hours": 7.88,
+        "sleep_score": 81,
+        "resting_hr": 50,
+        "hrv": 58.5,
+        "steps": 8001
+      },
+      "2026-08-29": {
+        "sleep_hours": 7.89,
+        "sleep_score": 82,
+        "resting_hr": 47,
+        "hrv": 56.9,
+        "steps": 8212,
+        "weight_kg": 72.6
+      },
+      "2026-08-30": {
+        "sleep_hours": 7.9,
+        "sleep_score": 83,
+        "resting_hr": 48,
+        "hrv": 55.5,
+        "steps": 8423
+      },
+      "2026-08-31": {
+        "sleep_hours": 7.91,
+        "sleep_score": 84,
+        "resting_hr": 49,
+        "hrv": 54.3,
+        "steps": 8634
+      },
+      "2026-09-01": {
+        "sleep_hours": 7.92,
+        "sleep_score": 85,
+        "resting_hr": 50,
+        "hrv": 53.3,
+        "steps": 8845,
+        "weight_kg": 72.6
+      },
+      "2026-09-02": {
+        "sleep_hours": 7.93,
+        "sleep_score": 86,
+        "resting_hr": 47,
+        "hrv": 52.6,
+        "steps": 9056
+      },
+      "2026-09-03": {
+        "sleep_hours": 7.94,
+        "sleep_score": 87,
+        "resting_hr": 48,
+        "hrv": 52.1,
+        "steps": 9267
+      },
+      "2026-09-04": {
+        "sleep_hours": 7.95,
+        "sleep_score": 88,
+        "resting_hr": 49,
+        "hrv": 52.0,
+        "steps": 9478,
+        "weight_kg": 72.6
+      },
+      "2026-09-05": {
+        "sleep_hours": 7.96,
+        "sleep_score": 89,
+        "resting_hr": 50,
+        "hrv": 52.2,
+        "steps": 9689
+      },
+      "2026-09-06": {
+        "sleep_hours": 7.97,
+        "sleep_score": 70,
+        "resting_hr": 47,
+        "hrv": 52.7,
+        "steps": 9900
+      },
+      "2026-09-07": {
+        "sleep_hours": 7.98,
+        "sleep_score": 71,
+        "resting_hr": 48,
+        "hrv": 53.5,
+        "steps": 10111,
+        "weight_kg": 72.6
+      },
+      "2026-09-08": {
+        "sleep_hours": 7.99,
+        "sleep_score": 72,
+        "resting_hr": 49,
+        "hrv": 54.5,
+        "steps": 10322
+      },
+      "2026-09-09": {
+        "sleep_hours": 7.0,
+        "sleep_score": 73,
+        "resting_hr": 50,
+        "hrv": 55.8,
+        "steps": 10533
+      },
+      "2026-09-10": {
+        "sleep_hours": 7.01,
+        "sleep_score": 74,
+        "resting_hr": 47,
+        "hrv": 57.3,
+        "steps": 10744,
+        "weight_kg": 72.6
+      },
+      "2026-09-11": {
+        "sleep_hours": 7.02,
+        "sleep_score": 75,
+        "resting_hr": 48,
+        "hrv": 58.8,
+        "steps": 10955
+      },
+      "2026-09-12": {
+        "sleep_hours": 7.03,
+        "sleep_score": 76,
+        "resting_hr": 49,
+        "hrv": 60.4,
+        "steps": 6166
+      },
+      "2026-09-13": {
+        "sleep_hours": 7.04,
+        "sleep_score": 77,
+        "resting_hr": 50,
+        "hrv": 62.0,
+        "steps": 6377,
+        "weight_kg": 72.6
+      },
+      "2026-09-14": {
+        "sleep_hours": 7.05,
+        "sleep_score": 78,
+        "resting_hr": 47,
+        "hrv": 63.5,
+        "steps": 6588
+      },
+      "2026-09-15": {
+        "sleep_hours": 7.06,
+        "sleep_score": 79,
+        "resting_hr": 48,
+        "hrv": 64.8,
+        "steps": 6799
+      },
+      "2026-09-16": {
+        "sleep_hours": 7.08,
+        "sleep_score": 80,
+        "resting_hr": 49,
+        "hrv": 66.0,
+        "vo2max": 54.0,
+        "steps": 7010,
+        "weight_kg": 72.6
+      },
+      "2026-09-17": {
+        "sleep_hours": 7.09,
+        "sleep_score": 81,
+        "resting_hr": 50,
+        "hrv": 66.9,
+        "steps": 7221
+      },
+      "2026-09-18": {
+        "sleep_hours": 7.1,
+        "sleep_score": 82,
+        "resting_hr": 47,
+        "hrv": 67.6,
+        "steps": 7432
+      },
+      "2026-09-19": {
+        "sleep_hours": 7.11,
+        "sleep_score": 83,
+        "resting_hr": 48,
+        "hrv": 67.9,
+        "steps": 7643,
+        "weight_kg": 72.5
+      },
+      "2026-09-20": {
+        "sleep_hours": 7.12,
+        "sleep_score": 84,
+        "resting_hr": 49,
+        "hrv": 68.0,
+        "steps": 7854
+      },
+      "2026-09-21": {
+        "sleep_hours": 7.13,
+        "sleep_score": 85,
+        "resting_hr": 50,
+        "hrv": 67.7,
+        "steps": 8065
+      },
+      "2026-09-22": {
+        "sleep_hours": 7.14,
+        "sleep_score": 86,
+        "resting_hr": 47,
+        "hrv": 67.1,
+        "steps": 8276,
+        "weight_kg": 72.5
+      },
+      "2026-09-23": {
+        "sleep_hours": 7.15,
+        "sleep_score": 87,
+        "resting_hr": 48,
+        "hrv": 66.2,
+        "steps": 8487
+      },
+      "2026-09-24": {
+        "sleep_hours": 7.16,
+        "sleep_score": 88,
+        "resting_hr": 49,
+        "hrv": 65.1,
+        "steps": 8698
+      },
+      "2026-09-25": {
+        "sleep_hours": 7.17,
+        "sleep_score": 89,
+        "resting_hr": 50,
+        "hrv": 63.8,
+        "steps": 8909,
+        "weight_kg": 72.5
+      },
+      "2026-09-26": {
+        "sleep_hours": 7.18,
+        "sleep_score": 70,
+        "resting_hr": 47,
+        "hrv": 62.3,
+        "steps": 9120
+      },
+      "2026-09-27": {
+        "sleep_hours": 7.19,
+        "sleep_score": 71,
+        "resting_hr": 48,
+        "hrv": 60.7,
+        "steps": 9331
+      },
+      "2026-09-28": {
+        "sleep_hours": 7.2,
+        "sleep_score": 72,
+        "resting_hr": 49,
+        "hrv": 59.1,
+        "steps": 9542,
+        "weight_kg": 72.4
+      },
+      "2026-09-29": {
+        "sleep_hours": 7.21,
+        "sleep_score": 73,
+        "resting_hr": 50,
+        "hrv": 57.6,
+        "steps": 9753
+      },
+      "2026-09-30": {
+        "sleep_hours": 7.22,
+        "sleep_score": 74,
+        "resting_hr": 47,
+        "hrv": 56.1,
+        "steps": 9964
+      },
+      "2026-10-01": {
+        "sleep_hours": 7.23,
+        "sleep_score": 75,
+        "resting_hr": 48,
+        "hrv": 54.8,
+        "steps": 10175,
+        "weight_kg": 72.4
+      },
+      "2026-10-02": {
+        "sleep_hours": 7.24,
+        "sleep_score": 76,
+        "resting_hr": 49,
+        "hrv": 53.7,
+        "steps": 10386
+      },
+      "2026-10-03": {
+        "sleep_hours": 7.25,
+        "sleep_score": 77,
+        "resting_hr": 50,
+        "hrv": 52.8,
+        "steps": 10597
+      },
+      "2026-10-04": {
+        "sleep_hours": 7.26,
+        "sleep_score": 78,
+        "resting_hr": 47,
+        "hrv": 52.3,
+        "steps": 10808,
+        "weight_kg": 72.4
+      },
+      "2026-10-05": {
+        "sleep_hours": 7.27,
+        "sleep_score": 79,
+        "resting_hr": 48,
+        "hrv": 52.0,
+        "steps": 6019
+      },
+      "2026-10-06": {
+        "sleep_hours": 7.28,
+        "sleep_score": 80,
+        "resting_hr": 49,
+        "hrv": 52.1,
+        "steps": 6230
+      },
+      "2026-10-07": {
+        "sleep_hours": 7.29,
+        "sleep_score": 81,
+        "resting_hr": 50,
+        "hrv": 52.5,
+        "steps": 6441,
+        "weight_kg": 72.4
+      },
+      "2026-10-08": {
+        "sleep_hours": 7.3,
+        "sleep_score": 82,
+        "resting_hr": 47,
+        "hrv": 53.1,
+        "steps": 6652
+      },
+      "2026-10-09": {
+        "sleep_hours": 7.31,
+        "sleep_score": 83,
+        "resting_hr": 48,
+        "hrv": 54.1,
+        "steps": 6863
+      },
+      "2026-10-10": {
+        "sleep_hours": 7.32,
+        "sleep_score": 84,
+        "resting_hr": 49,
+        "hrv": 55.3,
+        "steps": 7074,
+        "weight_kg": 72.4
+      },
+      "2026-10-11": {
+        "sleep_hours": 7.33,
+        "sleep_score": 85,
+        "resting_hr": 50,
+        "hrv": 56.6,
+        "steps": 7285
+      },
+      "2026-10-12": {
+        "sleep_hours": 7.34,
+        "sleep_score": 86,
+        "resting_hr": 47,
+        "hrv": 58.1,
+        "steps": 7496
+      },
+      "2026-10-13": {
+        "sleep_hours": 7.35,
+        "sleep_score": 87,
+        "resting_hr": 48,
+        "hrv": 59.7,
+        "steps": 7707,
+        "weight_kg": 72.4
+      },
+      "2026-10-14": {
+        "sleep_hours": 7.36,
+        "sleep_score": 88,
+        "resting_hr": 49,
+        "hrv": 61.3,
+        "steps": 7918
+      },
+      "2026-10-15": {
+        "sleep_hours": 7.37,
+        "sleep_score": 89,
+        "resting_hr": 50,
+        "hrv": 62.9,
+        "steps": 8129
+      },
+      "2026-10-16": {
+        "sleep_hours": 7.38,
+        "sleep_score": 70,
+        "resting_hr": 47,
+        "hrv": 64.3,
+        "vo2max": 54.0,
+        "steps": 8340,
+        "weight_kg": 72.5
+      },
+      "2026-10-17": {
+        "sleep_hours": 7.39,
+        "sleep_score": 71,
+        "resting_hr": 48,
+        "hrv": 65.5,
+        "steps": 8551
+      },
+      "2026-10-18": {
+        "sleep_hours": 7.4,
+        "sleep_score": 72,
+        "resting_hr": 49,
+        "hrv": 66.6,
+        "steps": 8762
+      },
+      "2026-10-19": {
+        "sleep_hours": 7.41,
+        "sleep_score": 73,
+        "resting_hr": 50,
+        "hrv": 67.4,
+        "steps": 8973,
+        "weight_kg": 72.5
+      },
+      "2026-10-20": {
+        "sleep_hours": 7.42,
+        "sleep_score": 74,
+        "resting_hr": 47,
+        "hrv": 67.8,
+        "steps": 9184
+      },
+      "2026-10-21": {
+        "sleep_hours": 7.43,
+        "sleep_score": 75,
+        "resting_hr": 48,
+        "hrv": 68.0,
+        "steps": 9395
+      },
+      "2026-10-22": {
+        "sleep_hours": 7.45,
+        "sleep_score": 76,
+        "resting_hr": 49,
+        "hrv": 67.8,
+        "steps": 9606,
+        "weight_kg": 72.5
+      },
+      "2026-10-23": {
+        "sleep_hours": 7.46,
+        "sleep_score": 77,
+        "resting_hr": 50,
+        "hrv": 67.4,
+        "steps": 9817
+      },
+      "2026-10-24": {
+        "sleep_hours": 7.47,
+        "sleep_score": 78,
+        "resting_hr": 47,
+        "hrv": 66.6,
+        "steps": 10028
+      },
+      "2026-10-25": {
+        "sleep_hours": 7.48,
+        "sleep_score": 79,
+        "resting_hr": 48,
+        "hrv": 65.6,
+        "steps": 10239,
+        "weight_kg": 72.6
+      },
+      "2026-10-26": {
+        "sleep_hours": 7.49,
+        "sleep_score": 80,
+        "resting_hr": 49,
+        "hrv": 64.4,
+        "steps": 10450
+      },
+      "2026-10-27": {
+        "sleep_hours": 7.5,
+        "sleep_score": 81,
+        "resting_hr": 50,
+        "hrv": 62.9,
+        "steps": 10661
+      },
+      "2026-10-28": {
+        "sleep_hours": 7.51,
+        "sleep_score": 82,
+        "resting_hr": 47,
+        "hrv": 61.4,
+        "steps": 10872,
+        "weight_kg": 72.6
+      },
+      "2026-10-29": {
+        "sleep_hours": 7.52,
+        "sleep_score": 83,
+        "resting_hr": 48,
+        "hrv": 59.8,
+        "steps": 6083
+      },
+      "2026-10-30": {
+        "sleep_hours": 7.53,
+        "sleep_score": 84,
+        "resting_hr": 49,
+        "hrv": 58.2,
+        "steps": 6294
+      },
+      "2026-10-31": {
+        "sleep_hours": 7.54,
+        "sleep_score": 85,
+        "resting_hr": 50,
+        "hrv": 56.7,
+        "steps": 6505,
+        "weight_kg": 72.6
+      },
+      "2026-11-01": {
+        "sleep_hours": 7.55,
+        "sleep_score": 86,
+        "resting_hr": 47,
+        "hrv": 55.3,
+        "steps": 6716
+      },
+      "2026-11-02": {
+        "sleep_hours": 7.56,
+        "sleep_score": 87,
+        "resting_hr": 48,
+        "hrv": 54.1,
+        "steps": 6927
+      },
+      "2026-11-03": {
+        "sleep_hours": 7.57,
+        "sleep_score": 88,
+        "resting_hr": 49,
+        "hrv": 53.2,
+        "steps": 7138,
+        "weight_kg": 72.6
+      },
+      "2026-11-04": {
+        "sleep_hours": 7.58,
+        "sleep_score": 89,
+        "resting_hr": 50,
+        "hrv": 52.5,
+        "steps": 7349
+      },
+      "2026-11-05": {
+        "sleep_hours": 7.59,
+        "sleep_score": 70,
+        "resting_hr": 47,
+        "hrv": 52.1,
+        "steps": 7560
+      },
+      "2026-11-06": {
+        "sleep_hours": 7.6,
+        "sleep_score": 71,
+        "resting_hr": 48,
+        "hrv": 52.0,
+        "steps": 7771,
+        "weight_kg": 72.6
+      },
+      "2026-11-07": {
+        "sleep_hours": 7.61,
+        "sleep_score": 72,
+        "resting_hr": 49,
+        "hrv": 52.3,
+        "steps": 7982
+      },
+      "2026-11-08": {
+        "sleep_hours": 7.62,
+        "sleep_score": 73,
+        "resting_hr": 50,
+        "hrv": 52.8,
+        "steps": 8193
+      },
+      "2026-11-09": {
+        "sleep_hours": 7.63,
+        "sleep_score": 74,
+        "resting_hr": 47,
+        "hrv": 53.7,
+        "steps": 8404,
+        "weight_kg": 72.6
+      },
+      "2026-11-10": {
+        "sleep_hours": 7.64,
+        "sleep_score": 75,
+        "resting_hr": 48,
+        "hrv": 54.7,
+        "steps": 8615
+      },
+      "2026-11-11": {
+        "sleep_hours": 7.65,
+        "sleep_score": 76,
+        "resting_hr": 49,
+        "hrv": 56.0,
+        "steps": 8826
+      },
+      "2026-11-12": {
+        "sleep_hours": 7.66,
+        "sleep_score": 77,
+        "resting_hr": 50,
+        "hrv": 57.5,
+        "steps": 9037,
+        "weight_kg": 72.6
+      },
+      "2026-11-13": {
+        "sleep_hours": 7.67,
+        "sleep_score": 78,
+        "resting_hr": 47,
+        "hrv": 59.1,
+        "steps": 9248
+      },
+      "2026-11-14": {
+        "sleep_hours": 7.68,
+        "sleep_score": 79,
+        "resting_hr": 48,
+        "hrv": 60.7,
+        "steps": 9459
+      },
+      "2026-11-15": {
+        "sleep_hours": 7.69,
+        "sleep_score": 80,
+        "resting_hr": 49,
+        "hrv": 62.2,
+        "vo2max": 54.0,
+        "steps": 9670,
+        "weight_kg": 72.5
+      },
+      "2026-11-16": {
+        "sleep_hours": 7.7,
+        "sleep_score": 81,
+        "resting_hr": 50,
+        "hrv": 63.7,
+        "steps": 9881
+      },
+      "2026-11-17": {
+        "sleep_hours": 7.71,
+        "sleep_score": 82,
+        "resting_hr": 47,
+        "hrv": 65.1,
+        "steps": 10092
+      },
+      "2026-11-18": {
+        "sleep_hours": 7.72,
+        "sleep_score": 83,
+        "resting_hr": 48,
+        "hrv": 66.2,
+        "steps": 10303,
+        "weight_kg": 72.5
+      },
+      "2026-11-19": {
+        "sleep_hours": 7.73,
+        "sleep_score": 84,
+        "resting_hr": 49,
+        "hrv": 67.1,
+        "steps": 10514
+      },
+      "2026-11-20": {
+        "sleep_hours": 7.74,
+        "sleep_score": 85,
+        "resting_hr": 50,
+        "hrv": 67.7,
+        "steps": 10725
+      },
+      "2026-11-21": {
+        "sleep_hours": 7.75,
+        "sleep_score": 86,
+        "resting_hr": 47,
+        "hrv": 68.0,
+        "steps": 10936,
+        "weight_kg": 72.5
+      },
+      "2026-11-22": {
+        "sleep_hours": 7.76,
+        "sleep_score": 87,
+        "resting_hr": 48,
+        "hrv": 67.9,
+        "steps": 6147
+      },
+      "2026-11-23": {
+        "sleep_hours": 7.77,
+        "sleep_score": 88,
+        "resting_hr": 49,
+        "hrv": 67.6,
+        "steps": 6358
+      },
+      "2026-11-24": {
+        "sleep_hours": 7.78,
+        "sleep_score": 89,
+        "resting_hr": 50,
+        "hrv": 67.0,
+        "steps": 6569,
+        "weight_kg": 72.4
+      },
+      "2026-11-25": {
+        "sleep_hours": 7.79,
+        "sleep_score": 70,
+        "resting_hr": 47,
+        "hrv": 66.1,
+        "steps": 6780
+      },
+      "2026-11-26": {
+        "sleep_hours": 7.8,
+        "sleep_score": 71,
+        "resting_hr": 48,
+        "hrv": 64.9,
+        "steps": 6991
+      },
+      "2026-11-27": {
+        "sleep_hours": 7.82,
+        "sleep_score": 72,
+        "resting_hr": 49,
+        "hrv": 63.5,
+        "steps": 7202,
+        "weight_kg": 72.4
+      },
+      "2026-11-28": {
+        "sleep_hours": 7.83,
+        "sleep_score": 73,
+        "resting_hr": 50,
+        "hrv": 62.0,
+        "steps": 7413
+      },
+      "2026-11-29": {
+        "sleep_hours": 7.84,
+        "sleep_score": 74,
+        "resting_hr": 47,
+        "hrv": 60.5,
+        "steps": 7624
+      },
+      "2026-11-30": {
+        "sleep_hours": 7.85,
+        "sleep_score": 75,
+        "resting_hr": 48,
+        "hrv": 58.9,
+        "steps": 7835,
+        "weight_kg": 72.4
+      },
+      "2026-12-01": {
+        "sleep_hours": 7.86,
+        "sleep_score": 76,
+        "resting_hr": 49,
+        "hrv": 57.3,
+        "steps": 8046
+      },
+      "2026-12-02": {
+        "sleep_hours": 7.87,
+        "sleep_score": 77,
+        "resting_hr": 50,
+        "hrv": 55.9,
+        "steps": 8257
+      },
+      "2026-12-03": {
+        "sleep_hours": 7.88,
+        "sleep_score": 78,
+        "resting_hr": 47,
+        "hrv": 54.6,
+        "steps": 8468,
+        "weight_kg": 72.4
+      },
+      "2026-12-04": {
+        "sleep_hours": 7.89,
+        "sleep_score": 79,
+        "resting_hr": 48,
+        "hrv": 53.5,
+        "steps": 8679
+      },
+      "2026-12-05": {
+        "sleep_hours": 7.9,
+        "sleep_score": 80,
+        "resting_hr": 49,
+        "hrv": 52.7,
+        "steps": 8890
+      },
+      "2026-12-06": {
+        "sleep_hours": 7.91,
+        "sleep_score": 81,
+        "resting_hr": 50,
+        "hrv": 52.2,
+        "steps": 9101,
+        "weight_kg": 72.4
+      },
+      "2026-12-07": {
+        "sleep_hours": 7.92,
+        "sleep_score": 82,
+        "resting_hr": 47,
+        "hrv": 52.0,
+        "steps": 9312
+      },
+      "2026-12-08": {
+        "sleep_hours": 7.93,
+        "sleep_score": 83,
+        "resting_hr": 48,
+        "hrv": 52.1,
+        "steps": 9523
+      },
+      "2026-12-09": {
+        "sleep_hours": 7.94,
+        "sleep_score": 84,
+        "resting_hr": 49,
+        "hrv": 52.5,
+        "steps": 9734,
+        "weight_kg": 72.4
+      },
+      "2026-12-10": {
+        "sleep_hours": 7.95,
+        "sleep_score": 85,
+        "resting_hr": 50,
+        "hrv": 53.3,
+        "steps": 9945
+      },
+      "2026-12-11": {
+        "sleep_hours": 7.96,
+        "sleep_score": 86,
+        "resting_hr": 47,
+        "hrv": 54.3,
+        "steps": 10156
+      },
+      "2026-12-12": {
+        "sleep_hours": 7.97,
+        "sleep_score": 87,
+        "resting_hr": 48,
+        "hrv": 55.5,
+        "steps": 10367,
+        "weight_kg": 72.5
+      },
+      "2026-12-13": {
+        "sleep_hours": 7.98,
+        "sleep_score": 88,
+        "resting_hr": 49,
+        "hrv": 56.9,
+        "steps": 10578
+      },
+      "2026-12-14": {
+        "sleep_hours": 7.99,
+        "sleep_score": 89,
+        "resting_hr": 50,
+        "hrv": 58.4,
+        "steps": 10789
+      },
+      "2026-12-15": {
+        "sleep_hours": 7.0,
+        "sleep_score": 70,
+        "resting_hr": 47,
+        "hrv": 60.0,
+        "vo2max": 54.0,
+        "steps": 6000,
+        "weight_kg": 72.5
+      }
+    }
+  },
+  "summary_ok": {
+    "text": "✓ Letzte 7 Tage: 7 Einheit(en) · Historie + Detailarchiv (10 Einheiten) · 3 ältere nachgeholt · 1 ohne Sekundendaten · 1 mögliche Doppelaufzeichnung(en) · Trainingsplan: 2 Workout(s), 14 Tage · Google Drive synchronisiert",
+    "is_error": false
+  },
+  "details_ok": [
+    "Drive ✓ gemini_quick_export.md",
+    "Drive ✓ gemini_quick_export.json",
+    "Drive ✓ gemini_training_history.md",
+    "Drive ✓ gemini_training_details.md",
+    "Drive ✓ gemini_training_plan.md",
+    "Mögliche Doppelaufzeichnung: Rolle Intervalle (r1008) und Intervalle Schwelle (r1001), Start 2026-12-14T07:03"
+  ],
+  "summary_err": {
+    "text": "✓ Letzte 7 Tage: 7 Einheit(en) · Historie + Detailarchiv (10 Einheiten) · 3 ältere nachgeholt · 1 ohne Sekundendaten · 1 mögliche Doppelaufzeichnung(en) · Trainingsplan: 2 Workout(s), 14 Tage · Drive-Sync unvollständig (1 Fehler)",
+    "is_error": true
+  }
+}
