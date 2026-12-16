@@ -49,10 +49,10 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | Paket | Aufgabe |
 |---|---|
 | (Wurzel) | `App` (Koin-Modul `appModule`), `MainActivity` (Strava-Redirect, Bildschirm an) |
-| `data` | `AppSettings` (ein JSON-Dokument im DataStore), `SettingsStore`, `SecretStore`, `AppLog`, `SessionRepository`, `WorkoutRepository`, `FitArchive` |
+| `data` | `AppSettings` (ein JSON-Dokument im DataStore), `SettingsStore`, `SecretStore`, `AppLog`, `SessionRepository`, `WorkoutRepository`, `FitArchive`, `LocalFitBackup` |
 | `data.db` | Room: Session, Sample, Rr, ArtifactMark, Lap, EcgSnapshot, Workout, Upload, EventLog |
 | `device` | `BleGattTransport`, `BleScanner`, `DirconDiscovery` (NSD), `DeviceManager` |
-| `remote` | `HttpRunner`, `IntervalsApi`, `StravaApi`, `UploadCoordinator`, `CloudSync` |
+| `remote` | `HttpRunner`, `IntervalsApi`, `StravaApi`, `UploadCoordinator`, `FitDriveBackup`, `CloudSync` |
 | `ride` | `RideController` (Bindeglied Engine ↔ Geräte ↔ Datenbank ↔ UI; `discard()` verwirft eine Fahrt), `RideService` |
 | `postride` | `PostRideCoordinator` (Knopf „Nach dem Training“: Abruf, Verlaufs-Cache, lokale Ablage, Drive-Abgleich), `SecretDriveStore`, `DriveStatus` |
 | `ui` | `AppRoot` (Navigation), Cockpit, Dashboard, Sensoren, Analyse, Einstellungen, `PostRidePanel`, `Charts`, `Theme` (`WindowLayout`) |
@@ -62,7 +62,9 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 Gerät (BLE / DIRCON / Simulator) → `GattLink`-Unterklasse → `DeviceManager` (Flows) → `RideController` →
 `RideEngine.tick` (Filter → HR+ → Sollwert zurück an den Trainer; Physik, DFA, Runden, EKG-Snapshots) →
 `StateFlow<RideState>` für die UI sowie Schreib-Channel → Room (alle 5 s, eine Transaktion) →
-nach Trainingsende `FitExporter` → `FitArchive` → `UploadCoordinator` (Intervals.icu, Strava).
+nach Trainingsende `FitExporter` → `FitArchive` → `UploadCoordinator`: zuerst Sicherungen (`LOCAL_FIT` über
+`LocalFitBackup` → MediaStore `Documents/ErgCockpit`, `DRIVE_FIT` über `FitDriveBackup` = `PostRideCoordinator.backupFit`
+→ Drive `<Ordner>/ErgCockpit_FIT`), dann Intervals.icu und Strava.
 
 „Nach dem Training“ (unabhängig von der Aufzeichnung): `PostRideCoordinator.run()` → `PostRideExport.run`
 (Profil, Plan, letzte 7 Tage, Verlauf; lädt je Lauf nur Neues, Stand in `filesDir/intervals_history_cache.json`)
@@ -131,7 +133,16 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
   `extractMetrics(..., hrvSummary)` hängt die Werte an `session_metrics`, Intervalle bekommen `avg_dfa_a1`/
   `avg_respiration` nur wenn > 0. Markdown: `mdHrvRows` und Zusatzspalten nur bei Daten → alte Berichte zeichengleich.
   Summen laufen wie in Python von links nach rechts (bitgleiche Rundung). EKG gibt es bei Intervals.icu nicht.
-- **Einstellungen als Untermenüs** (`SettingsPage`): Einmal-Daten (Athlet, Konten, HR+-Feinabstimmung, DFA,
+- **FIT-Sicherung als Upload-Ziel:** `UploadTarget.LOCAL_FIT`/`DRIVE_FIT` laufen durch dieselbe Warteschlange
+  (`UploadEntity`, ein Mutex) wie Intervals/Strava → Status, Neuversuch und Fortsetzen ohne Schemaänderung.
+  `DriveUnreachableException` (Netz/Zeitüberschreitung, auch beim Token-Erneuern) → Status `PENDING` mit
+  `UploadCoordinator.WAITING_MESSAGE`; nachgeholt in `resumePending` (App-Start) und `autoUpload` (nächste Fahrt),
+  dort mit `force = false` (erledigte Ziele nicht doppelt). Andere Fehler → `FAILED`. Drive: Hauptordner nie anlegen
+  (`allowCreate = false`), Unterordner per `getOrCreateFolder(parentId)` schon; Upsert per `uploadOrUpdateBytes`
+  (gleicher Name → überschreiben). Lokal: vorhandene eigene Kopie (auch `IS_PENDING`) wird überschrieben.
+  Wiederhergestellte Fahrten: nur `backup(session)`, kein Auto-Upload. Gemerkte Ordner-ID ohne Elternordner
+  behält ihren alten Schlüssel `folder:<Name>`.
+- **Einstellungen als Untermenüs** (`SettingsPage`): Einmal-Daten (Athlet, Konten, Datensicherung, HR+-Feinabstimmung, DFA,
   Physik, System) hinter `MenuCard`s; auf der Hauptseite nur, was vor einer Fahrt geändert wird.
 - **Werte-Hinterlegung:** `Modifier.valueSurface(tint)` (Verlauf + getönter Rand) für Kacheln und `StatChip`s;
   Nebenwerte als Raster (quer 2 × 6, hoch 3 × 4, Splitscreen 2 × 6 mit `StackedStatChip`).

@@ -78,6 +78,24 @@ angelegt wurden. Deshalb übernimmt der Build den Client der Python-App aus
 Inhalt einer `client_secret.json` in den Einstellungen einfügen. Die Datei gehört nicht ins Repository; eine
 damit gebaute APK enthält den Client und sollte nicht weitergegeben werden.
 
+### Datensicherung der Fahrten
+Jede fertige Fahrt liegt zuerst als FIT-Datei im privaten Speicher der App, zusammen mit allen Rohdaten in der
+Datenbank. Ein fehlgeschlagener Upload zu Intervals.icu oder Strava löscht nichts; unter „Analyse“ lässt er sich
+erneut anstoßen. Zusätzlich legt die App nach jeder Fahrt zwei Kopien an, abschaltbar unter Einstellungen →
+Datensicherung:
+
+- **`Documents/ErgCockpit`** auf dem Tablet (öffentlicher Ordner „Dokumente“). Diese Kopie bleibt bei
+  Deinstallation und „Daten löschen“ erhalten und ist per USB oder Dateimanager erreichbar. Ein erneuter Versuch
+  überschreibt dieselbe Datei. Nach einer Neuinstallation sieht die App ihre alten Kopien nicht mehr; Android
+  hängt dann bei gleichem Namen eine Nummer an.
+- **Google Drive, Unterordner `ErgCockpit_FIT`** im eingestellten Drive-Ordner (nur wenn Drive verbunden ist).
+  Den Unterordner legt die App bei Bedarf selbst an, den Hauptordner wie beim Abgleich nie. Ist Drive nicht
+  erreichbar, wartet die Sicherung und wird beim nächsten App-Start und nach der nächsten Fahrt nachgeholt.
+
+Die Sicherungen laufen vor den Uploads, auch für wiederhergestellte Fahrten. „Alle Fahrten nachsichern“ holt
+die Kopien für alle gespeicherten Fahrten nach, die noch keine haben. Beim Löschen einer Fahrt in der App
+bleiben beide Kopien erhalten.
+
 ### Strava
 1. Unter strava.com/settings/api eine eigene API-Anwendung anlegen. Strava verlangt zuerst ein App-Symbol:
    `release\strava_app_symbol.png` (512 × 512) hochladen. Website beliebig (z. B. `https://localhost`),
