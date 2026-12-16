@@ -121,6 +121,47 @@ class DriveBackupTest {
         }
     }
 
+    private val rateLimit403 =
+        """{"error":{"code":403,"message":"User rate limit exceeded.","errors":[{"domain":"usageLimits","reason":"userRateLimitExceeded"}]}}"""
+
+    @Test
+    fun rateLimit403IsRetriedWithBackoff() {
+        val sleeps = mutableListOf<Long>()
+        store.ids = mapOf("SUB/a.fit" to "X1")
+        server.enqueue(reply(403, rateLimit403))
+        server.enqueue(reply(200, """{"id":"X1"}"""))
+        DriveSync(store, TEST_CLIENT, endpointsFor(server), testHttp(), now = { fixedNow }, sleep = { sleeps += it })
+            .uploadOrUpdateBytes("a.fit", byteArrayOf(1), "application/vnd.ant.fit", "SUB")
+        assertEquals(2, server.requestCount)
+        assertEquals(listOf(2_000L), sleeps)
+    }
+
+    @Test
+    fun persistentRateLimitMeansTryLaterNotFailed() {
+        store.ids = mapOf("SUB/a.fit" to "X1")
+        repeat(3) { server.enqueue(reply(403, rateLimit403)) }
+        try {
+            sync().uploadOrUpdateBytes("a.fit", byteArrayOf(1), "application/vnd.ant.fit", "SUB")
+            fail("Erwartet: vorübergehender Fehler")
+        } catch (e: DriveUnreachableException) {
+            assertTrue(e.message!!.contains("403"))
+        }
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun otherForbiddenIsFinalAndNotRetried() {
+        store.ids = mapOf("SUB/a.fit" to "X1")
+        server.enqueue(reply(403, """{"error":{"code":403,"errors":[{"reason":"insufficientFilePermissions"}]}}"""))
+        try {
+            sync().uploadOrUpdateBytes("a.fit", byteArrayOf(1), "application/vnd.ant.fit", "SUB")
+            fail("Erwartet: Fehler")
+        } catch (e: DriveException) {
+            assertTrue("kein Neuversuch später", e !is DriveUnreachableException)
+        }
+        assertEquals(1, server.requestCount)
+    }
+
     private fun indexOf(haystack: ByteArray, needle: ByteArray): Int {
         outer@ for (i in 0..haystack.size - needle.size) {
             for (j in needle.indices) if (haystack[i + j] != needle[j]) continue@outer

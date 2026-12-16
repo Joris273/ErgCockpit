@@ -172,7 +172,7 @@ class UploadCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: DriveUnreachableException) {
-            log.warn(TAG, "Drive-Sicherung wartet auf Netz: ${e.message}")
+            log.warn(TAG, "Drive-Sicherung wartet: ${e.message}")
             save(UploadStatus.PENDING, message = WAITING_MESSAGE)
         } catch (e: Exception) {
             log.warn(TAG, "${UploadTarget.label(target)} fehlgeschlagen: ${e.message}")
@@ -192,6 +192,6 @@ class UploadCoordinator(
         private const val DFA_CHECK_DELAY_MS = 8000L
 
         /** Meldung einer Sicherung, die auf das Netz wartet (Status PENDING, aber nicht in Arbeit) */
-        const val WAITING_MESSAGE = "wartet auf Netz – neuer Versuch beim nächsten App-Start oder nach der nächsten Fahrt"
+        const val WAITING_MESSAGE = "wartet (kein Netz oder Drive ausgelastet) – neuer Versuch beim nächsten App-Start oder nach der nächsten Fahrt"
     }
 }

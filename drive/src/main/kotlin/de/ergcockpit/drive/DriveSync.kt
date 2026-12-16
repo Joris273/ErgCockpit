@@ -57,6 +57,17 @@ data class SyncResult(val outcomes: List<FileOutcome>) {
     val errors: List<String> get() = outcomes.filter { !it.ok }.map { "${it.name}: ${it.error}" }
 }
 
+/**
+ * Vorübergehende Antwort, die sich mit Wartezeit wiederholen lässt: 429, 5xx und das Ratenlimit von Drive, das
+ * Google als 403 mit Grund `userRateLimitExceeded`/`rateLimitExceeded` meldet.
+ */
+internal fun isTransient(reply: HttpReply): Boolean =
+    reply.status in RETRY_STATUS || (reply.status == 403 && reply.body.contains("ratelimitexceeded", ignoreCase = true))
+
+/** Fehler zu einer Antwort; bei einer vorübergehenden als [DriveUnreachableException], damit später neu versucht wird. */
+private fun failure(message: String, reply: HttpReply): DriveException =
+    if (isTransient(reply)) DriveUnreachableException(message) else DriveException(message)
+
 /** Maskiert Apostroph und Backslash für die Drive-Suchsyntax (wie in der Vorlage). */
 fun escapeQueryValue(value: String): String = value.replace("\\", "\\\\").replace("'", "\\'")
 
@@ -138,7 +149,7 @@ class DriveSync(
         if (parentId != null) query += " and '${escapeQueryValue(parentId)}' in parents"
         val search = call("GET", searchUrl(query), null, DriveTuning.REQUEST_TIMEOUT_MS)
         if (search.status != 200) {
-            throw DriveException("Drive-Ordnersuche fehlgeschlagen, es wird nichts neu angelegt (${shortReply(search)}).")
+            throw failure("Drive-Ordnersuche fehlgeschlagen, es wird nichts neu angelegt (${shortReply(search)}).", search)
         }
         val found = searchResults(search)
         if (found.isNotEmpty()) {
@@ -169,7 +180,7 @@ class DriveSync(
             rememberId(idKey, folderId)
             return folderId
         }
-        throw DriveException("Ordner konnte nicht erstellt werden: ${shortReply(created)}")
+        throw failure("Ordner konnte nicht erstellt werden: ${shortReply(created)}", created)
     }
 
     /**
@@ -214,8 +225,9 @@ class DriveSync(
         val query = "name = '${escapeQueryValue(name)}' and '${escapeQueryValue(folder)}' in parents and trashed = false"
         val search = call("GET", searchUrl(query), null, DriveTuning.REQUEST_TIMEOUT_MS)
         if (search.status != 200) {
-            throw DriveException(
-                "'$name': Suche in Drive fehlgeschlagen, es wird keine zweite Datei angelegt (${shortReply(search)})."
+            throw failure(
+                "'$name': Suche in Drive fehlgeschlagen, es wird keine zweite Datei angelegt (${shortReply(search)}).",
+                search,
             )
         }
         val existing = searchResults(search)
@@ -247,7 +259,7 @@ class DriveSync(
             log("✓ '$name' neu in Drive abgelegt.")
             return DriveFileInfo(id, info?.get("webViewLink") as? String)
         }
-        throw DriveException("'$name' konnte nicht hochgeladen werden: ${shortReply(created)}")
+        throw failure("'$name' konnte nicht hochgeladen werden: ${shortReply(created)}", created)
     }
 
     /**
@@ -419,7 +431,7 @@ class DriveSync(
                 headerMap["Authorization"] = "Bearer ${refreshAccessToken(token)}"
                 continue
             }
-            if (reply.status in RETRY_STATUS && attempt < DriveTuning.MAX_RETRIES - 1) {
+            if (isTransient(reply) && attempt < DriveTuning.MAX_RETRIES - 1) {
                 sleep(DriveTuning.RETRY_BASE_DELAY_MS * (attempt + 1))
                 continue
             }
@@ -453,7 +465,7 @@ class DriveSync(
         val body = payload.toRequestBody(mimeType.toMediaType())
         val reply = call("PATCH", url, body, DriveTuning.UPLOAD_TIMEOUT_MS)
         if (reply.status == 404 || reply.status == 410) return null
-        if (reply.status != 200) throw DriveException("Aktualisierung fehlgeschlagen (${shortReply(reply)}).")
+        if (reply.status != 200) throw failure("Aktualisierung fehlgeschlagen (${shortReply(reply)}).", reply)
         val info = parseObject(reply.body) ?: emptyMap()
         if (info["trashed"] == true) return null
         return DriveFileInfo(info["id"] as? String, info["webViewLink"] as? String)

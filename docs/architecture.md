@@ -135,7 +135,9 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
   Summen laufen wie in Python von links nach rechts (bitgleiche Rundung). EKG gibt es bei Intervals.icu nicht.
 - **FIT-Sicherung als Upload-Ziel:** `UploadTarget.LOCAL_FIT`/`DRIVE_FIT` laufen durch dieselbe Warteschlange
   (`UploadEntity`, ein Mutex) wie Intervals/Strava → Status, Neuversuch und Fortsetzen ohne Schemaänderung.
-  `DriveUnreachableException` (Netz/Zeitüberschreitung, auch beim Token-Erneuern) → Status `PENDING` mit
+  `DriveUnreachableException` (Netz/Zeitüberschreitung, auch beim Token-Erneuern; außerdem 429/5xx und Drives
+  Ratenlimit `403 userRateLimitExceeded`, das `isTransient` erkennt und wie 429 mit 2 s/4 s wiederholt – am Tablet
+  am 16.12. direkt nach Netzrückkehr aufgetreten) → Status `PENDING` mit
   `UploadCoordinator.WAITING_MESSAGE`; nachgeholt in `resumePending` (App-Start) und `autoUpload` (nächste Fahrt),
   dort mit `force = false` (erledigte Ziele nicht doppelt). Andere Fehler → `FAILED`. Drive: Hauptordner nie anlegen
   (`allowCreate = false`), Unterordner per `getOrCreateFolder(parentId)` schon; Upsert per `uploadOrUpdateBytes`
