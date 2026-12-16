@@ -35,6 +35,30 @@ class HrvStreamsTest {
         assertEquals(30.0, s["respiration_max"])
     }
 
+    /** Wie `test_hrvt1_needs_intensity_span_and_clear_decline`: gleichmässige Fahrt oder kein Abfall → keine Schwelle. */
+    @Test
+    fun hrvt1NeedsIntensitySpanAndClearDecline() {
+        val n = 900
+        val alpha = (0 until n).map { 0.75 + 0.4 * Math.sin(it * 0.7) }
+        val steady = listOf(
+            mapOf("type" to "dfa_a1", "data" to alpha),
+            mapOf("type" to "heartrate", "data" to (0 until n).map { (100 + it % 7).toLong() }),
+            mapOf("type" to "watts", "data" to (0 until n).map { (130 + it % 13).toLong() }),
+        )
+        var s = summarizeHrvStreams(steady)
+        assertEquals(n.toLong(), s["dfa_a1_valid_sec"])
+        assertFalse(s.containsKey("hrvt1_hr"))
+        assertFalse(s.containsKey("hrvt1_power"))
+        val wide = listOf(
+            mapOf("type" to "dfa_a1", "data" to alpha),
+            mapOf("type" to "heartrate", "data" to (0 until n).map { 100 + it / 15.0 }),
+            mapOf("type" to "watts", "data" to (0 until n).map { 100 + it * 0.2 }),
+        )
+        s = summarizeHrvStreams(wide)
+        assertFalse(s.containsKey("hrvt1_hr"))
+        assertFalse(s.containsKey("hrvt1_power"))
+    }
+
     @Test
     fun noThresholdWithoutCrossingAndEmptyWithoutData() {
         val above = listOf(

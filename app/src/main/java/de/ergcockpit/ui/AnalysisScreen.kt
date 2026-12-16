@@ -113,7 +113,13 @@ private class Analysis(val ride: StoredRide) {
 
 /** Verlauf aller Fahrten und Post-Ride-Analyse der ausgewählten. */
 @Composable
-fun HistoryScreen(selectedId: Long?, onSelect: (Long?) -> Unit, notify: (String) -> Unit) {
+fun HistoryScreen(
+    selectedId: Long?,
+    onSelect: (Long?) -> Unit,
+    notify: (String) -> Unit,
+    askRpeFor: Long? = null,
+    onRpeAsked: () -> Unit = {},
+) {
     val sessions: SessionRepository = koinInject()
     val uploads: UploadCoordinator = koinInject()
     val all by sessions.observeAll().collectAsStateWithLifecycle(emptyList())
@@ -141,6 +147,7 @@ fun HistoryScreen(selectedId: Long?, onSelect: (Long?) -> Unit, notify: (String)
             SessionDetail(
                 current, allUploads.filter { it.sessionId == current.id }, Modifier.weight(1f).fillMaxHeight(), notify,
                 onBack = { onSelect(null) }, onDeleted = { onSelect(null) },
+                askRpe = askRpeFor == current.id, onRpeAsked = onRpeAsked,
             )
         }
     }
@@ -163,7 +170,8 @@ private fun SessionRow(session: SessionEntity, uploads: List<UploadEntity>, sele
             session.normalizedPowerW?.let { Hint("NP ${formatNumber(it)} W", color = Palette.Power) }
             session.tss?.let { Hint("TSS ${formatNumber(it)}") }
             if (session.status == SessionStatus.RECOVERED) Hint("wiederhergestellt", color = Palette.Warn)
-            for (u in uploads.filter { it.status == UploadStatus.DONE && !UploadTarget.isBackup(it.target) }) {
+            session.rpe?.let { Hint("RPE $it") }
+            for (u in uploads.filter { it.status == UploadStatus.DONE && UploadTarget.isActivityUpload(it.target) }) {
                 Hint(if (u.target == UploadTarget.STRAVA) "Strava ✓" else "Intervals ✓", color = Palette.Ok)
             }
             // gesichert = mindestens eine Kopie außerhalb des privaten App-Speichers
@@ -174,7 +182,16 @@ private fun SessionRow(session: SessionEntity, uploads: List<UploadEntity>, sele
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SessionDetail(session: SessionEntity, uploads: List<UploadEntity>, modifier: Modifier, notify: (String) -> Unit, onBack: () -> Unit, onDeleted: () -> Unit) {
+private fun SessionDetail(
+    session: SessionEntity,
+    uploads: List<UploadEntity>,
+    modifier: Modifier,
+    notify: (String) -> Unit,
+    onBack: () -> Unit,
+    onDeleted: () -> Unit,
+    askRpe: Boolean = false,
+    onRpeAsked: () -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
     val layout = LocalWindowLayout.current
     val sessions: SessionRepository = koinInject()
@@ -243,9 +260,16 @@ private fun SessionDetail(session: SessionEntity, uploads: List<UploadEntity>, m
                 Hint("${UploadTarget.label(u.target)}: ${u.message ?: u.status}", color = when {
                     u.status == UploadStatus.DONE -> Palette.Ok
                     u.status == UploadStatus.FAILED -> Palette.Error
-                    u.message == UploadCoordinator.WAITING_MESSAGE -> Palette.Warn
+                    u.message == UploadCoordinator.WAITING_MESSAGE || u.message == UploadCoordinator.RPE_WAITING_MESSAGE -> Palette.Warn
                     else -> Palette.TextDim
                 })
+            }
+
+            // ---------- Anstrengung ----------
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Anstrengung (RPE)", fontWeight = FontWeight.Medium)
+                RpeSelector(session.rpe, { coordinator.setRpe(session.id, it) })
+                if (!intervals.configured) Hint("Ohne Intervals.icu-Key bleibt die RPE nur in der App.")
             }
 
             // ---------- Kennzahlen ----------
@@ -371,6 +395,17 @@ private fun SessionDetail(session: SessionEntity, uploads: List<UploadEntity>, m
         }
     }
 
+    // direkt nach dem Ende der Fahrt: Abfrage der Anstrengung (einmal; „Später“ lässt sie in der Analyse offen)
+    if (askRpe && session.rpe == null) {
+        RpeDialog(
+            initial = null,
+            onDismiss = onRpeAsked,
+            onConfirm = { rpe ->
+                coordinator.setRpe(session.id, rpe)
+                onRpeAsked()
+            },
+        )
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },

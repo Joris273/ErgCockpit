@@ -82,21 +82,21 @@
 
 *9 ältere Einheiten sind in den Monatsauswertungen oben enthalten.*
 
-| Datum | Sport | Einheit / Name | Dauer | Distanz | NP / Pace | Ø HF | TSS | IF | EF | Entkopplung | HF-Erh. | Gefühl/RPE |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 2026-11-16 | 🚴 Rad | Testeinheit 22 | 30min | 15.1 km | 262 W | 138 | 103 | 0.65 | 1.46 | 14.8% | 23 | 2/6.0 |
-| 2026-11-11 | 🚴 Rad | Testeinheit 21 | 25min | 12.6 km | 260 W | 135 | 100 | 0.64 | 1.45 | 14.0% | 22 | 4/5.0 |
-| 2026-11-06 | 🏃 Lauf | Testeinheit 20 | 40min | 7.4 km | 5:12/km | 144 | 97 | 0.63 | - | -400.0% | 26 | 3/8.0 |
-| 2026-11-01 | 🚴 Rad | Testeinheit 19 | 35min | 17.6 km | 260 W | 141 | 94 | 0.68 | 1.43 | 12.4% | 25 | 2/7.0 |
-| 2026-10-27 | 🚴 Rad | Testeinheit 18 | 30min | 15.1 km | 263 W | 138 | 91 | 0.70 | 1.42 | 11.6% | 24 | 4/6.0 |
-| 2026-10-22 | 🏃 Lauf | Testeinheit 17 | 25min | 4.7 km | 5:13/km | 135 | 88 | 0.69 | - | 10.8% | 23 | 3/5.0 |
-| 2026-10-17 | 🚴 Rad | Testeinheit 16 | 40min | 20.2 km | 263 W | 144 | 85 | 0.68 | 1.40 | 10.0% | 22 | 2/8.0 |
-| 2026-10-12 | 🚴 Rad | Testeinheit 15 | 35min | 17.6 km | 262 W | 141 | 82 | 0.67 | 1.39 | 9.2% | 26 | 4/7.0 |
-| 2026-10-07 | 🚴 Rad | Testeinheit 14 | 30min | 15.1 km | 264 W | 138 | 79 | 0.66 | 1.38 | 8.4% | 25 | 3/6.0 |
-| 2026-10-02 | 🏃 Lauf | Testeinheit 13 | 25min | 4.7 km | 5:13/km | 135 | 76 | 0.71 | - | 7.6% | 24 | 2/5.0 |
-| 2026-09-27 | 🚴 Rad | Testeinheit 12 | 40min | 20.2 km | 261 W | 144 | 73 | 0.64 | 1.36 | -400.0% | 23 | 4/8.0 |
-| 2026-09-22 | 🚴 Rad | Testeinheit 11 | 35min | 17.6 km | 261 W | 141 | 70 | 0.63 | 1.35 | 6.0% | 22 | 3/7.0 |
-| 2026-09-17 | 🏃 Lauf | Testeinheit 10 | 30min | 5.6 km | 5:14/km | 138 | 67 | 0.62 | - | 5.2% | 26 | 2/6.0 |
+| Datum | Sport | Einheit / Name | Dauer | Distanz | NP / Pace | Ø / Max HF | Ø TF / Drehmoment | Arbeit / KH | TSS | IF | EF | Entkopplung | HF-Erh. | Gefühl/RPE |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-11-16 | 🚴 Rad | Testeinheit 22 | 30min | 15.1 km | 262 W | 138 / 165 | 88 rpm / 32.5 Nm | ≈464 kJ / 171 g KH | 103 | 0.65 | 1.46 | 14.8% | 23 | 2/7.0 |
+| 2026-11-11 | 🚴 Rad | Testeinheit 21 | 25min | 12.6 km | 260 W | 135 / 157 | 88 rpm / 32.5 Nm | 696 kJ / 170 g KH | 100 | 0.64 | 1.45 | 14.0% | 22 | 4/5.0 |
+| 2026-11-06 | 🏃 Lauf | Testeinheit 20 | 40min | 7.4 km | 5:12/km | 144 / 173 | 169 spm | 169 g KH | 97 | 0.63 | - | -400.0% | 26 | 3/8.0 |
+| 2026-11-01 | 🚴 Rad | Testeinheit 19 | 35min | 17.6 km | 260 W | 141 / 168 | 88 rpm / 27.7 Nm | 680 kJ / 168 g KH | 94 | 0.68 | 1.43 | 12.4% | 25 | 2/7.0 |
+| 2026-10-27 | 🚴 Rad | Testeinheit 18 | 30min | 15.1 km | 263 W | 138 / 161 | 88 rpm / 32.5 Nm | ≈466 kJ / 167 g KH | 91 | 0.70 | 1.42 | 11.6% | 24 | 4/6.0 |
+| 2026-10-22 | 🏃 Lauf | Testeinheit 17 | 25min | 4.7 km | 5:13/km | 135 / 157 | 169 spm | 166 g KH | 88 | 0.69 | - | 10.8% | 23 | 3/5.0 |
+| 2026-10-17 | 🚴 Rad | Testeinheit 16 | 40min | 20.2 km | 263 W | 144 / 177 | 88 rpm / 32.5 Nm | 657 kJ / 165 g KH | 85 | 0.68 | 1.40 | 10.0% | 22 | 2/7.0 |
+| 2026-10-12 | 🚴 Rad | Testeinheit 15 | 35min | 17.6 km | 262 W | 141 / 169 | 88 rpm / 32.5 Nm | 649 kJ / 164 g KH | 82 | 0.67 | 1.39 | 9.2% | 26 | 4/7.0 |
+| 2026-10-07 | 🚴 Rad | Testeinheit 14 | 30min | 15.1 km | 264 W | 138 / 164 | 88 rpm / 32.5 Nm | ≈468 kJ / 163 g KH | 79 | 0.66 | 1.38 | 8.4% | 25 | 3/6.0 |
+| 2026-10-02 | 🏃 Lauf | Testeinheit 13 | 25min | 4.7 km | 5:13/km | 135 / 158 | 169 spm | 162 g KH | 76 | 0.71 | - | 7.6% | 24 | 2/7.0 |
+| 2026-09-27 | 🚴 Rad | Testeinheit 12 | 40min | 20.2 km | 261 W | 144 / 174 | 88 rpm / 27.9 Nm | 626 kJ / 161 g KH | 73 | 0.64 | 1.36 | -400.0% | 23 | 4/8.0 |
+| 2026-09-22 | 🚴 Rad | Testeinheit 11 | 35min | 17.6 km | 261 W | 141 / 169 | 88 rpm / 32.5 Nm | 618 kJ / 160 g KH | 70 | 0.63 | 1.35 | 6.0% | 22 | 3/7.0 |
+| 2026-09-17 | 🏃 Lauf | Testeinheit 10 | 30min | 5.6 km | 5:14/km | 138 / 163 | 169 spm | 159 g KH | 67 | 0.62 | - | 5.2% | 26 | 2/7.0 |
 
 ## 🛌 Erholung & Form (Monatsmittel aus 140 Tagen)
 

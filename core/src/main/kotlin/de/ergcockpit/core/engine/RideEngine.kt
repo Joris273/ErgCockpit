@@ -29,6 +29,8 @@ import de.ergcockpit.core.physics.SpeedModel
 import de.ergcockpit.core.workout.PlayerEvent
 import de.ergcockpit.core.workout.PlayerSnapshot
 import de.ergcockpit.core.workout.PlayerStatus
+import de.ergcockpit.core.workout.SeriesIndex
+import de.ergcockpit.core.workout.SeriesPosition
 import de.ergcockpit.core.workout.WorkoutPlayer
 import kotlin.math.max
 import kotlin.math.min
@@ -97,13 +99,58 @@ enum class LoadChange {
     }
 }
 
+/** Eine Intervallserie in der Vorschau: „8 mal 30 Sekunden, 330 Watt, Pause 15 Sekunden“. */
+data class SeriesPreview(val reps: Int, val workS: Int, val workW: Int?, val restS: Int, val restW: Int?)
+
+/**
+ * Vorschau auf den nächsten Abschnitt für die Sprachansage.
+ *
+ * @param startW Soll am Anfang (inkl. Bias); `null` ohne ERG-Ziel
+ * @param endW Soll am Ende – weicht bei Rampen ab
+ * @param rep Nummer der Arbeitsphase in einer Serie langer Intervalle, sonst `null`
+ * @param series gesetzt, wenn der Abschnitt eine Serie kurzer Intervalle beginnt
+ */
+data class StepPreview(
+    val name: String,
+    val kind: StepKind,
+    val durationS: Int?,
+    val startW: Int?,
+    val endW: Int?,
+    val rep: Int? = null,
+    val reps: Int? = null,
+    val series: SeriesPreview? = null,
+)
+
 /** Ereignisse einer Sekunde für Ton, Anzeige und Protokoll. */
 sealed interface RideEvent {
-    /** @param change Richtung des Lastwechsels gegenüber dem vorigen Abschnitt */
-    data class StepStarted(val index: Int, val name: String, val manual: Boolean, val change: LoadChange = LoadChange.SAME) : RideEvent
+    /**
+     * @param change Richtung des Lastwechsels gegenüber dem vorigen Abschnitt
+     * @param rep Nummer der Arbeitsphase, wenn der Abschnitt zu einer Intervallserie gehört
+     * @param shortSeries die Serie besteht aus kurzen Intervallen (Arbeit oder Pause unter einer Minute)
+     * @param afterSeries der Abschnitt folgt direkt auf eine Serie
+     */
+    data class StepStarted(
+        val index: Int,
+        val name: String,
+        val manual: Boolean,
+        val change: LoadChange = LoadChange.SAME,
+        val rep: Int? = null,
+        val reps: Int? = null,
+        val shortSeries: Boolean = false,
+        val afterSeries: Boolean = false,
+    ) : RideEvent
 
     /** @param change Richtung des bevorstehenden Lastwechsels; [LoadChange.END] im letzten Abschnitt */
     data class Countdown(val secondsLeft: Int, val change: LoadChange = LoadChange.SAME) : RideEvent
+
+    /**
+     * Ankündigung des nächsten Abschnitts [secondsLeft] Sekunden vor dem Wechsel (Sprachansage).
+     * @param next `null` vor dem Ende des Workouts
+     */
+    data class Upcoming(val secondsLeft: Int, val change: LoadChange, val next: StepPreview?) : RideEvent
+
+    /** Halbzeit eines langen, harten Abschnitts. */
+    data class Halfway(val remainingS: Int) : RideEvent
     data class LimiterChanged(val reductionW: Int, val previousW: Int) : RideEvent
     data class ArtifactsFiltered(val count: Int) : RideEvent
     data class HrSpikeFiltered(val rawBpm: Int) : RideEvent
@@ -197,6 +244,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         private set
 
     private val player = WorkoutPlayer(workout, config.athlete.ftpW)
+    private val series = SeriesIndex(workout.steps, config.athlete.ftpW)
     private val hrFilter = HrSpikeFilter()
     private val hrPlus = HrPlusController(config.hrPlus)
     private val dfaGuard = DfaGuard(config.dfaGuard)
@@ -341,7 +389,14 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                     // Der erste Abschnitt nach dem Start bringt immer Last auf die Beine
                     val change = if (rideStarted) LoadChange.between(previousTargetW, target) else LoadChange.between(null, target)
                     rideStarted = true
-                    pendingEvents += RideEvent.StepStarted(event.index, step.name, event.manual, change)
+                    val pos = series.positionOf(event.index)
+                    val workPos = pos?.takeIf { it.isWork }
+                    val afterSeries = !event.manual && pos == null && series.positionOf(event.index - 1) != null
+                    pendingEvents += RideEvent.StepStarted(
+                        event.index, step.name, event.manual, change,
+                        rep = workPos?.number, reps = workPos?.series?.reps,
+                        shortSeries = pos != null && isShort(pos), afterSeries = afterSeries,
+                    )
                     addLap(manual = false, name = step.name)
                 }
                 is PlayerEvent.Countdown -> {
@@ -354,6 +409,78 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                     pendingEvents += RideEvent.Finished
                 }
             }
+        }
+    }
+
+    /** Serie kurzer Intervalle: Arbeit oder Pause dauert unter einer Minute. */
+    private fun isShort(pos: SeriesPosition): Boolean {
+        val work = pos.series.workIndexes.first()
+        val rest = pos.series.restIndexes.firstOrNull()
+        return player.stepDurationS(work) < SHORT_INTERVAL_S || (rest != null && player.stepDurationS(rest) < SHORT_INTERVAL_S)
+    }
+
+    private fun watts(index: Int, atEnd: Boolean = false): Int? = player.targetAt(index, atEnd)?.roundToInt()
+
+    /**
+     * Sprachansagen: Ankündigung des nächsten Abschnitts [ANNOUNCE_SECONDS] vor dem Wechsel und Halbzeit langer,
+     * harter Abschnitte. In einer Serie kurzer Intervalle wird nur vor der Serie angekündigt; die Wiederholungen
+     * zählt [RideEvent.StepStarted] mit.
+     */
+    private fun announce() {
+        if (player.status != PlayerStatus.RUNNING) return
+        val snap = player.snapshot()
+        val step = snap.step ?: return
+        val duration = snap.stepDurationS ?: return
+        val remaining = snap.remainingInStepS ?: return
+        val index = snap.stepIndex
+        val currentPos = series.positionOf(index)
+        val inShortSeries = currentPos != null && isShort(currentPos)
+
+        if (remaining == ANNOUNCE_SECONDS && duration >= ANNOUNCE_MIN_STEP_S &&
+            !(inShortSeries && index != currentPos!!.series.lastIndex)
+        ) {
+            val next = index + 1
+            if (next >= workout.steps.size) {
+                pendingEvents += RideEvent.Upcoming(ANNOUNCE_SECONDS, LoadChange.END, null)
+            } else {
+                val nextPos = series.positionOf(next)
+                val nextShort = nextPos != null && isShort(nextPos)
+                // mitten in eine laufende Serie kurzer Intervalle wird nichts angesagt
+                if (!(nextShort && next != nextPos!!.series.firstIndex)) {
+                    val nextStep = workout.steps[next]
+                    val seriesPreview = if (nextShort) nextPos!!.series.let { s ->
+                        val rest = s.restIndexes.firstOrNull()
+                        SeriesPreview(
+                            reps = s.reps,
+                            workS = player.stepDurationS(s.workIndexes.first()),
+                            workW = watts(s.workIndexes.first()),
+                            restS = rest?.let { player.stepDurationS(it) } ?: 0,
+                            restW = rest?.let { watts(it) },
+                        )
+                    } else null
+                    val repPos = nextPos?.takeIf { it.isWork && !nextShort }
+                    pendingEvents += RideEvent.Upcoming(
+                        ANNOUNCE_SECONDS,
+                        LoadChange.between(snap.baseTargetW, snap.nextTargetW),
+                        StepPreview(
+                            name = nextStep.name,
+                            kind = nextStep.kind,
+                            durationS = if (nextStep.openEnded) null else player.stepDurationS(next),
+                            startW = snap.nextTargetW?.roundToInt(),
+                            endW = watts(next, atEnd = true),
+                            rep = repPos?.number,
+                            reps = repPos?.series?.reps,
+                            series = seriesPreview,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // Halbzeit nur in langen, harten Abschnitten außerhalb kurzer Serien
+        val hard = step.kind == StepKind.WORK || (snap.baseTargetW ?: 0.0) >= HARD_FRACTION * player.ftpW
+        if (!inShortSeries && hard && duration >= HALFWAY_MIN_STEP_S && snap.elapsedInStepS == duration / 2) {
+            pendingEvents += RideEvent.Halfway(remaining)
         }
     }
 
@@ -481,6 +608,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             _samples += sample
             if (_samples.size % 10 == 0) decoupling = liveDecoupling()
             handle(player.tick())
+            announce()
         }
 
         // 5. Regelung: HR+ und DFA-Wächter wirken auf das Soll der kommenden Sekunde
@@ -687,6 +815,21 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         const val COMMAND_REFRESH_SECONDS = 10
         const val FILTER_NOTICE_SECONDS = 8
         const val STEADY_BLOCK_SECONDS = 1200
+
+        /** so viele Sekunden vor dem Wechsel wird der nächste Abschnitt angesagt */
+        const val ANNOUNCE_SECONDS = 10
+
+        /** kürzere Abschnitte bekommen keine Ansage (sonst redet die Stimme in Ton und Einzählen hinein) */
+        const val ANNOUNCE_MIN_STEP_S = 20
+
+        /** Arbeit oder Pause unter dieser Dauer macht eine Serie „kurz“ (z. B. 30/15, 40/20) */
+        const val SHORT_INTERVAL_S = 60
+
+        /** ab dieser Dauer sagt die Stimme in harten Abschnitten die Halbzeit an */
+        const val HALFWAY_MIN_STEP_S = 120
+
+        /** ab diesem Anteil der FTP gilt ein Abschnitt als hart */
+        const val HARD_FRACTION = 0.88
         const val HR_LIMIT_MIN = 80
         const val HR_LIMIT_MAX = 220
         const val HR_OFFSET_MAX = 20

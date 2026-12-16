@@ -97,10 +97,13 @@ fun AppRoot(externalMessages: Flow<String>) {
     LaunchedEffect(externalMessages) { externalMessages.collect { notify(it) } }
 
     // Nach dem Ende einer Fahrt direkt in deren Analyse wechseln
+    // und dort einmal nach der Anstrengung (RPE) fragen
+    var askRpeFor by rememberSaveable { mutableStateOf<Long?>(null) }
     val finished by controller.lastFinished.collectAsStateWithLifecycle()
     LaunchedEffect(finished) {
         finished?.let {
             sessionId = it
+            askRpeFor = it
             screen = Screen.HISTORY
             controller.consumeFinished()
         }
@@ -154,7 +157,13 @@ fun AppRoot(externalMessages: Flow<String>) {
                         },
                     )
                     Screen.SENSORS -> SensorsScreen(notify)
-                    Screen.HISTORY -> HistoryScreen(sessionId, { sessionId = it }, notify)
+                    Screen.HISTORY -> HistoryScreen(
+                        sessionId,
+                        { sessionId = it },
+                        notify,
+                        askRpeFor = askRpeFor,
+                        onRpeAsked = { askRpeFor = null },
+                    )
                     Screen.SETTINGS -> SettingsScreen(notify)
                     Screen.COCKPIT -> Unit
                 }

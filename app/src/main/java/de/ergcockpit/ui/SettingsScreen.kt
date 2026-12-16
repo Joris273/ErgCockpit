@@ -245,15 +245,18 @@ fun SettingsScreen(notify: (String) -> Unit) {
             }
             Panel(Modifier.fillMaxWidth()) {
                 SectionTitle("Ablauf")
-                SwitchRow("Signalton und Farbblitz", s.soundEnabled, { v -> update { it.copy(soundEnabled = v) } }, hint = "Zählt die letzten drei Sekunden vor einem Lastwechsel ein: steigende Töne, wenn Last kommt; fallende, wenn sie weggeht. Die Töne mischen sich in laufende Musik oder ein Video, ohne sie zu unterbrechen.")
+                SwitchRow("Signalton und Farbblitz", s.soundEnabled, { v -> update { it.copy(soundEnabled = v) } }, hint = "Zählt die letzten drei Sekunden vor einem Lastwechsel mit Holzblock-Schlägen ein (steigend vor mehr Last, fallend vor weniger). Intervallstart: dreifache Ringglocke; Erholung: tiefer Gong.")
+                SwitchRow("Sprachansagen", s.voiceEnabled, { v -> update { it.copy(voiceEnabled = v) } }, hint = "10 s vor dem Wechsel: was kommt (Dauer, Watt, Intervall 3 von 5). Kurze Serien wie 30/15 werden einmal vorher angesagt, danach zählt die Stimme nur mit („Zwei“ … „Letzte!“). Halbzeit in langen, harten Abschnitten.")
+                SwitchRow("Musik währenddessen leiser", s.duckMusic, { v -> update { it.copy(duckMusic = v) } }, hint = "Spotify & Co. werden für Ton und Ansage kurz abgesenkt und kommen danach von selbst zurück – so sind die Signale auch im Kopfhörer zu hören.")
                 UmbruchReihe(layout.narrow, zeilenAbstand = 6.dp) {
-                    IntField("Lautstärke der Töne", s.soundVolumePct, 5..100, { v -> update { it.copy(soundVolumePct = v) } }, half, "%")
+                    IntField("Lautstärke von Ton und Stimme", s.soundVolumePct, 5..100, { v -> update { it.copy(soundVolumePct = v) } }, half, "%")
                     IntField("ERG-Sanftanlauf", s.softStartS, 0..20, { v -> update { it.copy(softStartS = v) } }, Modifier.fillMaxWidth(), "s")
                 }
-                Hint("Der Sanftanlauf wirkt nur nach dem Start und nach einer Pause. Beim Intervallwechsel liegt sofort das volle Soll an.", Modifier.padding(bottom = 4.dp))
+                Hint("Lautstärke relativ zur Medienlautstärke des Geräts. Der Sanftanlauf wirkt nur nach dem Start und nach einer Pause. Beim Intervallwechsel liegt sofort das volle Soll an.", Modifier.padding(bottom = 4.dp))
                 UmbruchReihe(layout.narrow, Modifier.padding(bottom = 4.dp), abstand = 8.dp, zeilenAbstand = 8.dp) {
-                    OutlinedButton(onClick = { controller.previewCues(up = true) }) { Text("Probe: Last kommt") }
-                    OutlinedButton(onClick = { controller.previewCues(up = false) }) { Text("Probe: Last geht") }
+                    OutlinedButton(onClick = { controller.previewCues(up = true) }) { Text("Probe: Intervall") }
+                    OutlinedButton(onClick = { controller.previewCues(up = false) }) { Text("Probe: Erholung") }
+                    OutlinedButton(onClick = { controller.previewShortSeries() }) { Text("Probe: 30/15") }
                 }
                 UmbruchReihe(layout.narrow, zeilenAbstand = 6.dp) {
                     IntField("Stufentest: Stufendauer", s.rampStepMinutes, 2..10, { v -> update { it.copy(rampStepMinutes = v) } }, half, "min")

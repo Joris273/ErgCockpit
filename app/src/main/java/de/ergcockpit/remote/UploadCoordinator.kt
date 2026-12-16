@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -74,7 +75,28 @@ class UploadCoordinator(
     fun start(sessionId: Long, target: String) {
         scope.launch {
             dao.upsert(UploadEntity(sessionId, target, UploadStatus.PENDING, updatedMs = System.currentTimeMillis()))
-            process(sessionId, target)
+            processAndFollow(sessionId, target)
+        }
+    }
+
+    /**
+     * Speichert die RPE (1–10) einer Fahrt und überträgt sie an die Intervals.icu-Aktivität – sofort, wenn die
+     * Fahrt dort schon liegt, sonst direkt nach ihrem Upload.
+     */
+    fun setRpe(sessionId: Long, rpe: Int) {
+        scope.launch {
+            sessions.setRpe(sessionId, rpe)
+            log.info(TAG, "RPE $rpe für Sitzung $sessionId gespeichert")
+            if (intervals.configured) start(sessionId, UploadTarget.INTERVALS_RPE)
+        }
+    }
+
+    /** Nach einem Intervals.icu-Upload eine wartende RPE gleich nachreichen. */
+    private suspend fun processAndFollow(sessionId: Long, target: String, force: Boolean = true) {
+        process(sessionId, target, force)
+        if (target == UploadTarget.INTERVALS) {
+            val rpe = dao.find(sessionId, UploadTarget.INTERVALS_RPE)
+            if (rpe != null && rpe.status != UploadStatus.DONE) process(sessionId, UploadTarget.INTERVALS_RPE)
         }
     }
 
@@ -107,7 +129,7 @@ class UploadCoordinator(
     fun resumePending() {
         scope.launch {
             dao.resetRunning()
-            dao.pending().forEach { process(it.sessionId, it.target, force = false) }
+            dao.pending().forEach { processAndFollow(it.sessionId, it.target, force = false) }
         }
     }
 
@@ -121,16 +143,32 @@ class UploadCoordinator(
 
         val session = sessions.observeAll().first().firstOrNull { it.id == sessionId }
         val file = session?.let(sessions::fitFile)
-        if (session == null || file == null) {
+        if (session == null || (file == null && target != UploadTarget.INTERVALS_RPE)) {
             save(UploadStatus.FAILED, message = "FIT-Datei nicht gefunden")
             return@withLock
         }
         save(UploadStatus.RUNNING)
         val externalId = "ergcockpit-${session.startMs}"
+        fun fit() = file ?: throw IOException("FIT-Datei nicht gefunden")
         try {
             when (target) {
+                UploadTarget.INTERVALS_RPE -> {
+                    val rpe = session.rpe
+                    if (rpe == null) {
+                        save(UploadStatus.DONE, message = "keine RPE angegeben")
+                        return@withLock
+                    }
+                    val upload = dao.find(sessionId, UploadTarget.INTERVALS)
+                    val activityId = upload?.remoteId?.takeIf { upload.status == UploadStatus.DONE }
+                    if (activityId == null) {
+                        save(UploadStatus.PENDING, message = RPE_WAITING_MESSAGE)
+                        return@withLock
+                    }
+                    intervals.setRpe(activityId, rpe)
+                    save(UploadStatus.DONE, activityId, "RPE $rpe übertragen")
+                }
                 UploadTarget.LOCAL_FIT -> {
-                    val where = withContext(Dispatchers.IO) { localBackup.copy(file) }
+                    val where = withContext(Dispatchers.IO) { localBackup.copy(fit()) }
                     save(UploadStatus.DONE, message = "gesichert in $where")
                 }
                 UploadTarget.DRIVE_FIT -> {
@@ -138,11 +176,11 @@ class UploadCoordinator(
                         save(UploadStatus.FAILED, message = "Google Drive nicht verbunden (Einstellungen › Konten)")
                         return@withLock
                     }
-                    val where = withContext(Dispatchers.IO) { driveBackup.backupFit(file) }
+                    val where = withContext(Dispatchers.IO) { driveBackup.backupFit(fit()) }
                     save(UploadStatus.DONE, message = "gesichert in Drive: $where")
                 }
                 UploadTarget.INTERVALS -> {
-                    val id = intervals.upload(file, session.workoutName, externalId)
+                    val id = intervals.upload(fit(), session.workoutName, externalId)
                     save(UploadStatus.DONE, id, "hochgeladen")
                     // Kontrolle: hat Intervals.icu das DFA-Feld der Datei als Stream übernommen?
                     delay(DFA_CHECK_DELAY_MS)
@@ -155,7 +193,7 @@ class UploadCoordinator(
                 }
                 UploadTarget.STRAVA -> {
                     val virtual = settings.settings.value.stravaVirtualRide
-                    val started = strava.upload(file, session.workoutName, describe(session), externalId, virtual)
+                    val started = strava.upload(fit(), session.workoutName, describe(session), externalId, virtual)
                     save(UploadStatus.RUNNING, started.id, "wird von Strava verarbeitet")
                     val result = strava.awaitUpload(started)
                     when {
@@ -193,5 +231,8 @@ class UploadCoordinator(
 
         /** Meldung einer Sicherung, die auf das Netz wartet (Status PENDING, aber nicht in Arbeit) */
         const val WAITING_MESSAGE = "wartet (kein Netz oder Drive ausgelastet) – neuer Versuch beim nächsten App-Start oder nach der nächsten Fahrt"
+
+        /** Meldung einer RPE, die auf den Intervals.icu-Upload der Fahrt wartet */
+        const val RPE_WAITING_MESSAGE = "wartet auf den Intervals.icu-Upload der Fahrt"
     }
 }

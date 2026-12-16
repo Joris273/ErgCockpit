@@ -24,6 +24,13 @@
         android:name="android.hardware.bluetooth_le"
         android:required="false" />
 
+    <!-- Sprachansagen: die Sprachausgabe-Dienste des Geräts müssen ab Android 11 sichtbar sein -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="false"

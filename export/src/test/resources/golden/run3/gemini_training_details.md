@@ -33,18 +33,18 @@
 
 ## 📋 Vergleichende Übersicht der exportierten Einheiten
 
-| Datum | Einheit | Sport | Dauer | Distanz | Ø / NP / Pace | TSS | IF | EF | Drift |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 2026-12-14 | **Intervalle Schwelle** | 🚴 Rad | 1:05h | 42.0 km | - | 95 | - | - | - |
-| 2026-12-14 | **Rolle Intervalle** | 🚴 Rad | 40min | - | 215 W | 80 | - | - | - |
-| 2026-12-13 | **Lauf locker** | 🏃 Lauf | 45min | 8.2 km | - | 45 | - | - | - |
-| 2026-12-12 | **Rolle Grundlage** | 🚴 Rad | 1:00h | - | - | 60 | - | - | - |
-| 2026-12-11 | **Ausfahrt Huegel** | 🚴 Rad | 1:30h | 98.0 km | - | 130 | - | - | - |
-| 2026-12-10 | **Trail** | 🏃 Lauf | 50min | 9.5 km | - | 70 | - | - | - |
-| 2026-12-09 | **Tempoblock** | 🚴 Rad | 55min | 55.0 km | - | 110 | - | - | - |
-| 2026-12-08 | **Ausfahrt flach** | 🚴 Rad | 2:00h | 150.0 km | - | 150 | - | - | - |
-| 2026-11-20 | **Grundlage** | 🚴 Rad | 1:06h | 85.0 km | - | 120 | - | - | - |
-| 2026-11-02 | **Lauf Intervalle** | 🏃 Lauf | 53min | 11.0 km | - | 90 | - | - | - |
+| Datum | Einheit | Sport | Dauer | Distanz | Ø / NP / Pace | Ø / Max HF | Ø TF / Drehmoment | Arbeit / KH | TSS | IF | EF | Drift |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-14 | **Intervalle Schwelle** | 🚴 Rad | 1:05h | 42.0 km | - | 140 / 175 | - | - | 95 | - | - | - |
+| 2026-12-14 | **Rolle Intervalle** | 🚴 Rad | 40min | - | 215 W | 140 / 175 | 87 rpm / 23.6 Nm | ≈516 kJ | 80 | - | - | - |
+| 2026-12-13 | **Lauf locker** | 🏃 Lauf | 45min | 8.2 km | - | 140 / 175 | - | - | 45 | - | - | - |
+| 2026-12-12 | **Rolle Grundlage** | 🚴 Rad | 1:00h | - | - | 140 / 175 | - | - | 60 | - | - | - |
+| 2026-12-11 | **Ausfahrt Huegel** | 🚴 Rad | 1:30h | 98.0 km | - | 140 / 175 | - | - | 130 | - | - | - |
+| 2026-12-10 | **Trail** | 🏃 Lauf | 50min | 9.5 km | - | 140 / 175 | - | - | 70 | - | - | - |
+| 2026-12-09 | **Tempoblock** | 🚴 Rad | 55min | 55.0 km | - | 140 / 175 | - | - | 110 | - | - | - |
+| 2026-12-08 | **Ausfahrt flach** | 🚴 Rad | 2:00h | 150.0 km | - | 140 / 175 | - | - | 150 | - | - | - |
+| 2026-11-20 | **Grundlage** | 🚴 Rad | 1:06h | 85.0 km | - | 140 / 175 | - | - | 120 | - | - | - |
+| 2026-11-02 | **Lauf Intervalle** | 🏃 Lauf | 53min | 11.0 km | - | 140 / 175 | - | - | 90 | - | - | - |
 
 ---
 
@@ -190,7 +190,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 40min (2400 s) | **Distanz** | - |
-| **Höhenmeter (+ / -)** | - | **Energie / Carbs** | - |
+| **Höhenmeter (+ / -)** | - | **Arbeit / Energie / Carbs** | ≈516 kJ |
 | **Ø Leistung (Avg Power)** | 215 W | **Gewichtete Leistung (NP)** | - W |
 | **Intensitätsfaktor (IF)** | - | **Training Stress Score (TSS)** | 80 |
 | **Variabilitätsindex (VI)** | - | **Effizienzfaktor (EF)** | - |

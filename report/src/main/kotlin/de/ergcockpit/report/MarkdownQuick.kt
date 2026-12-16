@@ -100,8 +100,9 @@ fun mdMultiActivitySummary(activities: List<Map<String, Any?>>): List<String> {
     if (activities.size <= 1) return emptyList()
     val lines = arrayListOf(
         "## 📋 Vergleichende Übersicht der exportierten Einheiten\n",
-        "| Datum | Einheit | Sport | Dauer | Distanz | Ø / NP / Pace | TSS | IF | EF | Drift |",
-        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
+        "| Datum | Einheit | Sport | Dauer | Distanz | Ø / NP / Pace | Ø / Max HF | Ø TF / Drehmoment " +
+            "| Arbeit / KH | TSS | IF | EF | Drift |",
+        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
     )
     for (act in activities) {
         val d = Py.str(pyGet(act, "date", "")).take(10)
@@ -134,7 +135,9 @@ fun mdMultiActivitySummary(activities: List<Map<String, Any?>>): List<String> {
         val dec = sm["aerobic_decoupling"]
         val decStr = if (dec != null) RPy.signedFixed(Py.num(dec)!!, 1) + "%" else "-"
 
-        lines.add("| $d | **$nm** | $sp | $dur | $dist | $perf | $tss | $ifStr | $efStr | $decStr |")
+        lines.add("| $d | **$nm** | $sp | $dur | $dist | $perf | ${fmtHrPair(sm)} " +
+            "| ${fmtCadenceTorque(sm, act["sport"])} | ${fmtWorkCarbs(sm)} " +
+            "| $tss | $ifStr | $efStr | $decStr |")
     }
     lines.add("\n---\n")
     return lines
@@ -398,8 +401,12 @@ fun mdActivityBlock(
 
     val cal = sm["calories"]
     val carbs = sm["carbs_used_g"]
-    val calStr = if (Py.truthy(cal) && Py.truthy(carbs)) "${Py.str(cal)} kcal / ${Py.str(carbs)} g Carbs"
+    var calStr = if (Py.truthy(cal) && Py.truthy(carbs)) "${Py.str(cal)} kcal / ${Py.str(carbs)} g Carbs"
     else if (Py.truthy(cal)) "${Py.str(cal)} kcal" else "-"
+    // Mechanische Arbeit (kJ) vorneweg: gemessen, sonst aus Ø Leistung × Zeit genähert (≈)
+    val work = fmtWork(sm)
+    val energyLabel = if (work != null) "Arbeit / Energie / Carbs" else "Energie / Carbs"
+    if (work != null) calStr = if (calStr != "-") "$work · $calStr" else work
 
     val avgHr = strOr(sm["avg_hr"], "-")
     val maxHr = strOr(sm["max_hr"], "-")
@@ -424,7 +431,7 @@ fun mdActivityBlock(
     md.add("| Metrik | Wert | Metrik | Wert |")
     md.add("| :--- | :--- | :--- | :--- |")
     md.add("| **Dauer (in Bewegung)** | $durStr | **Distanz** | $distStr |")
-    md.add("| **Höhenmeter (+ / -)** | $elevStr | **Energie / Carbs** | $calStr |")
+    md.add("| **Höhenmeter (+ / -)** | $elevStr | **$energyLabel** | $calStr |")
 
     if (sport == "running") {
         val pSec = sm["avg_pace_sec_per_km"]

@@ -11,6 +11,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
@@ -101,6 +102,15 @@ class IntervalsApi(
         return json.text("id")
             ?: ((json["activities"] as? JsonArray)?.firstOrNull() as? JsonObject)?.text("id")
             ?: throw IOException("Upload ohne Aktivitäts-Kennung beantwortet")
+    }
+
+    /**
+     * Trägt die subjektive Anstrengung (RPE 1–10) in die Aktivität ein (`icu_rpe`, wie die Eingabe in
+     * Intervals.icu selbst). Die Exporter lesen sie von dort für die Berichte.
+     */
+    suspend fun setRpe(activityId: String, rpe: Int) {
+        val body = "{\"icu_rpe\":${rpe.coerceIn(1, 10)}}".toRequestBody("application/json".toMediaType())
+        http.execute(request(url("activity/$activityId")).put(body).build())
     }
 
     /**

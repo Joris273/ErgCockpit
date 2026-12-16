@@ -63,11 +63,11 @@ class CueSoundsTest {
             assertEquals(0, pcm.first().toInt())
             assertEquals(0, pcm.last().toInt())
             val peak = pcm.maxOf { abs(it.toInt()) }
-            assertTrue("hörbar, aber nicht übersteuert: $peak", peak in 6000..27000)
-            // keine Sprünge zwischen benachbarten Abtastwerten
-            val maxJump = (1 until pcm.size).maxOf { abs(pcm[it] - pcm[it - 1]) }
-            // (ein 1-kHz-Ton voller Lautstärke ändert sich je Abtastwert um rund 3000; ein Knacken wäre ein Vielfaches)
-            assertTrue("größter Sprung $maxJump", maxJump < 8000)
+            assertTrue("laut, aber nicht übersteuert: $peak", peak in 28000..31200)
+            // Einsatz und Ende ohne Sprung: in der ersten und letzten Millisekunde bleibt der Pegel klein
+            val ms = CueSounds.SAMPLE_RATE / 1000
+            assertTrue("Einsatz", pcm.take(ms / 4).all { abs(it.toInt()) < 8000 })
+            assertTrue("Ende", pcm.takeLast(ms / 4).all { abs(it.toInt()) < 8000 })
             // das letzte Zehntel ist deutlich leiser als das erste
             val tenth = pcm.size / 10
             val head = pcm.take(tenth * 2).maxOf { abs(it.toInt()) }
@@ -80,9 +80,21 @@ class CueSoundsTest {
     fun `ueberlagerte Toene uebersteuern nicht und leeres Signal ist leer`() {
         val loud = List(6) { Note(500.0 + 3 * it, 300) }
         val pcm = CueSounds.render(loud)
-        assertTrue(pcm.maxOf { abs(it.toInt()) } <= (0.8 * Short.MAX_VALUE).toInt() + 1)
+        assertTrue(pcm.maxOf { abs(it.toInt()) } <= (0.95 * Short.MAX_VALUE).toInt() + 1)
         assertEquals(0, CueSounds.render(emptyList()).size)
         // der Abschlussklang dauert so lange wie sein letzter Ton
-        assertEquals(CueSounds.SAMPLE_RATE * 1120 / 1000, CueSounds.render(CueSounds.finished()).size)
+        assertEquals(CueSounds.SAMPLE_RATE * 1440 / 1000, CueSounds.render(CueSounds.finished()).size)
+        assertEquals(1440, CueSounds.durationMs(CueSounds.finished()))
+    }
+
+    @Test
+    fun `Klangfarben passen zur Bedeutung und bleiben unter 4 kHz`() {
+        // höchster Teilton: Glocke 4,07 × 880 Hz ≈ 3,6 kHz, Bläser 6 × 523 Hz ≈ 3,1 kHz – nichts Schrilles
+        val all = CueSounds.stepStart(LoadChange.UP) + CueSounds.finished() + CueSounds.countIn(LoadChange.UP, 1)!!
+        assertTrue(all.all { it.frequencyHz <= 900.0 })
+        // die Glocke schlägt dreimal an
+        assertEquals(3, CueSounds.stepStart(LoadChange.UP).count { it.timbre == Timbre.BELL })
+        assertTrue(CueSounds.stepStart(LoadChange.DOWN).all { it.timbre == Timbre.GONG })
+        assertTrue(CueSounds.countIn(LoadChange.UP, 2)!!.all { it.timbre == Timbre.TICK })
     }
 }

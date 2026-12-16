@@ -84,18 +84,18 @@
 
 ## 🏋️ Einheiten im Detail (letzte 60 Tage, 10 Einheiten)
 
-| Datum | Sport | Einheit / Name | Dauer | Distanz | NP / Pace | Ø HF | TSS | IF | EF | Entkopplung | HF-Erh. | Gefühl/RPE |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 2026-12-14 | 🚴 Rad | Intervalle Schwelle | 1:05h | 42.0 km | - | 140 | 95 | - | - | - | - | - |
-| 2026-12-14 | 🚴 Rad | Rolle Intervalle | 40min | - | 215 W | 140 | 80 | - | - | - | - | - |
-| 2026-12-13 | 🏃 Lauf | Lauf locker | 45min | 8.2 km | - | 140 | 45 | - | - | - | - | - |
-| 2026-12-12 | 🚴 Rad | Rolle Grundlage | 1:00h | - | - | 140 | 60 | - | - | - | - | - |
-| 2026-12-11 | 🚴 Rad | Ausfahrt Huegel | 1:30h | 98.0 km | - | 140 | 130 | - | - | - | - | - |
-| 2026-12-10 | 🏃 Lauf | Trail | 50min | 9.5 km | - | 140 | 70 | - | - | - | - | - |
-| 2026-12-09 | 🚴 Rad | Tempoblock | 55min | 55.0 km | - | 140 | 110 | - | - | - | - | - |
-| 2026-12-08 | 🚴 Rad | Ausfahrt flach | 2:00h | 150.0 km | - | 140 | 150 | - | - | - | - | - |
-| 2026-11-20 | 🚴 Rad | Grundlage | 1:06h | 85.0 km | - | 140 | 120 | - | - | - | - | - |
-| 2026-11-02 | 🏃 Lauf | Lauf Intervalle | 53min | 11.0 km | - | 140 | 90 | - | - | - | - | - |
+| Datum | Sport | Einheit / Name | Dauer | Distanz | NP / Pace | Ø / Max HF | Ø TF / Drehmoment | Arbeit / KH | TSS | IF | EF | Entkopplung | HF-Erh. | Gefühl/RPE |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-14 | 🚴 Rad | Intervalle Schwelle | 1:05h | 42.0 km | - | 140 / 175 | - | - | 95 | - | - | - | - | - |
+| 2026-12-14 | 🚴 Rad | Rolle Intervalle | 40min | - | 215 W | 140 / 175 | 87 rpm / 23.6 Nm | ≈516 kJ | 80 | - | - | - | - | - |
+| 2026-12-13 | 🏃 Lauf | Lauf locker | 45min | 8.2 km | - | 140 / 175 | - | - | 45 | - | - | - | - | - |
+| 2026-12-12 | 🚴 Rad | Rolle Grundlage | 1:00h | - | - | 140 / 175 | - | - | 60 | - | - | - | - | - |
+| 2026-12-11 | 🚴 Rad | Ausfahrt Huegel | 1:30h | 98.0 km | - | 140 / 175 | - | - | 130 | - | - | - | - | - |
+| 2026-12-10 | 🏃 Lauf | Trail | 50min | 9.5 km | - | 140 / 175 | - | - | 70 | - | - | - | - | - |
+| 2026-12-09 | 🚴 Rad | Tempoblock | 55min | 55.0 km | - | 140 / 175 | - | - | 110 | - | - | - | - | - |
+| 2026-12-08 | 🚴 Rad | Ausfahrt flach | 2:00h | 150.0 km | - | 140 / 175 | - | - | 150 | - | - | - | - | - |
+| 2026-11-20 | 🚴 Rad | Grundlage | 1:06h | 85.0 km | - | 140 / 175 | - | - | 120 | - | - | - | - | - |
+| 2026-11-02 | 🏃 Lauf | Lauf Intervalle | 53min | 11.0 km | - | 140 / 175 | - | - | 90 | - | - | - | - | - |
 
 ## 🛌 Erholung & Form (Monatsmittel aus 131 Tagen)
 

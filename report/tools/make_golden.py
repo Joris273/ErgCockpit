@@ -215,6 +215,10 @@ def make_activity(idx, day, kind):
         "pace_zone_names": ["Z1", "Z2", "Z3", "Z4", "Z5a", "Z5b", "Z6"] if is_run else None,
         "icu_ftp": 248 if trainer else 262, "icu_weight": 78.4,
         "icu_rolling_ftp": 255, "trainer": trainer, "feel": 2 + idx % 3, "perceived_exertion": 5 + idx % 4,
+        # eigene RPE (Intervals.icu/ErgCockpit) hat Vorrang vor perceived_exertion; jede dritte Einheit hat eine
+        "icu_rpe": 7 if idx % 3 == 0 else None,
+        # Arbeit: gemessen bei Leistungsmessung; jede vierte ohne Wert (Näherung aus Ø Leistung × Zeit)
+        "icu_joules": None if is_run or idx % 4 == 1 else 540000 + 7777 * idx,
         "icu_hrr": {"hrr": 22 + idx % 5}, "polarization_index": round(1.1 + 0.02 * idx, 2) if not is_run else None,
         "icu_variability_index": round(1.02 + 0.005 * idx, 2) if not is_run else None,
         "calories": 600 + 20 * idx, "carbs_used": 150 + idx,

@@ -36,7 +36,8 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | `control` | `HrSpikeFilter`, `HrPlusController`, `DfaGuard`, `SoftStart` |
 | `dsp` | `RrArtifactDetector`, `Dfa1`, `HrvAnalyzer`, `RespirationEstimator` (Spektrum mit f² gewichtet) |
 | `metrics` | NP/IF/TSS/kJ/Entkopplung, `ThresholdRegression` (α1 → 0,75) |
-| `workout` | `WorkoutPlayer`, `RampTestGenerator`, Parser für `.zwo/.erg/.mrc` und Intervals-`workout_doc` |
+| `workout` | `WorkoutPlayer`, `RampTestGenerator`, `SeriesIndex` (kurze Serien), Parser für `.zwo/.erg/.mrc` und Intervals-`workout_doc` |
+| `sound` | `CueSounds` (Klangsynthese), `Announcements` (Ansagetexte) |
 | `protocol` | `BleUuids`, `FtmsCodec`, `HeartRateCodec` (inkl. Polar PMD), `Dircon` |
 | `link` | `GattTransport` (Schnittstelle), `GattLink` (Reconnect-Schleife), `FtmsTrainerLink`, `GattHeartLink`, `DirconTransport` |
 | `engine` | `RideEngine` (1-Hz-`tick`), `RideState`, `TrainerLink`/`HeartLink` |
@@ -79,7 +80,17 @@ nach Trainingsende `FitExporter` → `FitArchive` → `UploadCoordinator`: zuers
   des Schritts und den HF-Zonen aus Intervals.icu (Sweet-Spot 84–97 % → HF-Zone 4) → feste Grenze. FTP = Indoor-FTP.
 - **Sanftanlauf** nur nach Start und Pause. Intervallwechsel und Sprung setzen das volle Soll sofort, damit kurze
   Intervalle ihre volle Zeit in der Zone behalten.
-- **Töne:** `CueSounds` (steigend = Last kommt, fallend = Last geht), `CuePlayer` über `AudioTrack` ohne Audiofokus.
+- **Töne und Stimme:** `core/sound/CueSounds` synthetisiert Klangfarben je Bedeutung (`Timbre`: TICK = Einzähler
+  3-2-1, BELL = dreifache Glocke „Last kommt“, GONG = „Erholung“, BRASS = Ende/HR+-Eingriff; Grundtöne ≤ 900 Hz,
+  Pegel 0,95 FS mit tanh-Sättigung). `core/sound/Announcements` macht aus `RideEvent`s deutsche Texte.
+  App: `ride/CuePlayer.kt` = `AudioDucker` (Audiofokus `GAIN_TRANSIENT_MAY_DUCK`, Halten 1,1 s, damit die Musik über
+  den Einzähler leise bleibt) + `CuePlayer` (`AudioTrack`) + `VoiceCoach` (Google-TTS deutsch); alle mit
+  `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE` → laufen über die Medienlautstärke und Kopfhörer, Spotify wird abgesenkt.
+- **Ansagen** (`RideEngine.announce`): 10 s vor jedem Abschnitt ≥ 20 s `RideEvent.Upcoming` (Art, Dauer, Watt/Rampe,
+  „Intervall n von m“); „Halbzeit!“ in harten Abschnitten ≥ 2 min. **Kurze Serien** (`workout/IntervalSeries.kt`:
+  `SeriesIndex` erkennt A-B-A-B mit gleichen Schritten, Teil < 60 s) werden einmal vorher als Ganzes angesagt
+  („8 mal 30 Sekunden, 325 Watt. Pause 15 Sekunden bei 145 Watt“) und dann nur mitgezählt (Los! … Letzte!,
+  „Serie geschafft!“). Stimme nach dem Signal mit 450 ms Versatz.
 - **Bemerkungen** der Schritte aus Intervals.icu erscheinen als Banner im Cockpit.
 
 ## Verbindung (am Gerät erarbeitet)
@@ -144,6 +155,14 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
   (gleicher Name → überschreiben). Lokal: vorhandene eigene Kopie (auch `IS_PENDING`) wird überschrieben.
   Wiederhergestellte Fahrten: nur `backup(session)`, kein Auto-Upload. Gemerkte Ordner-ID ohne Elternordner
   behält ihren alten Schlüssel `folder:<Name>`.
+- **RPE:** `session.rpe` (Room v2, `MIGRATION_1_2`, Schemas unter `app/schemas`). Abfrage per `RpeDialog` direkt nach
+  dem Fahrtende (`AppRoot.askRpeFor`), änderbar in der Analyse. Übertragung als eigenes Upload-Ziel
+  `UploadTarget.INTERVALS_RPE` (PUT `activity/{id}` `{"icu_rpe": n}`), das wartet, bis `INTERVALS` erledigt ist
+  (`processAndFollow`). Strava hat kein RPE-Feld in der API, die FIT-Datei auch nicht. In den Berichten beider Apps:
+  RPE = `icu_rpe`, sonst `perceived_exertion`.
+- **Exportspalten (Parität):** Verlaufstabelle und Vergleichsübersicht führen Ø/Max HF, Ø TF/Drehmoment und
+  Arbeit (kJ aus `icu_joules`, sonst ≈ Ø P × Zeit)/KH; Kennzahlentabelle „Arbeit / Energie / Carbs“.
+  HRVT1 nur bei Spanne P10–P90 ≥ 15 bpm bzw. 40 W und r(α1, x) ≤ −0,5 (sonst bei Dauerfahrten unsinnig).
 - **Einstellungen als Untermenüs** (`SettingsPage`): Einmal-Daten (Athlet, Konten, Datensicherung, HR+-Feinabstimmung, DFA,
   Physik, System) hinter `MenuCard`s; auf der Hauptseite nur, was vor einer Fahrt geändert wird.
 - **Werte-Hinterlegung:** `Modifier.valueSurface(tint)` (Verlauf + getönter Rand) für Kacheln und `StatChip`s;
@@ -151,6 +170,7 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
 
 ## Unbelegt
 
-Fahrt mit echter Tretleistung (ERG-Regelgüte, HR+ unter Last), Töne nur im Log belegt, HyperOS-Hintergrundverhalten
-über eine ganze Einheit, Strava, Google-Drive-Abgleich (Schreiben) am Gerät, HRV-Berichtsteile mit echten Daten.
+HR+ unter Last, neue Töne/Ansagen während einer echten Fahrt mit Musik (Proben am Tablet: TTS + Audiofokus belegt),
+RPE-PUT an Intervals.icu, RPE-Dialog nach einer echten Fahrt. Am 16.12. mit echter Fahrt belegt: ERG-Regelgüte (Ø < 1 W),
+Hintergrundbetrieb über 30 min, Strava-, Intervals- und Drive-Upload, HRV-Berichtsteile.
 Am Tablet mit KICKR BIKE und Polar H10 belegt: BLE (FTMS, HF, R-R, EKG), DIRCON, Wiederverbindung, alle drei Layouts.

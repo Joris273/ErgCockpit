@@ -10,6 +10,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -31,6 +33,9 @@ interface SessionDao {
 
     @Query("UPDATE session SET lastStepIndex = :stepIndex, durationS = :durationS WHERE id = :id")
     suspend fun progress(id: Long, stepIndex: Int, durationS: Int)
+
+    @Query("UPDATE session SET rpe = :rpe WHERE id = :id")
+    suspend fun setRpe(id: Long, rpe: Int?)
 
     @Query("DELETE FROM session WHERE id = :id")
     suspend fun delete(id: Long)
@@ -127,7 +132,7 @@ interface EventLogDao {
         LapEntity::class, EcgSnapshotEntity::class, WorkoutEntity::class, UploadEntity::class,
         EventLogEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -138,7 +143,14 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun eventLog(): EventLogDao
 
     companion object {
+        /** Version 2: RPE je Fahrt */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE session ADD COLUMN rpe INTEGER")
+            }
+        }
+
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "ergcockpit.db").build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "ergcockpit.db").addMigrations(MIGRATION_1_2).build()
     }
 }

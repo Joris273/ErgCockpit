@@ -469,9 +469,9 @@ fun mdRecentActivities(sortedActivities: List<Map<String, Any?>>?, recentDays: I
     val md = arrayListOf("\n## 🏋️ Einheiten im Detail (letzte $recentDays Tage, ${recent.size} Einheiten)\n")
     if (older != 0) md.add("*$older ältere Einheiten sind in den Monatsauswertungen oben enthalten.*\n")
 
-    md.add("| Datum | Sport | Einheit / Name | Dauer | Distanz | NP / Pace | Ø HF | TSS | IF " +
-        "| EF | Entkopplung | HF-Erh. | Gefühl/RPE |")
-    md.add("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
+    md.add("| Datum | Sport | Einheit / Name | Dauer | Distanz | NP / Pace | Ø / Max HF | Ø TF / Drehmoment " +
+        "| Arbeit / KH | TSS | IF | EF | Entkopplung | HF-Erh. | Gefühl/RPE |")
+    md.add("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
 
     for (act in recent) {
         val sm = asMap(act["session_metrics"])
@@ -501,7 +501,8 @@ fun mdRecentActivities(sortedActivities: List<Map<String, Any?>>?, recentDays: I
         val ifText = if (rawIf != null) RPy.fixedAny(rawIf, 2) else "-"
         val efText = if (ef != null) RPy.fixedAny(ef, 2) else "-"
         val decText = if (dec != null) "${RPy.fixedAny(dec, 1)}%" else "-"
-        md.add("| $dateStr | $sportIcon | $name | $durationText | $distText | $metric | ${strOr(sm["avg_hr"], "-")} " +
+        md.add("| $dateStr | $sportIcon | $name | $durationText | $distText | $metric | ${fmtHrPair(sm)} " +
+            "| ${fmtCadenceTorque(sm, act["sport"])} | ${fmtWorkCarbs(sm)} " +
             "| ${if (tss != null) Py.str(tss) else "-"} | $ifText " +
             "| $efText | $decText | ${strOr(sm["heart_rate_recovery"], "-")} | $feelStr |")
     }

@@ -110,6 +110,9 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
 
     fun observeAll(): Flow<List<SessionEntity>> = db.sessions().observeAll()
 
+    /** Speichert die subjektive Anstrengung (RPE 1–10) einer Fahrt. */
+    suspend fun setRpe(sessionId: Long, rpe: Int) = withContext(Dispatchers.IO) { db.sessions().setRpe(sessionId, rpe.coerceIn(1, 10)) }
+
     suspend fun unfinished(): List<SessionEntity> = db.sessions().unfinished()
 
     suspend fun create(workout: Workout, startMs: Long, ftpW: Int, virtualActivity: Boolean): Long = db.sessions().insert(

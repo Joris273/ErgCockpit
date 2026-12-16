@@ -9,6 +9,7 @@ import de.ergcockpit.core.engine.RideEngine
 import de.ergcockpit.core.engine.RideEvent
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideState
+import de.ergcockpit.core.sound.Announcements
 import de.ergcockpit.core.sound.CueSounds
 import de.ergcockpit.core.sound.Note
 import de.ergcockpit.core.workout.PlayerStatus
@@ -149,7 +150,9 @@ class RideController(
 
     private val commands = Channel<Command>(Channel.CONFLATED)
     private val writes = Channel<WriteJob>(Channel.UNLIMITED)
-    private val cues = CuePlayer()
+    private val ducker = AudioDucker(context)
+    private val cues = CuePlayer(ducker)
+    private val voice = VoiceCoach(context, ducker) { message -> log.warn(TAG, message) }
 
     @Volatile
     private var discardOnFinish = false
@@ -258,10 +261,16 @@ class RideController(
 
     private fun onEvent(event: RideEvent) {
         rideEvents.tryEmit(event)
+        // Sprachansage zum Ereignis (Ankündigung, Mitzählen in Serien, Halbzeit, Ende)
+        Announcements.forEvent(event)?.let { text ->
+            // nach Glocke/Gong sprechen, damit sich Stimme und Signal nicht überdecken
+            val afterSignal = if (event is RideEvent.StepStarted || event == RideEvent.Finished) VOICE_AFTER_SIGNAL_MS else 0L
+            speak(text, afterSignal)
+        }
         when (event) {
             is RideEvent.StepStarted -> {
                 log.info(TAG, "Schritt ${event.index + 1}: ${event.name}${if (event.manual) " (manuell)" else ""}")
-                // hoher Ton: Last ist da, tiefer Ton: Last ist weg
+                // Glocke: Last ist da, Gong: Last ist weg
                 cue(CueSounds.stepStart(event.change))
             }
             // Einzählen: steigende Töne vor mehr Last, fallende vor weniger Last und vor dem Ende
@@ -274,7 +283,10 @@ class RideController(
                     else -> "kein Eingriff"
                 }
                 log.info(TAG, "Leistungsregelung: ${text(event.previousW)} → ${text(event.reductionW)}")
-                if (event.previousW == 0 && event.reductionW > 0) cue(CueSounds.limiterEngaged())
+                if (event.previousW == 0 && event.reductionW > 0) {
+                    cue(CueSounds.limiterEngaged())
+                    speak("Herzfrequenz an der Grenze – Leistung wird reduziert.", VOICE_AFTER_SIGNAL_MS)
+                }
             }
             is RideEvent.SnapshotSaved -> log.info(TAG, "EKG-Ausschnitt gespeichert (${event.reason})")
             is RideEvent.DecouplingHint -> {
@@ -290,19 +302,54 @@ class RideController(
     private fun cue(notes: List<Note>?) {
         val s = settings.settings.value
         if (!s.soundEnabled) return
-        cues.play(notes, s.soundVolumePct / 100f)
+        cues.play(notes, s.soundVolumePct / 100f, s.duckMusic)
     }
 
-    /** Spielt das Einzählen samt Zielton zur Probe ab (Einstellungen). */
+    private fun speak(text: String, delayMs: Long = 0) {
+        val s = settings.settings.value
+        if (!s.soundEnabled || !s.voiceEnabled) return
+        voice.say(text, s.soundVolumePct / 100f, s.duckMusic, delayMs)
+    }
+
+    /**
+     * Spielt eine Ansage mit Einzählen und Signal zur Probe ab (Einstellungen), so wie in der Fahrt.
+     * @param up `true` = Last kommt (Intervall), `false` = Last geht (Erholung)
+     */
     fun previewCues(up: Boolean) {
         val change = if (up) LoadChange.UP else LoadChange.DOWN
-        val volume = settings.settings.value.soundVolumePct / 100f
+        val s = settings.settings.value
+        val volume = s.soundVolumePct / 100f
         scope.launch {
+            if (s.voiceEnabled) {
+                voice.say(if (up) "Gleich geht's los: 4 Minuten, 280 Watt." else "Gleich Erholung: 2 Minuten, 150 Watt.", volume, s.duckMusic)
+                delay(PREVIEW_VOICE_MS)
+            }
             for (secondsLeft in CueSounds.COUNT_IN_SECONDS downTo 1) {
-                cues.play(CueSounds.countIn(change, secondsLeft), volume)
+                cues.play(CueSounds.countIn(change, secondsLeft), volume, s.duckMusic)
                 delay(1000)
             }
-            cues.play(CueSounds.stepStart(change), volume)
+            cues.play(CueSounds.stepStart(change), volume, s.duckMusic)
+        }
+    }
+
+    /** Probe einer Serie kurzer Intervalle (30/15): Ansage, dann zwei Wiederholungen mit Mitzählen. */
+    fun previewShortSeries() {
+        val s = settings.settings.value
+        val volume = s.soundVolumePct / 100f
+        scope.launch {
+            if (s.voiceEnabled) {
+                voice.say("Gleich: 8 mal 30 Sekunden, 330 Watt. Pause 15 Sekunden.", volume, s.duckMusic)
+                delay(PREVIEW_VOICE_MS)
+            }
+            for ((change, word) in listOf(LoadChange.UP to "Los!", LoadChange.DOWN to null, LoadChange.UP to "Zwei")) {
+                for (secondsLeft in CueSounds.COUNT_IN_SECONDS downTo 1) {
+                    cues.play(CueSounds.countIn(change, secondsLeft), volume, s.duckMusic)
+                    delay(1000)
+                }
+                cues.play(CueSounds.stepStart(change), volume, s.duckMusic)
+                if (word != null && s.voiceEnabled) voice.say(word, volume, s.duckMusic, VOICE_AFTER_SIGNAL_MS)
+                delay(PREVIEW_GAP_MS)
+            }
         }
     }
 
@@ -468,5 +515,12 @@ class RideController(
         const val TAG = "Fahrt"
         const val TICK_MS = 1000L
         const val FLUSH_EVERY_S = 5
+
+        /** die Stimme setzt nach dem Anschlag von Glocke/Gong ein */
+        const val VOICE_AFTER_SIGNAL_MS = 450L
+
+        /** Probe: Zeit für die Ansage vor dem Einzählen */
+        const val PREVIEW_VOICE_MS = 3500L
+        const val PREVIEW_GAP_MS = 1500L
     }
 }

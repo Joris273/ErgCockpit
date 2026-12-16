@@ -129,9 +129,16 @@ Keystore auf dem Gerät. Sie stehen weder im Quellcode noch in der Datensicherun
 - **HF-Grenze aus der Zone:** Die Grenze folgt dem Abschnitt – HF-Ziel des Workouts, sonst die Obergrenze der
   HF-Zone, die zur Leistungszone des Schritts gehört (Zonen aus Intervals.icu; Sweet-Spot zählt zur HF-Zone 4),
   sonst der fest eingestellte Wert. In Zone 1 wird nie angehoben.
-- **Einzähl-Töne und Bemerkungen:** drei leise Töne vor jedem Lastwechsel (steigend = Last kommt, fallend =
-  Last geht), ohne Musik oder Video zu unterbrechen. Bemerkungen der Schritte aus Intervals.icu erscheinen als
-  Banner.
+- **Signale und Sprachansagen:** Einzähler 3-2-1 vor jedem Lastwechsel, dann eine dreifache Glocke, wenn die Last
+  kommt, ein Gong für die Erholung und eine Fanfare am Ende. 10 s vor jedem Abschnitt sagt eine deutsche Stimme an,
+  was kommt („Gleich Intervall 2 von 4: 4 Minuten, 260 Watt“), in harten Abschnitten kommt „Halbzeit!“. Kurze Serien
+  wie 30/15 werden einmal vorher als Ganzes angesagt und dann nur mitgezählt („Los! – Zwei – … – Letzte!“).
+  Signale und Stimme laufen über die Medienlautstärke und Kopfhörer; Spotify & Co. werden dabei kurz leiser
+  (abschaltbar). Probe-Knöpfe unter Einstellungen → Ablauf. Die Stimme braucht eine installierte deutsche
+  Sprachausgabe (Google-Sprachausgabe). Bemerkungen der Schritte aus Intervals.icu erscheinen als Banner.
+- **RPE:** Nach dem Training fragt die App, wie anstrengend es war (1–10). Der Wert geht als RPE an die
+  Intervals.icu-Aktivität (auch nachträglich in der Analyse änderbar) und steht damit in den Berichten von
+  „Nach dem Training“. Strava kennt kein RPE-Feld in seiner Schnittstelle.
 - **Fenstergrößen:** Hochformat, Querformat und halbe Breite im Splitscreen sind vollständig bedienbar.
 - **DFA α1:** 2-Minuten-Fenster, alle 5 s neu, mit Artefaktrate. Ab 3 % Artefakten gilt der Wert als
   unzuverlässig und steuert nichts. Optionaler Guard bei 0,75.

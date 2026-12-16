@@ -26,30 +26,30 @@
 
 ## 📋 Vergleichende Übersicht der exportierten Einheiten
 
-| Datum | Einheit | Sport | Dauer | Distanz | Ø / NP / Pace | TSS | IF | EF | Drift |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 2026-11-16 | **Testeinheit 22** | 🚴 Rad | 30min | 15.1 km | 258 W (NP 262 W) | 103 | 0.65 | 1.46 | +14.8% |
-| 2026-11-11 | **Testeinheit 21** | 🚴 Rad | 25min | 12.6 km | 255 W (NP 260 W) | 100 | 0.64 | 1.45 | +14.0% |
-| 2026-11-06 | **Testeinheit 20** | 🏃 Lauf | 40min | 7.4 km | 5:12/km (GAP 4:54/km) | 97 | 0.63 | - | -400.0% |
-| 2026-11-01 | **Testeinheit 19** | 🚴 Rad | 35min | 17.6 km | 255 W (NP 260 W) | 94 | 0.68 | 1.43 | +12.4% |
-| 2026-10-27 | **Testeinheit 18** | 🚴 Rad | 30min | 15.1 km | 259 W (NP 263 W) | 91 | 0.70 | 1.42 | +11.6% |
-| 2026-10-22 | **Testeinheit 17** | 🏃 Lauf | 25min | 4.7 km | 5:13/km (GAP 4:54/km) | 88 | 0.69 | - | +10.8% |
-| 2026-10-17 | **Testeinheit 16** | 🚴 Rad | 40min | 20.2 km | 259 W (NP 263 W) | 85 | 0.68 | 1.40 | +10.0% |
-| 2026-10-12 | **Testeinheit 15** | 🚴 Rad | 35min | 17.6 km | 258 W (NP 262 W) | 82 | 0.67 | 1.39 | +9.2% |
-| 2026-10-07 | **Testeinheit 14** | 🚴 Rad | 30min | 15.1 km | 260 W (NP 264 W) | 79 | 0.66 | 1.38 | +8.4% |
-| 2026-10-02 | **Testeinheit 13** | 🏃 Lauf | 25min | 4.7 km | 5:13/km (GAP 4:54/km) | 76 | 0.71 | - | +7.6% |
-| 2026-09-27 | **Testeinheit 12** | 🚴 Rad | 40min | 20.2 km | 257 W (NP 261 W) | 73 | 0.64 | 1.36 | -400.0% |
-| 2026-09-22 | **Testeinheit 11** | 🚴 Rad | 35min | 17.6 km | 257 W (NP 261 W) | 70 | 0.63 | 1.35 | +6.0% |
-| 2026-09-17 | **Testeinheit 10** | 🏃 Lauf | 30min | 5.6 km | 5:14/km (GAP 4:54/km) | 67 | 0.62 | - | +5.2% |
-| 2026-09-12 | **Testeinheit 9** | 🚴 Rad | 25min | 12.6 km | 254 W (NP 258 W) | 64 | 0.70 | 1.33 | +4.4% |
-| 2026-09-07 | **Testeinheit 8** | 🚴 Rad | 40min | 20.2 km | 261 W (NP 264 W) | 61 | 0.69 | 1.32 | +3.6% |
-| 2026-09-02 | **Testeinheit 7** | 🚴 Rad | 35min | 17.6 km | 253 W (NP 259 W) | 58 | 0.74 | 1.31 | +2.8% |
-| 2026-08-28 | **Testeinheit 6** | 🏃 Lauf | 30min | 5.6 km | - (GAP 4:54/km) | 55 | 0.67 | - | +2.0% |
-| 2026-08-23 | **Testeinheit 5** | 🚴 Rad | 25min | 12.6 km | 254 W (NP 259 W) | 52 | 0.66 | 1.29 | +1.2% |
-| 2026-08-18 | **Testeinheit 4** | 🚴 Rad | 40min | 20.2 km | 259 W (NP 262 W) | 49 | 0.65 | 1.28 | -400.0% |
-| 2026-08-13 | **Testeinheit 3** | 🏃 Lauf | 35min | 6.5 km | 5:14/km (GAP 4:54/km) | 46 | 0.64 | - | -0.4% |
-| 2026-08-08 | **Testeinheit 2** | 🚴 Rad | 30min | 15.1 km | 259 W (NP 263 W) | 43 | 0.63 | 1.26 | -1.2% |
-| 2026-08-03 | **Testeinheit 1** | 🚴 Rad | 25min | 12.6 km | 257 W (NP 262 W) | 40 | 0.68 | 1.25 | -2.0% |
+| Datum | Einheit | Sport | Dauer | Distanz | Ø / NP / Pace | Ø / Max HF | Ø TF / Drehmoment | Arbeit / KH | TSS | IF | EF | Drift |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-11-16 | **Testeinheit 22** | 🚴 Rad | 30min | 15.1 km | 258 W (NP 262 W) | 138 / 165 | 88 rpm / 32.5 Nm | ≈464 kJ / 171 g KH | 103 | 0.65 | 1.46 | +14.8% |
+| 2026-11-11 | **Testeinheit 21** | 🚴 Rad | 25min | 12.6 km | 255 W (NP 260 W) | 135 / 157 | 88 rpm / 32.5 Nm | 696 kJ / 170 g KH | 100 | 0.64 | 1.45 | +14.0% |
+| 2026-11-06 | **Testeinheit 20** | 🏃 Lauf | 40min | 7.4 km | 5:12/km (GAP 4:54/km) | 144 / 173 | 169 spm | 169 g KH | 97 | 0.63 | - | -400.0% |
+| 2026-11-01 | **Testeinheit 19** | 🚴 Rad | 35min | 17.6 km | 255 W (NP 260 W) | 141 / 168 | 88 rpm / 27.7 Nm | 680 kJ / 168 g KH | 94 | 0.68 | 1.43 | +12.4% |
+| 2026-10-27 | **Testeinheit 18** | 🚴 Rad | 30min | 15.1 km | 259 W (NP 263 W) | 138 / 161 | 88 rpm / 32.5 Nm | ≈466 kJ / 167 g KH | 91 | 0.70 | 1.42 | +11.6% |
+| 2026-10-22 | **Testeinheit 17** | 🏃 Lauf | 25min | 4.7 km | 5:13/km (GAP 4:54/km) | 135 / 157 | 169 spm | 166 g KH | 88 | 0.69 | - | +10.8% |
+| 2026-10-17 | **Testeinheit 16** | 🚴 Rad | 40min | 20.2 km | 259 W (NP 263 W) | 144 / 177 | 88 rpm / 32.5 Nm | 657 kJ / 165 g KH | 85 | 0.68 | 1.40 | +10.0% |
+| 2026-10-12 | **Testeinheit 15** | 🚴 Rad | 35min | 17.6 km | 258 W (NP 262 W) | 141 / 169 | 88 rpm / 32.5 Nm | 649 kJ / 164 g KH | 82 | 0.67 | 1.39 | +9.2% |
+| 2026-10-07 | **Testeinheit 14** | 🚴 Rad | 30min | 15.1 km | 260 W (NP 264 W) | 138 / 164 | 88 rpm / 32.5 Nm | ≈468 kJ / 163 g KH | 79 | 0.66 | 1.38 | +8.4% |
+| 2026-10-02 | **Testeinheit 13** | 🏃 Lauf | 25min | 4.7 km | 5:13/km (GAP 4:54/km) | 135 / 158 | 169 spm | 162 g KH | 76 | 0.71 | - | +7.6% |
+| 2026-09-27 | **Testeinheit 12** | 🚴 Rad | 40min | 20.2 km | 257 W (NP 261 W) | 144 / 174 | 88 rpm / 27.9 Nm | 626 kJ / 161 g KH | 73 | 0.64 | 1.36 | -400.0% |
+| 2026-09-22 | **Testeinheit 11** | 🚴 Rad | 35min | 17.6 km | 257 W (NP 261 W) | 141 / 169 | 88 rpm / 32.5 Nm | 618 kJ / 160 g KH | 70 | 0.63 | 1.35 | +6.0% |
+| 2026-09-17 | **Testeinheit 10** | 🏃 Lauf | 30min | 5.6 km | 5:14/km (GAP 4:54/km) | 138 / 163 | 169 spm | 159 g KH | 67 | 0.62 | - | +5.2% |
+| 2026-09-12 | **Testeinheit 9** | 🚴 Rad | 25min | 12.6 km | 254 W (NP 258 W) | 135 / 157 | 88 rpm / 32.5 Nm | 602 kJ / 158 g KH | 64 | 0.70 | 1.33 | +4.4% |
+| 2026-09-07 | **Testeinheit 8** | 🚴 Rad | 40min | 20.2 km | 261 W (NP 264 W) | 144 / 175 | 88 rpm / 32.5 Nm | 594 kJ / 157 g KH | 61 | 0.69 | 1.32 | +3.6% |
+| 2026-09-02 | **Testeinheit 7** | 🚴 Rad | 35min | 17.6 km | 253 W (NP 259 W) | 141 / 170 | 88 rpm / 32.5 Nm | 587 kJ / 156 g KH | 58 | 0.74 | 1.31 | +2.8% |
+| 2026-08-28 | **Testeinheit 6** | 🏃 Lauf | 30min | 5.6 km | - (GAP 4:54/km) | 138 / 163 | 169 spm | 155 g KH | 55 | 0.67 | - | +2.0% |
+| 2026-08-23 | **Testeinheit 5** | 🚴 Rad | 25min | 12.6 km | 254 W (NP 259 W) | 135 / 155 | 88 rpm / 27.6 Nm | 571 kJ / 154 g KH | 52 | 0.66 | 1.29 | +1.2% |
+| 2026-08-18 | **Testeinheit 4** | 🚴 Rad | 40min | 20.2 km | 259 W (NP 262 W) | 144 / 173 | 88 rpm / 32.5 Nm | 563 kJ / 153 g KH | 49 | 0.65 | 1.28 | -400.0% |
+| 2026-08-13 | **Testeinheit 3** | 🏃 Lauf | 35min | 6.5 km | 5:14/km (GAP 4:54/km) | 141 / 167 | 169 spm | 152 g KH | 46 | 0.64 | - | -0.4% |
+| 2026-08-08 | **Testeinheit 2** | 🚴 Rad | 30min | 15.1 km | 259 W (NP 263 W) | 138 / 164 | 88 rpm / 32.5 Nm | ≈466 kJ / 151 g KH | 43 | 0.63 | 1.26 | -1.2% |
+| 2026-08-03 | **Testeinheit 1** | 🚴 Rad | 25min | 12.6 km | 257 W (NP 262 W) | 135 / 158 | 88 rpm / 32.5 Nm | 540 kJ / 150 g KH | 40 | 0.68 | 1.25 | -2.0% |
 
 ---
 
@@ -176,7 +176,7 @@
 *ID: `i100021` | Typ: GravelRide | Modus: Outdoor | Quelle: intervals.icu*
 
 ### 📋 Kontext, Feedback & Besonderheiten
-- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 6.0/10 (RPE)
+- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 7.0/10 (RPE)
 
 ### 🛌 Erholungszustand am Trainingstag
 
@@ -190,7 +190,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 30min (1800 s) | **Distanz** | 15.12 km |
-| **Höhenmeter (+ / -)** | +375 m / -349 m | **Energie / Carbs** | 1020 kcal / 171 g Carbs |
+| **Höhenmeter (+ / -)** | +375 m / -349 m | **Arbeit / Energie / Carbs** | ≈464 kJ · 1020 kcal / 171 g Carbs |
 | **Ø Leistung (Avg Power)** | 258 W | **Gewichtete Leistung (NP)** | 262 W |
 | **Intensitätsfaktor (IF)** | 0.65 | **Training Stress Score (TSS)** | 103 |
 | **Variabilitätsindex (VI)** | 1.12 | **Effizienzfaktor (EF)** | 1.46 |
@@ -338,7 +338,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 25min (1500 s) | **Distanz** | 12.60 km |
-| **Höhenmeter (+ / -)** | +360 m / -335 m | **Energie / Carbs** | 1000 kcal / 170 g Carbs |
+| **Höhenmeter (+ / -)** | +360 m / -335 m | **Arbeit / Energie / Carbs** | 696 kJ · 1000 kcal / 170 g Carbs |
 | **Ø Leistung (Avg Power)** | 255 W | **Gewichtete Leistung (NP)** | 260 W |
 | **Intensitätsfaktor (IF)** | 0.64 | **Training Stress Score (TSS)** | 100 |
 | **Variabilitätsindex (VI)** | 1.12 | **Effizienzfaktor (EF)** | 1.45 |
@@ -620,7 +620,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 35min (2100 s) | **Distanz** | 17.64 km |
-| **Höhenmeter (+ / -)** | +330 m / -307 m | **Energie / Carbs** | 960 kcal / 168 g Carbs |
+| **Höhenmeter (+ / -)** | +330 m / -307 m | **Arbeit / Energie / Carbs** | 680 kJ · 960 kcal / 168 g Carbs |
 | **Ø Leistung (Avg Power)** | 255 W | **Gewichtete Leistung (NP)** | 260 W |
 | **Intensitätsfaktor (IF)** | 0.68 | **Training Stress Score (TSS)** | 94 |
 | **Variabilitätsindex (VI)** | 1.11 | **Effizienzfaktor (EF)** | 1.43 |
@@ -710,7 +710,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 30min (1800 s) | **Distanz** | 15.12 km |
-| **Höhenmeter (+ / -)** | +315 m / -293 m | **Energie / Carbs** | 940 kcal / 167 g Carbs |
+| **Höhenmeter (+ / -)** | +315 m / -293 m | **Arbeit / Energie / Carbs** | ≈466 kJ · 940 kcal / 167 g Carbs |
 | **Ø Leistung (Avg Power)** | 259 W | **Gewichtete Leistung (NP)** | 263 W |
 | **Intensitätsfaktor (IF)** | 0.70 | **Training Stress Score (TSS)** | 91 |
 | **Variabilitätsindex (VI)** | 1.10 | **Effizienzfaktor (EF)** | 1.42 |
@@ -981,7 +981,7 @@
 *ID: `i100015` | Typ: GravelRide | Modus: Outdoor | Quelle: intervals.icu*
 
 ### 📋 Kontext, Feedback & Besonderheiten
-- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 8.0/10 (RPE)
+- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 7.0/10 (RPE)
 
 ### 🛌 Erholungszustand am Trainingstag
 
@@ -995,7 +995,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 40min (2400 s) | **Distanz** | 20.16 km |
-| **Höhenmeter (+ / -)** | +285 m / -265 m | **Energie / Carbs** | 900 kcal / 165 g Carbs |
+| **Höhenmeter (+ / -)** | +285 m / -265 m | **Arbeit / Energie / Carbs** | 657 kJ · 900 kcal / 165 g Carbs |
 | **Ø Leistung (Avg Power)** | 259 W | **Gewichtete Leistung (NP)** | 263 W |
 | **Intensitätsfaktor (IF)** | 0.68 | **Training Stress Score (TSS)** | 85 |
 | **Variabilitätsindex (VI)** | 1.09 | **Effizienzfaktor (EF)** | 1.40 |
@@ -1143,7 +1143,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 35min (2100 s) | **Distanz** | 17.64 km |
-| **Höhenmeter (+ / -)** | +270 m / -251 m | **Energie / Carbs** | 880 kcal / 164 g Carbs |
+| **Höhenmeter (+ / -)** | +270 m / -251 m | **Arbeit / Energie / Carbs** | 649 kJ · 880 kcal / 164 g Carbs |
 | **Ø Leistung (Avg Power)** | 258 W | **Gewichtete Leistung (NP)** | 262 W |
 | **Intensitätsfaktor (IF)** | 0.67 | **Training Stress Score (TSS)** | 82 |
 | **Variabilitätsindex (VI)** | 1.09 | **Effizienzfaktor (EF)** | 1.39 |
@@ -1290,7 +1290,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 30min (1800 s) | **Distanz** | 15.12 km |
-| **Höhenmeter (+ / -)** | +255 m / -237 m | **Energie / Carbs** | 860 kcal / 163 g Carbs |
+| **Höhenmeter (+ / -)** | +255 m / -237 m | **Arbeit / Energie / Carbs** | ≈468 kJ · 860 kcal / 163 g Carbs |
 | **Ø Leistung (Avg Power)** | 260 W | **Gewichtete Leistung (NP)** | 264 W |
 | **Intensitätsfaktor (IF)** | 0.66 | **Training Stress Score (TSS)** | 79 |
 | **Variabilitätsindex (VI)** | 1.08 | **Effizienzfaktor (EF)** | 1.38 |
@@ -1424,7 +1424,7 @@
 
 ### 📋 Kontext, Feedback & Besonderheiten
 - **Beschreibung / Notiz**: Synthetische Einheit 13
-- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 5.0/10 (RPE)
+- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 7.0/10 (RPE)
 
 ### 🛌 Erholungszustand am Trainingstag
 
@@ -1574,7 +1574,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 40min (2400 s) | **Distanz** | 20.16 km |
-| **Höhenmeter (+ / -)** | +225 m / -209 m | **Energie / Carbs** | 820 kcal / 161 g Carbs |
+| **Höhenmeter (+ / -)** | +225 m / -209 m | **Arbeit / Energie / Carbs** | 626 kJ · 820 kcal / 161 g Carbs |
 | **Ø Leistung (Avg Power)** | 257 W | **Gewichtete Leistung (NP)** | 261 W |
 | **Intensitätsfaktor (IF)** | 0.64 | **Training Stress Score (TSS)** | 73 |
 | **Variabilitätsindex (VI)** | 1.07 | **Effizienzfaktor (EF)** | 1.36 |
@@ -1663,7 +1663,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 35min (2100 s) | **Distanz** | 17.64 km |
-| **Höhenmeter (+ / -)** | +210 m / -195 m | **Energie / Carbs** | 800 kcal / 160 g Carbs |
+| **Höhenmeter (+ / -)** | +210 m / -195 m | **Arbeit / Energie / Carbs** | 618 kJ · 800 kcal / 160 g Carbs |
 | **Ø Leistung (Avg Power)** | 257 W | **Gewichtete Leistung (NP)** | 261 W |
 | **Intensitätsfaktor (IF)** | 0.63 | **Training Stress Score (TSS)** | 70 |
 | **Variabilitätsindex (VI)** | 1.07 | **Effizienzfaktor (EF)** | 1.35 |
@@ -1796,7 +1796,7 @@
 *ID: `i100009` | Typ: Run | Modus: Outdoor | Quelle: intervals.icu*
 
 ### 📋 Kontext, Feedback & Besonderheiten
-- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 6.0/10 (RPE)
+- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 7.0/10 (RPE)
 
 ### 🛌 Erholungszustand am Trainingstag
 
@@ -1954,7 +1954,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 25min (1500 s) | **Distanz** | 12.60 km |
-| **Höhenmeter (+ / -)** | +180 m / -167 m | **Energie / Carbs** | 760 kcal / 158 g Carbs |
+| **Höhenmeter (+ / -)** | +180 m / -167 m | **Arbeit / Energie / Carbs** | 602 kJ · 760 kcal / 158 g Carbs |
 | **Ø Leistung (Avg Power)** | 254 W | **Gewichtete Leistung (NP)** | 258 W |
 | **Intensitätsfaktor (IF)** | 0.70 | **Training Stress Score (TSS)** | 64 |
 | **Variabilitätsindex (VI)** | 1.06 | **Effizienzfaktor (EF)** | 1.33 |
@@ -2095,7 +2095,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 40min (2400 s) | **Distanz** | 20.16 km |
-| **Höhenmeter (+ / -)** | +165 m / -153 m | **Energie / Carbs** | 740 kcal / 157 g Carbs |
+| **Höhenmeter (+ / -)** | +165 m / -153 m | **Arbeit / Energie / Carbs** | 594 kJ · 740 kcal / 157 g Carbs |
 | **Ø Leistung (Avg Power)** | 261 W | **Gewichtete Leistung (NP)** | 264 W |
 | **Intensitätsfaktor (IF)** | 0.69 | **Training Stress Score (TSS)** | 61 |
 | **Variabilitätsindex (VI)** | 1.05 | **Effizienzfaktor (EF)** | 1.32 |
@@ -2243,7 +2243,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 35min (2100 s) | **Distanz** | 17.64 km |
-| **Höhenmeter (+ / -)** | +150 m / -139 m | **Energie / Carbs** | 720 kcal / 156 g Carbs |
+| **Höhenmeter (+ / -)** | +150 m / -139 m | **Arbeit / Energie / Carbs** | 587 kJ · 720 kcal / 156 g Carbs |
 | **Ø Leistung (Avg Power)** | 253 W | **Gewichtete Leistung (NP)** | 259 W |
 | **Intensitätsfaktor (IF)** | 0.74 | **Training Stress Score (TSS)** | 58 |
 | **Variabilitätsindex (VI)** | 1.05 | **Effizienzfaktor (EF)** | 1.31 |
@@ -2536,7 +2536,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 25min (1500 s) | **Distanz** | 12.60 km |
-| **Höhenmeter (+ / -)** | +120 m / -111 m | **Energie / Carbs** | 680 kcal / 154 g Carbs |
+| **Höhenmeter (+ / -)** | +120 m / -111 m | **Arbeit / Energie / Carbs** | 571 kJ · 680 kcal / 154 g Carbs |
 | **Ø Leistung (Avg Power)** | 254 W | **Gewichtete Leistung (NP)** | 259 W |
 | **Intensitätsfaktor (IF)** | 0.66 | **Training Stress Score (TSS)** | 52 |
 | **Variabilitätsindex (VI)** | 1.04 | **Effizienzfaktor (EF)** | 1.29 |
@@ -2611,7 +2611,7 @@
 *ID: `i100003` | Typ: GravelRide | Modus: Outdoor | Quelle: intervals.icu*
 
 ### 📋 Kontext, Feedback & Besonderheiten
-- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 8.0/10 (RPE)
+- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 7.0/10 (RPE)
 - **HRV-Kontextfaktoren**: Schlafmangel (Notiz: Testnotiz)
 
 ### 🛌 Erholungszustand am Trainingstag
@@ -2626,7 +2626,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 40min (2400 s) | **Distanz** | 20.16 km |
-| **Höhenmeter (+ / -)** | +105 m / -97 m | **Energie / Carbs** | 660 kcal / 153 g Carbs |
+| **Höhenmeter (+ / -)** | +105 m / -97 m | **Arbeit / Energie / Carbs** | 563 kJ · 660 kcal / 153 g Carbs |
 | **Ø Leistung (Avg Power)** | 259 W | **Gewichtete Leistung (NP)** | 262 W |
 | **Intensitätsfaktor (IF)** | 0.65 | **Training Stress Score (TSS)** | 49 |
 | **Variabilitätsindex (VI)** | 1.03 | **Effizienzfaktor (EF)** | 1.28 |
@@ -2907,7 +2907,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 30min (1800 s) | **Distanz** | 15.12 km |
-| **Höhenmeter (+ / -)** | +75 m / -69 m | **Energie / Carbs** | 620 kcal / 151 g Carbs |
+| **Höhenmeter (+ / -)** | +75 m / -69 m | **Arbeit / Energie / Carbs** | ≈466 kJ · 620 kcal / 151 g Carbs |
 | **Ø Leistung (Avg Power)** | 259 W | **Gewichtete Leistung (NP)** | 263 W |
 | **Intensitätsfaktor (IF)** | 0.63 | **Training Stress Score (TSS)** | 43 |
 | **Variabilitätsindex (VI)** | 1.02 | **Effizienzfaktor (EF)** | 1.26 |
@@ -3041,7 +3041,7 @@
 
 ### 📋 Kontext, Feedback & Besonderheiten
 - **Beschreibung / Notiz**: Synthetische Einheit 1
-- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 5.0/10 (RPE)
+- **Subjektives Empfinden**: Gefühl: 2/5 | Belastung: 7.0/10 (RPE)
 - **HRV-Kontextfaktoren**: Schlafmangel (Notiz: Testnotiz)
 
 ### 🛌 Erholungszustand am Trainingstag
@@ -3056,7 +3056,7 @@
 | Metrik | Wert | Metrik | Wert |
 | :--- | :--- | :--- | :--- |
 | **Dauer (in Bewegung)** | 25min (1500 s) | **Distanz** | 12.60 km |
-| **Höhenmeter (+ / -)** | +60 m / -55 m | **Energie / Carbs** | 600 kcal / 150 g Carbs |
+| **Höhenmeter (+ / -)** | +60 m / -55 m | **Arbeit / Energie / Carbs** | 540 kJ · 600 kcal / 150 g Carbs |
 | **Ø Leistung (Avg Power)** | 257 W | **Gewichtete Leistung (NP)** | 262 W |
 | **Intensitätsfaktor (IF)** | 0.68 | **Training Stress Score (TSS)** | 40 |
 | **Variabilitätsindex (VI)** | 1.02 | **Effizienzfaktor (EF)** | 1.25 |

@@ -196,6 +196,13 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
         )
     }
 
+    /** Soll des Schritts [index] am Anfang oder – [atEnd] – am Ende, inkl. Bias; `null` ohne ERG-Ziel. */
+    fun targetAt(index: Int, atEnd: Boolean = false): Double? {
+        val step = steps.getOrNull(index) ?: return null
+        val at = if (atEnd) stepDurationS(index).toDouble() else 0.0
+        return planTarget(step, index, at)?.let { withBias(it) }
+    }
+
     private fun planTarget(step: WorkoutStep, index: Int, elapsedS: Double): Double? {
         if (step.openEnded && manualTargetW != null) return manualTargetW
         return step.targetW(elapsedS, ftpW, stepDurationS(index))

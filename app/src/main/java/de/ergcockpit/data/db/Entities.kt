@@ -36,6 +36,8 @@ data class SessionEntity(
     val beatCount: Int = 0,
     val artifactCount: Int = 0,
     val lastStepIndex: Int = 0,
+    /** subjektive Anstrengung (RPE 1–10) nach der Fahrt; `null` = nicht angegeben */
+    val rpe: Int? = null,
 )
 
 private const val CASCADE = ForeignKey.CASCADE
@@ -151,7 +153,13 @@ object UploadTarget {
     /** Sicherung der FIT-Datei in den Drive-Unterordner */
     const val DRIVE_FIT = "DRIVE_FIT"
 
+    /** Übertragung der RPE an die hochgeladene Intervals.icu-Aktivität (`icu_rpe`) */
+    const val INTERVALS_RPE = "INTERVALS_RPE"
+
     fun isBackup(target: String) = target == LOCAL_FIT || target == DRIVE_FIT
+
+    /** echter Upload einer Aktivität (Intervals.icu oder Strava) */
+    fun isActivityUpload(target: String) = target == INTERVALS || target == STRAVA
 
     /** Kurzname für die Anzeige */
     fun label(target: String) = when (target) {
@@ -159,6 +167,7 @@ object UploadTarget {
         STRAVA -> "Strava"
         LOCAL_FIT -> "Dokumente"
         DRIVE_FIT -> "Drive"
+        INTERVALS_RPE -> "RPE → Intervals.icu"
         else -> target
     }
 }

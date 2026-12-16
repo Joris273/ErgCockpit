@@ -86,6 +86,56 @@ fun derivedTorque(avgPower: Any?, avgCadence: Any?): Double? {
     return Py.round(p * 60 / (2 * Math.PI * n), 1)
 }
 
+/** Mechanische Arbeit in kJ (kaufmännisch gerundet) aus `icu_joules` (Python `work_kj`); `null` ohne positiven Wert. */
+fun workKj(joules: Any?): Long? {
+    val j = RPy.safeFloat(joules) ?: return null
+    if (j <= 0) return null
+    return (j / 1000.0 + 0.5).toLong()
+}
+
+/** „Ø / Max“ der Herzfrequenz für Übersichtstabellen (Python `_fmt_hr_pair`). */
+internal fun fmtHrPair(sm: Map<String, Any?>): String {
+    val avg = sm["avg_hr"]
+    val max = sm["max_hr"]
+    if (!Py.truthy(avg) && !Py.truthy(max)) return "-"
+    return "${if (Py.truthy(avg)) Py.str(avg) else "-"} / ${if (Py.truthy(max)) Py.str(max) else "-"}"
+}
+
+/** Ø Trittfrequenz und Ø-Drehmoment (gemessen, sonst genähert); Lauf: Schrittfrequenz (Python `_fmt_cadence_torque`). */
+internal fun fmtCadenceTorque(sm: Map<String, Any?>, sport: Any?): String {
+    if (sport == "running") {
+        val spm = sm["avg_cadence_spm"]
+        return if (Py.truthy(spm)) "${Py.str(spm)} spm" else "-"
+    }
+    val cad = sm["avg_cadence"]
+    if (!Py.truthy(cad)) return "-"
+    val measured = sm["avg_torque"]
+    val trq = if (Py.truthy(measured)) Py.num(measured) else derivedTorque(sm["avg_power"], cad)
+    return if (trq != null && trq != 0.0) "${Py.str(cad)} rpm / ${RPy.fixed(trq, 1)} Nm" else "${Py.str(cad)} rpm"
+}
+
+/**
+ * Arbeit als Text: gemessen (`work_kj`), sonst genähert aus Ø Leistung × Bewegungszeit (ältere Cache-Einträge)
+ * und mit „≈“ gekennzeichnet; `null` ohne Leistung (Python `_fmt_work`).
+ */
+internal fun fmtWork(sm: Map<String, Any?>): String? {
+    val work = sm["work_kj"]
+    if (Py.truthy(work)) return "${Py.str(work)} kJ"
+    val p = Py.num(sm["avg_power"])
+    val d = Py.num(sm["duration_sec"])
+    if (p != null && d != null && p > 0 && d > 0) return "≈${(p * d / 1000.0 + 0.5).toLong()} kJ"
+    return null
+}
+
+/** Arbeit (kJ) und verbrauchte Kohlenhydrate für Übersichtstabellen (Python `_fmt_work_carbs`). */
+internal fun fmtWorkCarbs(sm: Map<String, Any?>): String {
+    val parts = ArrayList<String>()
+    fmtWork(sm)?.let { parts.add(it) }
+    val carbs = sm["carbs_used_g"]
+    if (Py.truthy(carbs)) parts.add("${Py.str(carbs)} g KH")
+    return if (parts.isEmpty()) "-" else parts.joinToString(" / ")
+}
+
 /** Lesbare Umgebung zu den Schlüsseln aus `mdActivityBlock` ("Lauf"/"drinnen"/"draussen"), Python `ENV_LABELS`. */
 internal val ENV_LABELS = mapOf(
     "drinnen" to "Rolle / Smart-Trainer (drinnen)",
@@ -245,7 +295,9 @@ fun extractMetrics(
 
     // Subjektives Feedback & Metadaten
     val feelVal = RPy.safeInt(data["feel"])
-    val rpeVal = RPy.safeFloat(data["perceived_exertion"])
+    // RPE (1–10): Intervals.icu führt die selbst eingetragene Belastung in `icu_rpe` (Eingabe in Intervals.icu
+    // oder ErgCockpit); `perceived_exertion` stammt aus importierten Aktivitäten (z. B. Strava). Eigene Angabe zuerst.
+    val rpeVal = RPy.safeFloat(data["icu_rpe"]) ?: RPy.safeFloat(data["perceived_exertion"])
     val trainerVal = if (data.containsKey("trainer")) data["trainer"] else null
     val descVal = Py.str(pyOr(data["description"], pyOr(data["icu_athlete_comments"], ""))).trim().ifEmpty { null }
 
@@ -269,6 +321,7 @@ fun extractMetrics(
     sm["aerobic_decoupling"] = RPy.safeFloat(data["decoupling"])
     sm["calories"] = RPy.safeInt(data["calories"])
     sm["carbs_used_g"] = RPy.safeInt(data["carbs_used"])
+    sm["work_kj"] = workKj(data["icu_joules"])
     sm["ctl_fitness"] = RPy.safeFloat(data["icu_ctl"])
     sm["atl_fatigue"] = RPy.safeFloat(data["icu_atl"])
     sm["joules_above_ftp"] = RPy.safeInt(data["icu_joules_above_ftp"])
