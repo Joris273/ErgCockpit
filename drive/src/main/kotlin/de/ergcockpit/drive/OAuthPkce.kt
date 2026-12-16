@@ -112,7 +112,7 @@ class OAuthPkce(
             }
             throw DriveException(describeTokenError(reply))
         }
-        throw DriveException("$NETWORK_MESSAGE\nTechnisch: ${lastError?.message}")
+        throw DriveUnreachableException("$NETWORK_MESSAGE\nTechnisch: ${lastError?.message}")
     }
 
     private fun executeForm(form: Map<String, String>): HttpReply {

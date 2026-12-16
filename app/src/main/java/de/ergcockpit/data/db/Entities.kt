@@ -144,6 +144,23 @@ data class WorkoutEntity(
 object UploadTarget {
     const val INTERVALS = "INTERVALS"
     const val STRAVA = "STRAVA"
+
+    /** Sicherung der FIT-Datei nach Dokumente/ErgCockpit auf dem Gerät */
+    const val LOCAL_FIT = "LOCAL_FIT"
+
+    /** Sicherung der FIT-Datei in den Drive-Unterordner */
+    const val DRIVE_FIT = "DRIVE_FIT"
+
+    fun isBackup(target: String) = target == LOCAL_FIT || target == DRIVE_FIT
+
+    /** Kurzname für die Anzeige */
+    fun label(target: String) = when (target) {
+        INTERVALS -> "Intervals.icu"
+        STRAVA -> "Strava"
+        LOCAL_FIT -> "Dokumente"
+        DRIVE_FIT -> "Drive"
+        else -> target
+    }
 }
 
 object UploadStatus {

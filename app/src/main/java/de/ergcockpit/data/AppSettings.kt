@@ -104,6 +104,12 @@ data class AppSettings(
     // Google Drive (Nach dem Training) – wie in der Python-App: Ordnername, optional feste Ordner-ID
     val driveFolderName: String = "NotebookLM_Intervals",
     val driveFolderId: String = "",
+
+    // Datensicherung der FIT-Dateien, unabhängig von Intervals.icu und Strava
+    /** Kopie jeder fertigen Fahrt nach Dokumente/ErgCockpit (bleibt bei Deinstallation erhalten) */
+    val backupLocal: Boolean = true,
+    /** Kopie jeder fertigen Fahrt in den Unterordner ErgCockpit_FIT des Drive-Ordners (wenn Drive verbunden ist) */
+    val backupDrive: Boolean = true,
 ) {
     val trainerConfigured: Boolean
         get() = simulator || if (trainerTransport == TrainerTransport.DIRCON) dirconHost.isNotBlank() else trainerAddress.isNotBlank()

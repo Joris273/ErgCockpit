@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Info
@@ -60,13 +61,16 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.ergcockpit.BuildConfig
 import de.ergcockpit.data.AppSettings
+import de.ergcockpit.data.LocalFitBackup
 import de.ergcockpit.data.SecretStore
 import de.ergcockpit.data.SettingsStore
 import de.ergcockpit.data.db.AppDatabase
+import de.ergcockpit.postride.DRIVE_FIT_SUBFOLDER
 import de.ergcockpit.postride.DriveStatus
 import de.ergcockpit.postride.PostRideCoordinator
 import de.ergcockpit.remote.CloudSync
 import de.ergcockpit.remote.StravaApi
+import de.ergcockpit.remote.UploadCoordinator
 import de.ergcockpit.ride.RideController
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -82,6 +86,7 @@ private val LOG_TIME = DateTimeFormatter.ofPattern("dd.MM. HH:mm:ss", Locale.GER
 private enum class SettingsPage(val title: String) {
     ATHLETE("Athlet und Zonen"),
     ACCOUNTS("Konten und Synchronisation"),
+    BACKUP("Datensicherung"),
     HR_TUNING("HR+ Feinabstimmung"),
     DFA("DFA α1 und Artefakte"),
     PHYSICS("Physikmodell"),
@@ -164,6 +169,7 @@ fun SettingsScreen(notify: (String) -> Unit) {
                     )
                     DriveSettingsPanel(notify)
                 }
+                SettingsPage.BACKUP -> BackupPanel(s, driveStatus == DriveStatus.CONNECTED, ::update, notify)
                 SettingsPage.HR_TUNING -> HrTuningPanel(s, layout.narrow, half, ::update)
                 SettingsPage.DFA -> DfaPanel(s, layout.narrow, half, ::update)
                 SettingsPage.PHYSICS -> PhysicsPanel(s, layout.narrow, half, ::update)
@@ -191,6 +197,18 @@ fun SettingsScreen(notify: (String) -> Unit) {
                 ).joinToString(" · "),
                 warn = !hasIntervalsKey,
             ) { page = SettingsPage.ACCOUNTS }
+            MenuCard(
+                Icons.Rounded.Backup, Palette.Ok, SettingsPage.BACKUP.title,
+                listOf(
+                    "Dokumente " + if (s.backupLocal) "✓" else "aus",
+                    "Drive " + when {
+                        !s.backupDrive -> "aus"
+                        driveStatus == DriveStatus.CONNECTED -> "✓"
+                        else -> "nicht verbunden"
+                    },
+                ).joinToString(" · "),
+                warn = !s.backupLocal && !(s.backupDrive && driveStatus == DriveStatus.CONNECTED),
+            ) { page = SettingsPage.BACKUP }
             MenuCard(
                 Icons.Rounded.MonitorHeart, Palette.HeartRate, SettingsPage.HR_TUNING.title,
                 "Schritte ${formatNumber(s.hrStepDownW, 0)} W / ${s.hrStepIntervalS} s · Untergrenze ${formatNumber(s.hrFloorW, 0)} W",
@@ -496,6 +514,50 @@ private fun PhysicsPanel(s: AppSettings, narrow: Boolean, half: Modifier, update
             DecimalField("Antriebsverlust", s.drivetrainLoss * 100, 0.0..10.0, { v -> update { it.copy(drivetrainLoss = v / 100) } }, Modifier.fillMaxWidth(), "%")
         }
         SwitchRow("Geschwindigkeit des Trainers übernehmen", s.useTrainerSpeed, { v -> update { it.copy(useTrainerSpeed = v) } }, hint = "Aus: Geschwindigkeit und Distanz kommen aus dem Physikmodell.")
+    }
+}
+
+/** Sicherung der FIT-Dateien außerhalb des privaten App-Speichers, unabhängig von Intervals.icu und Strava. */
+@Composable
+private fun BackupPanel(s: AppSettings, driveConnected: Boolean, update: ((AppSettings) -> AppSettings) -> Unit, notify: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val uploads: UploadCoordinator = koinInject()
+    var running by remember { mutableStateOf(false) }
+    Panel(Modifier.fillMaxWidth()) {
+        SectionTitle("FIT-Dateien sichern")
+        Hint(
+            "Jede fertige Fahrt wird zuerst als FIT-Datei im privaten Speicher der App abgelegt; ein fehlgeschlagener " +
+                "Upload zu Intervals.icu oder Strava löscht nichts. Die Sicherungen legen nach jeder Fahrt zusätzlich " +
+                "Kopien ab, die auch eine Deinstallation oder den Verlust des Tablets überstehen.",
+            Modifier.padding(bottom = 4.dp),
+        )
+        SwitchRow(
+            "Kopie in ${LocalFitBackup.DISPLAY_DIR}", s.backupLocal, { v -> update { it.copy(backupLocal = v) } },
+            hint = "Öffentlicher Ordner „Dokumente“ auf dem Tablet. Bleibt bei Deinstallation und „Daten löschen“ erhalten " +
+                "und ist per USB oder Dateimanager erreichbar.",
+        )
+        SwitchRow(
+            "Kopie in Google Drive", s.backupDrive, { v -> update { it.copy(backupDrive = v) } },
+            hint = "Unterordner „$DRIVE_FIT_SUBFOLDER“ im Drive-Ordner „${s.driveFolderName}“. Ohne Netz wird die Sicherung " +
+                "beim nächsten App-Start oder nach der nächsten Fahrt nachgeholt." +
+                if (driveConnected) "" else " Drive ist nicht verbunden: unter „Konten und Synchronisation“ anmelden.",
+        )
+        OutlinedButton(
+            enabled = !running && (s.backupLocal || (s.backupDrive && driveConnected)),
+            onClick = {
+                scope.launch {
+                    running = true
+                    val started = try {
+                        uploads.backupAll()
+                    } finally {
+                        running = false
+                    }
+                    notify(if (started == 0) "Alle Fahrten sind bereits gesichert" else "$started Sicherungen gestartet – Stand unter Analyse")
+                }
+            },
+            modifier = Modifier.padding(top = 4.dp),
+        ) { Text("Alle Fahrten nachsichern") }
+        Hint("Sichert jede gespeicherte Fahrt, für die an einem eingeschalteten Ziel noch keine Kopie gelungen ist.")
     }
 }
 

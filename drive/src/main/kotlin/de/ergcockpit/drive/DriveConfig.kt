@@ -38,6 +38,9 @@ internal object DriveTuning {
 /** Allgemeiner Drive-Fehler mit einer für Endnutzer verständlichen Meldung. */
 open class DriveException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/** Drive war auch nach den Wiederholungen nicht erreichbar (kein Netz, Zeitüberschreitung); später erneut versuchen. */
+class DriveUnreachableException(message: String) : DriveException(message)
+
 /** Google lehnt das Refresh-Token ab (abgelaufen oder widerrufen). */
 class RefreshRejectedException(message: String) : DriveException(message)
 

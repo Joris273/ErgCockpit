@@ -163,7 +163,11 @@ private fun SessionRow(session: SessionEntity, uploads: List<UploadEntity>, sele
             session.normalizedPowerW?.let { Hint("NP ${formatNumber(it)} W", color = Palette.Power) }
             session.tss?.let { Hint("TSS ${formatNumber(it)}") }
             if (session.status == SessionStatus.RECOVERED) Hint("wiederhergestellt", color = Palette.Warn)
-            for (u in uploads.filter { it.status == UploadStatus.DONE }) Hint(if (u.target == UploadTarget.STRAVA) "Strava ✓" else "Intervals ✓", color = Palette.Ok)
+            for (u in uploads.filter { it.status == UploadStatus.DONE && !UploadTarget.isBackup(it.target) }) {
+                Hint(if (u.target == UploadTarget.STRAVA) "Strava ✓" else "Intervals ✓", color = Palette.Ok)
+            }
+            // gesichert = mindestens eine Kopie außerhalb des privaten App-Speichers
+            if (uploads.any { it.status == UploadStatus.DONE && UploadTarget.isBackup(it.target) }) Hint("gesichert ✓", color = Palette.Ok)
         }
     }
 }
@@ -217,6 +221,12 @@ private fun SessionDetail(session: SessionEntity, uploads: List<UploadEntity>, m
                 UploadButton("Strava", uploads.firstOrNull { it.target == UploadTarget.STRAVA }, fit != null && strava.connected) {
                     coordinator.start(session.id, UploadTarget.STRAVA)
                 }
+                UploadButton("Dokumente", uploads.firstOrNull { it.target == UploadTarget.LOCAL_FIT }, fit != null, idle = "In Dokumente sichern") {
+                    coordinator.start(session.id, UploadTarget.LOCAL_FIT)
+                }
+                UploadButton("Drive", uploads.firstOrNull { it.target == UploadTarget.DRIVE_FIT }, fit != null && coordinator.driveBackupReady, idle = "In Drive sichern") {
+                    coordinator.start(session.id, UploadTarget.DRIVE_FIT)
+                }
                 OutlinedButton(onClick = {
                     scope.launch {
                         val csv = withContext(Dispatchers.Default) {
@@ -229,11 +239,11 @@ private fun SessionDetail(session: SessionEntity, uploads: List<UploadEntity>, m
                     }
                 }) { Text("R-R als CSV") }
             }
-            for (u in uploads) {
-                val target = if (u.target == UploadTarget.STRAVA) "Strava" else "Intervals.icu"
-                Hint("$target: ${u.message ?: u.status}", color = when (u.status) {
-                    UploadStatus.DONE -> Palette.Ok
-                    UploadStatus.FAILED -> Palette.Error
+            for (u in uploads.sortedBy { if (UploadTarget.isBackup(it.target)) 0 else 1 }) {
+                Hint("${UploadTarget.label(u.target)}: ${u.message ?: u.status}", color = when {
+                    u.status == UploadStatus.DONE -> Palette.Ok
+                    u.status == UploadStatus.FAILED -> Palette.Error
+                    u.message == UploadCoordinator.WAITING_MESSAGE -> Palette.Warn
                     else -> Palette.TextDim
                 })
             }
@@ -365,7 +375,7 @@ private fun SessionDetail(session: SessionEntity, uploads: List<UploadEntity>, m
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Fahrt löschen?") },
-            text = { Text("Aufzeichnung und FIT-Datei werden vom Gerät entfernt. Bereits hochgeladene Aktivitäten bleiben erhalten.") },
+            text = { Text("Aufzeichnung und FIT-Datei werden aus der App entfernt. Bereits hochgeladene Aktivitäten und die Sicherungen in Documents/ErgCockpit und Drive bleiben erhalten.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -414,15 +424,17 @@ private fun Legend(text: String, color: Color) {
 }
 
 @Composable
-private fun UploadButton(target: String, upload: UploadEntity?, possible: Boolean, onClick: () -> Unit) {
-    val busy = upload?.status == UploadStatus.RUNNING || upload?.status == UploadStatus.PENDING
+private fun UploadButton(target: String, upload: UploadEntity?, possible: Boolean, idle: String = "Zu $target", onClick: () -> Unit) {
+    // eine auf das Netz wartende Sicherung lässt sich sofort neu anstoßen
+    val waiting = upload?.status == UploadStatus.PENDING && upload.message == UploadCoordinator.WAITING_MESSAGE
+    val busy = !waiting && (upload?.status == UploadStatus.RUNNING || upload?.status == UploadStatus.PENDING)
     FilledTonalButton(enabled = possible && !busy, onClick = onClick) {
         Text(
             when {
                 busy -> "$target …"
                 upload?.status == UploadStatus.DONE -> "$target ✓ erneut"
-                upload?.status == UploadStatus.FAILED -> "$target erneut versuchen"
-                else -> "Zu $target"
+                waiting || upload?.status == UploadStatus.FAILED -> "$target erneut versuchen"
+                else -> idle
             },
         )
     }

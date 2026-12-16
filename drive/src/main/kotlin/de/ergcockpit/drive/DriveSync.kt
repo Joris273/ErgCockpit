@@ -118,21 +118,24 @@ class DriveSync(
 
     /**
      * Findet oder erstellt den Zielordner. Eine gemerkte ID wird geprüft; neu angelegt wird nur,
-     * wenn die Suche erfolgreich war und nichts fand.
+     * wenn die Suche erfolgreich war und nichts fand. Mit [parentId] wird nur innerhalb dieses
+     * Ordners gesucht und dort angelegt (Unterordner).
      */
     fun getOrCreateFolder(
         folderName: String = DEFAULT_FOLDER_NAME,
         log: (String) -> Unit = {},
         allowCreate: Boolean = true,
+        parentId: String? = null,
     ): String {
-        val idKey = "folder:$folderName"
+        val idKey = folderKey(folderName, parentId)
         val known = loadIds()[idKey]
         if (!known.isNullOrEmpty()) {
             if (folderIsLive(known)) return known
             forgetId(idKey)
         }
 
-        val query = "name = '${escapeQueryValue(folderName)}' and mimeType = '$FOLDER_MIME' and trashed = false"
+        var query = "name = '${escapeQueryValue(folderName)}' and mimeType = '$FOLDER_MIME' and trashed = false"
+        if (parentId != null) query += " and '${escapeQueryValue(parentId)}' in parents"
         val search = call("GET", searchUrl(query), null, DriveTuning.REQUEST_TIMEOUT_MS)
         if (search.status != 200) {
             throw DriveException("Drive-Ordnersuche fehlgeschlagen, es wird nichts neu angelegt (${shortReply(search)}).")
@@ -149,14 +152,15 @@ class DriveSync(
             return folderId
         }
         if (!allowCreate) throw FolderMissingException(folderName)
-        return createFolder(folderName, log)
+        return createFolder(folderName, parentId, log)
     }
 
     /** Legt den Ordner ausdrücklich neu an (ohne vorherige Suche) und merkt sich seine ID. */
-    fun createFolder(folderName: String, log: (String) -> Unit = {}): String {
-        val idKey = "folder:$folderName"
-        val body = Dyn.stringify(linkedMapOf<String, Any?>("name" to folderName, "mimeType" to FOLDER_MIME))
-            .toRequestBody(JSON_MEDIA)
+    fun createFolder(folderName: String, parentId: String? = null, log: (String) -> Unit = {}): String {
+        val idKey = folderKey(folderName, parentId)
+        val meta = linkedMapOf<String, Any?>("name" to folderName, "mimeType" to FOLDER_MIME)
+        if (parentId != null) meta["parents"] = listOf(parentId)
+        val body = Dyn.stringify(meta).toRequestBody(JSON_MEDIA)
         val created = call("POST", filesUrl(), body, DriveTuning.REQUEST_TIMEOUT_MS)
         if (created.status == 200 || created.status == 201) {
             val folderId = parseObject(created.body)?.get("id") as? String
@@ -179,44 +183,60 @@ class DriveSync(
         log: (String) -> Unit = {},
     ): DriveFileInfo {
         val folder = if (folderId.isNullOrBlank()) getOrCreateFolder(folderName, log) else folderId
-        val payload = file.content.toByteArray(Charsets.UTF_8)
-        val idKey = "$folder/${file.name}"
+        return upsert(file.name, file.content.toByteArray(Charsets.UTF_8), file.mimeType, folder, log)
+    }
+
+    /**
+     * Legt eine Binärdatei (z. B. FIT) im Ordner [folderId] an oder überschreibt die gleichnamige –
+     * wie [uploadOrUpdateFile], also ohne Duplikate bei einem erneuten Versuch.
+     */
+    fun uploadOrUpdateBytes(
+        name: String,
+        content: ByteArray,
+        mimeType: String,
+        folderId: String,
+        log: (String) -> Unit = {},
+    ): DriveFileInfo = upsert(name, content, mimeType, folderId, log)
+
+    private fun upsert(name: String, payload: ByteArray, mimeType: String, folder: String, log: (String) -> Unit): DriveFileInfo {
+        val idKey = "$folder/$name"
 
         val known = loadIds()[idKey]
         if (!known.isNullOrEmpty()) {
-            val updated = patchContent(known, payload, file.mimeType)
+            val updated = patchContent(known, payload, mimeType)
             if (updated != null) {
-                log("✓ '${file.name}' in Drive aktualisiert.")
+                log("✓ '$name' in Drive aktualisiert.")
                 return updated
             }
             forgetId(idKey)
         }
 
-        val query = "name = '${escapeQueryValue(file.name)}' and '${escapeQueryValue(folder)}' in parents and trashed = false"
+        val query = "name = '${escapeQueryValue(name)}' and '${escapeQueryValue(folder)}' in parents and trashed = false"
         val search = call("GET", searchUrl(query), null, DriveTuning.REQUEST_TIMEOUT_MS)
         if (search.status != 200) {
             throw DriveException(
-                "'${file.name}': Suche in Drive fehlgeschlagen, es wird keine zweite Datei angelegt (${shortReply(search)})."
+                "'$name': Suche in Drive fehlgeschlagen, es wird keine zweite Datei angelegt (${shortReply(search)})."
             )
         }
         val existing = searchResults(search)
         if (existing.isNotEmpty()) {
             val targetId = existing[0]["id"] as? String
-                ?: throw DriveException("'${file.name}': Treffer ohne ID.")
+                ?: throw DriveException("'$name': Treffer ohne ID.")
             if (existing.size > 1) {
-                log("Hinweis: '${file.name}' liegt ${existing.size}× im Drive-Ordner; aktualisiert wird die älteste Datei.")
+                log("Hinweis: '$name' liegt ${existing.size}× im Drive-Ordner; aktualisiert wird die älteste Datei.")
             }
-            val updated = patchContent(targetId, payload, file.mimeType)
-                ?: throw DriveException("'${file.name}' konnte nicht aktualisiert werden (Datei nicht mehr vorhanden).")
+            val updated = patchContent(targetId, payload, mimeType)
+                ?: throw DriveException("'$name' konnte nicht aktualisiert werden (Datei nicht mehr vorhanden).")
             rememberId(idKey, targetId)
-            log("✓ '${file.name}' in Drive aktualisiert.")
+            log("✓ '$name' in Drive aktualisiert.")
             return updated
         }
 
         // Anlegen per multipart/related: Metadaten-JSON und Inhalt in einem Request.
-        val metadata = Dyn.stringify(linkedMapOf<String, Any?>("name" to file.name, "parents" to listOf(folder)))
-        val boundary = newBoundary(listOf(file.content, metadata))
-        val body = multipartRelated(boundary, metadata, file.mimeType, payload)
+        val metadata = Dyn.stringify(linkedMapOf<String, Any?>("name" to name, "parents" to listOf(folder)))
+        // ISO-8859-1 bildet jedes Byte auf ein Zeichen ab: so wird die Trenngrenze auch gegen Binärinhalt geprüft.
+        val boundary = newBoundary(listOf(String(payload, Charsets.ISO_8859_1), metadata))
+        val body = multipartRelated(boundary, metadata, mimeType, payload)
             .toRequestBody("multipart/related; boundary=$boundary".toMediaType())
         val url = uploadUrl().newBuilder().addQueryParameter("uploadType", "multipart").build()
         val created = call("POST", url, body, DriveTuning.UPLOAD_TIMEOUT_MS)
@@ -224,10 +244,10 @@ class DriveSync(
             val info = parseObject(created.body)
             val id = info?.get("id") as? String
             rememberId(idKey, id)
-            log("✓ '${file.name}' neu in Drive abgelegt.")
+            log("✓ '$name' neu in Drive abgelegt.")
             return DriveFileInfo(id, info?.get("webViewLink") as? String)
         }
-        throw DriveException("'${file.name}' konnte nicht hochgeladen werden: ${shortReply(created)}")
+        throw DriveException("'$name' konnte nicht hochgeladen werden: ${shortReply(created)}")
     }
 
     /**
@@ -350,6 +370,10 @@ class DriveSync(
             // Der Status gilt nicht mehr als verbunden; das Token bleibt bis zur Neuverbindung markiert.
             store.saveToken(token.copy(refreshRejected = true))
             throw DriveException(e.message ?: "Die Google-Anmeldung ist abgelaufen.")
+        } catch (e: DriveUnreachableException) {
+            throw e
+        } catch (e: IOException) {
+            throw DriveUnreachableException("Google nicht erreichbar, Anmeldung nicht erneuert: ${e.message}")
         } catch (e: Exception) {
             throw DriveException("Google-Anmeldung konnte nicht erneuert werden: ${e.message}")
         }
@@ -401,7 +425,7 @@ class DriveSync(
             }
             return reply
         }
-        throw DriveException("Google Drive nicht erreichbar: ${lastError?.message ?: "keine Antwort"}")
+        throw DriveUnreachableException("Google Drive nicht erreichbar: ${lastError?.message ?: "keine Antwort"}")
     }
 
     /** Prüft eine gemerkte Ordner-ID (existiert und liegt nicht im Papierkorb). */
@@ -443,6 +467,10 @@ class DriveSync(
     }
 
     // --- Gemerkte IDs ---
+
+    /** Schlüssel der gemerkten Ordner-ID; ohne Elternordner wie bisher (bestehende Einträge bleiben gültig). */
+    private fun folderKey(folderName: String, parentId: String?) =
+        if (parentId == null) "folder:$folderName" else "folder:$parentId/$folderName"
 
     private fun loadIds(): MutableMap<String, String> = LinkedHashMap(store.loadFileIds())
 

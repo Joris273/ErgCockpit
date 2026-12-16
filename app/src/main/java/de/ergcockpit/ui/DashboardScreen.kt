@@ -61,6 +61,7 @@ import de.ergcockpit.data.WorkoutRepository
 import de.ergcockpit.data.db.SessionEntity
 import de.ergcockpit.remote.CloudSync
 import de.ergcockpit.remote.IntervalsApi
+import de.ergcockpit.remote.UploadCoordinator
 import de.ergcockpit.ride.RideController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -100,6 +101,7 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
     val settingsStore: SettingsStore = koinInject()
     val cloud: CloudSync = koinInject()
     val intervals: IntervalsApi = koinInject()
+    val uploads: UploadCoordinator = koinInject()
 
     val settings by settingsStore.settings.collectAsStateWithLifecycle()
     val stored by workouts.observeAll().collectAsStateWithLifecycle(emptyList())
@@ -175,6 +177,7 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
                             val done = runCatching { sessions.finalize(session.id, recovered = true) }.getOrNull()
                             unfinished = sessions.unfinished()
                             if (done != null) {
+                                uploads.backup(done)
                                 notify("Wiederhergestellt und als FIT gespeichert")
                                 openSession(done.id)
                             } else {
@@ -188,7 +191,7 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
                         onClick = {
                             scope.launch {
                                 val ride = sessions.load(session.id)
-                                runCatching { sessions.finalize(session.id, recovered = true) }
+                                runCatching { sessions.finalize(session.id, recovered = true) }.getOrNull()?.let(uploads::backup)
                                 unfinished = sessions.unfinished()
                                 val workout = ride?.workout
                                 if (workout != null) {

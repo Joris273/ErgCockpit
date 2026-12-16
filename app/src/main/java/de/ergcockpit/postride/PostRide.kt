@@ -6,6 +6,7 @@ import de.ergcockpit.data.AppLog
 import de.ergcockpit.data.SecretStore
 import de.ergcockpit.data.SettingsStore
 import de.ergcockpit.drive.AuthCancelledException
+import de.ergcockpit.drive.DriveException
 import de.ergcockpit.drive.DriveFile
 import de.ergcockpit.drive.DriveStore
 import de.ergcockpit.drive.DriveSync
@@ -14,6 +15,7 @@ import de.ergcockpit.drive.OAuthClient
 import de.ergcockpit.export.IcuHttpApi
 import de.ergcockpit.export.PostRideExport
 import de.ergcockpit.export.PostRideResult
+import de.ergcockpit.remote.FitDriveBackup
 import de.ergcockpit.remote.Secrets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -138,7 +140,7 @@ class PostRideCoordinator(
     private val secrets: Secrets,
     private val settings: SettingsStore,
     private val log: AppLog,
-) {
+) : FitDriveBackup {
     private val store = SecretDriveStore(secrets)
     private val current = MutableStateFlow(PostRideState())
     val state: StateFlow<PostRideState> get() = current
@@ -167,6 +169,31 @@ class PostRideCoordinator(
     }
 
     val hasOwnClient: Boolean get() = !secrets.get(KEY_CLIENT_JSON).isNullOrBlank()
+
+    override val driveReady: Boolean
+        get() = client()?.let { DriveSync(store, it).isConnected() } == true
+
+    /**
+     * Sichert eine FIT-Datei in den Unterordner [FIT_SUBFOLDER] des eingestellten Drive-Ordners. Der
+     * Hauptordner wird wie beim Abgleich nie still angelegt; den Unterordner legt die App bei Bedarf an.
+     */
+    override fun backupFit(file: File): String {
+        val c = client() ?: throw DriveException("Kein Google-OAuth-Client hinterlegt.")
+        val sync = DriveSync(store, c)
+        val s = settings.settings.value
+        val name = s.driveFolderName.trim().ifEmpty { DEFAULT_FOLDER }
+        val logLine: (String) -> Unit = { log.info(TAG, it) }
+        try {
+            val parent = s.driveFolderId.trim().ifEmpty { null }
+                ?: sync.getOrCreateFolder(name, logLine, allowCreate = false)
+            val sub = sync.getOrCreateFolder(FIT_SUBFOLDER, logLine, allowCreate = true, parentId = parent)
+            sync.uploadOrUpdateBytes(file.name, file.readBytes(), FIT_MIME, sub, logLine)
+            return "$name/$FIT_SUBFOLDER"
+        } finally {
+            // eine von Google abgelehnte Anmeldung sofort in den Einstellungen sichtbar machen
+            refreshDrive()
+        }
+    }
 
     private fun refreshDrive() {
         if (authJob?.isActive == true) return
@@ -430,5 +457,12 @@ class PostRideCoordinator(
         const val CACHE_FILE = "intervals_history_cache.json"
         const val EXPORT_DIR = "nach_dem_training"
         const val KEY_CLIENT_JSON = "drive_client_json"
+        const val FIT_SUBFOLDER = DRIVE_FIT_SUBFOLDER
+
+        /** Von Garmin für FIT-Dateien verwendeter Typ */
+        const val FIT_MIME = "application/vnd.ant.fit"
     }
 }
+
+/** Unterordner im Drive-Ordner, in den die FIT-Dateien gesichert werden. */
+const val DRIVE_FIT_SUBFOLDER = "ErgCockpit_FIT"

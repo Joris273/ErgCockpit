@@ -3,6 +3,7 @@ package de.ergcockpit
 import android.app.Application
 import de.ergcockpit.data.AppLog
 import de.ergcockpit.data.FitArchive
+import de.ergcockpit.data.LocalFitBackup
 import de.ergcockpit.data.SecretStore
 import de.ergcockpit.data.SessionRepository
 import de.ergcockpit.data.SettingsStore
@@ -52,7 +53,10 @@ val appModule = module {
         val settings: SettingsStore = get()
         StravaApi(get(), get(), { settings.settings.value.stravaBaseUrl }, { settings.settings.value.stravaClientId })
     }
-    single { UploadCoordinator(get(), get<AppDatabase>().uploads(), get(), get(), get(), get(), get()) }
+    single { LocalFitBackup(androidContext()) }
+    single {
+        UploadCoordinator(get(), get<AppDatabase>().uploads(), get(), get(), get(), get(), get(), get(), get<PostRideCoordinator>())
+    }
     single { CloudSync(get(), get(), get(), get(), get(), get()) }
     single { RideController(androidContext(), get(), get(), get(), get(), get(), get()) }
     single { PostRideCoordinator(androidContext(), get(), get<Secrets>(), get(), get()) }
