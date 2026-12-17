@@ -87,6 +87,7 @@ fun SensorsScreen(notify: (String) -> Unit) {
     val trainerData by devices.lastTrainerData.collectAsStateWithLifecycle()
     val heartPacket by devices.lastHeartPacket.collectAsStateWithLifecycle()
     val ecgActive by devices.ecgActive.collectAsStateWithLifecycle()
+    val accActive by devices.accActive.collectAsStateWithLifecycle()
     val found by scanner.devices.collectAsStateWithLifecycle()
     val scanning by scanner.scanning.collectAsStateWithLifecycle()
     val dirconFound by dircon.services.collectAsStateWithLifecycle()
@@ -169,6 +170,10 @@ fun SensorsScreen(notify: (String) -> Unit) {
                     null -> "–"
                 })
                 KeyValue("Roh-EKG (130 Hz)", if (ecgActive) "läuft" else "aus", valueColor = if (ecgActive) Palette.Ok else Palette.TextDim)
+                KeyValue(
+                    "Brustkorbbewegung (Atmung)", if (accActive) "läuft" else "aus",
+                    valueColor = if (accActive) Palette.Ok else Palette.TextDim,
+                )
                 SwitchRow("Roh-EKG aufzeichnen", settings.ecgEnabled, { v -> update { it.copy(ecgEnabled = v) } }, hint = "Nur Polar H10. Grundlage für die EKG-Ausschnitte bei Artefakten.")
             }
             Panel(Modifier.fillMaxWidth()) {

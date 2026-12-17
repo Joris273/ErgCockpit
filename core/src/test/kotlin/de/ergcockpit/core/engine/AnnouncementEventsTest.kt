@@ -61,6 +61,24 @@ class AnnouncementEventsTest {
     }
 
     @Test
+    fun `Kraftausdauer - Trittfrequenzwechsel wird angesagt, Halbzeit auch unter der Haerte-Schwelle`() {
+        val steps = ArrayList<WorkoutStep>()
+        steps += WorkoutStep("Einfahren", 300, PowerSpec.Watts(150.0), kind = StepKind.WARMUP, cadenceLow = 90, cadenceHigh = 90)
+        repeat(3) {
+            // 200 W = 80 % FTP: unter HARD_FRACTION und ohne Art WORK – nur die Serie macht es zum Intervall
+            steps += WorkoutStep("K3", 240, PowerSpec.Watts(200.0), cadenceLow = 65, cadenceHigh = 65)
+            steps += WorkoutStep("Pause", 180, PowerSpec.Watts(120.0), kind = StepKind.RECOVERY, cadenceLow = 85, cadenceHigh = 85)
+        }
+        steps += WorkoutStep("Ausfahren", 300, PowerSpec.Watts(130.0), kind = StepKind.COOLDOWN, cadenceLow = 87, cadenceHigh = 87)
+        val texts = spoken(Workout("k3", "K3", steps = steps, source = WorkoutSource.FILE_ZWO)).map { it.second }
+        assertTrue(texts.toString(), texts.contains("Gleich Intervall 1 von 3: 4 Minuten, 200 Watt, Trittfrequenz 65."))
+        assertTrue(texts.contains("Gleich Erholung: 3 Minuten, 120 Watt, Trittfrequenz 85."))
+        // 85 → 87 rpm ist keine spürbare Änderung
+        assertTrue(texts.contains("Gleich Ausfahren: 5 Minuten, 130 Watt."))
+        assertEquals(3, texts.count { it == "Halbzeit!" })
+    }
+
+    @Test
     fun `lange Intervalle werden einzeln mit Nummer angesagt, Halbzeit in harten Abschnitten`() {
         val steps = ArrayList<WorkoutStep>()
         steps += WorkoutStep("Einfahren", 120, PowerSpec.Watts(150.0), kind = StepKind.WARMUP)

@@ -150,6 +150,7 @@ class RideController(
 
     private val commands = Channel<Command>(Channel.CONFLATED)
     private val writes = Channel<WriteJob>(Channel.UNLIMITED)
+    private val accRecorder = AccRecorder(sessions::accFile)
     private val ducker = AudioDucker(context)
     private val cues = CuePlayer(ducker)
     private val voice = VoiceCoach(context, ducker) { message -> log.warn(TAG, message) }
@@ -207,6 +208,12 @@ class RideController(
             launch { devices.trainerData.collect { e.onTrainerData(it) } }
             launch { devices.heartPackets.collect { e.onHeartRate(it) } }
             launch { devices.ecgPackets.collect { e.onEcg(it) } }
+            launch {
+                devices.accPackets.collect { p ->
+                    e.onAcc(p)
+                    sessionId?.let { id -> if (isRecording.value) accRecorder.write(id, p) }
+                }
+            }
             launch { settings.settings.collect { s -> e.updateConfig { s.engineConfig() } } }
             tickLoop(e)
             coroutineContext.cancelChildren()
@@ -378,6 +385,7 @@ class RideController(
         barrier.await()
         val id = sessionId
         val throttled = e.hrPlusThrottledSeconds + e.dfaGuardThrottledSeconds
+        accRecorder.close()
         engine = null
         sessionId = null
         log.sessionId = null

@@ -1,5 +1,6 @@
 package de.ergcockpit.core.link
 
+import de.ergcockpit.core.engine.AccPacket
 import de.ergcockpit.core.engine.DeviceInfo
 import de.ergcockpit.core.engine.EcgPacket
 import de.ergcockpit.core.engine.HeartLink
@@ -27,7 +28,8 @@ import java.util.UUID
 
 /**
  * Pulsgurt über den Heart Rate Service (0x180D) mit allen R-R-Intervallen je Paket. Bietet das
- * Gerät den Polar-Messdatendienst (PMD), kann zusätzlich das Roh-EKG mit 130 Hz laufen.
+ * Gerät den Polar-Messdatendienst (PMD), kann zusätzlich das Roh-EKG mit 130 Hz laufen; die
+ * Beschleunigung (50 Hz, Brustkorbbewegung für die Atemfrequenz) startet dann von selbst.
  */
 class GattHeartLink(
     scope: CoroutineScope,
@@ -49,6 +51,12 @@ class GattHeartLink(
     override val ecg: SharedFlow<EcgPacket> get() = ecgPackets
     private val ecgRunning = MutableStateFlow(false)
     override val ecgActive: StateFlow<Boolean> get() = ecgRunning
+    private val accPackets = MutableSharedFlow<AccPacket>(extraBufferCapacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val acc: SharedFlow<AccPacket> get() = accPackets
+    private val accRunning = MutableStateFlow(false)
+    override val accActive: StateFlow<Boolean> get() = accRunning
+    @Volatile
+    private var accFormatLogged = false
 
     /** `true`, wenn das verbundene Gerät Roh-EKG liefern kann */
     private val pmdAvailable = MutableStateFlow(false)
@@ -83,11 +91,14 @@ class GattHeartLink(
     }
 
     override suspend fun onConnected(t: GattTransport) {
-        if (ecgWanted) switchEcg(t, true)
+        if (ecgWanted) switchStream(t, ECG, true)
+        // Beschleunigung immer: Grundlage der Atemfrequenz (Brustkorbbewegung statt R-R-Schätzung)
+        switchStream(t, ACC, true)
     }
 
     override fun onDisconnected() {
         ecgRunning.value = false
+        accRunning.value = false
         pmdAvailable.value = false
         pendingResponse?.cancel()
     }
@@ -95,7 +106,18 @@ class GattHeartLink(
     override fun onNotification(characteristic: UUID, value: ByteArray) {
         when (characteristic) {
             BleUuids.HRS_MEASUREMENT -> HeartRateCodec.parse(value)?.let { heartPackets.tryEmit(HeartPacket(clock(), it)) }
-            BleUuids.PMD_DATA -> PolarPmdCodec.parseEcgFrame(value)?.let { ecgPackets.tryEmit(EcgPacket(clock(), it)) }
+            BleUuids.PMD_DATA -> when (PolarPmdCodec.measurementType(value)) {
+                PolarPmdCodec.TYPE_ECG -> PolarPmdCodec.parseEcgFrame(value)?.let { ecgPackets.tryEmit(EcgPacket(clock(), it)) }
+                PolarPmdCodec.TYPE_ACC -> {
+                    val frame = PolarPmdCodec.parseAccFrame(value)
+                    if (frame != null) {
+                        accPackets.tryEmit(AccPacket(clock(), frame, PolarPmdCodec.ACC_RATE_HZ))
+                    } else if (!accFormatLogged) {
+                        accFormatLogged = true
+                        log("Beschleunigung: unbekanntes Frame-Format ${value.getOrNull(9)?.toInt()?.and(0xFF)}")
+                    }
+                }
+            }
             BleUuids.PMD_CONTROL_POINT -> PolarPmdCodec.parseControlResponse(value)?.let { pendingResponse?.complete(it) }
         }
     }
@@ -103,14 +125,20 @@ class GattHeartLink(
     override fun setEcgEnabled(enabled: Boolean) {
         ecgWanted = enabled
         val t = transport ?: return
-        scope.launch { switchEcg(t, enabled) }
+        scope.launch { switchStream(t, ECG, enabled) }
     }
 
-    private suspend fun switchEcg(t: GattTransport, on: Boolean) {
-        if (!pmdAvailable.value || ecgRunning.value == on) return
+    /** Ein Messstrom des PMD-Dienstes mit Start- und Stoppkommando. */
+    private class PmdStream(val label: String, val start: ByteArray, val stop: ByteArray)
+
+    private fun running(stream: PmdStream) = if (stream === ECG) ecgRunning else accRunning
+
+    private suspend fun switchStream(t: GattTransport, stream: PmdStream, on: Boolean) {
+        val running = running(stream)
+        if (!pmdAvailable.value || running.value == on) return
         try {
             pmdLock.withLock {
-                if (ecgRunning.value == on) return
+                if (running.value == on) return
                 if (!pmdSubscribed) {
                     t.subscribe(BleUuids.PMD_SERVICE, BleUuids.PMD_CONTROL_POINT)
                     t.subscribe(BleUuids.PMD_SERVICE, BleUuids.PMD_DATA)
@@ -119,25 +147,30 @@ class GattHeartLink(
                 val deferred = CompletableDeferred<PmdControlResponse>()
                 pendingResponse = deferred
                 val response = try {
-                    t.write(BleUuids.PMD_SERVICE, BleUuids.PMD_CONTROL_POINT, if (on) PolarPmdCodec.startEcg() else PolarPmdCodec.stopEcg())
+                    t.write(BleUuids.PMD_SERVICE, BleUuids.PMD_CONTROL_POINT, if (on) stream.start else stream.stop)
                     withTimeoutOrNull(responseTimeoutMs) { deferred.await() }
                 } finally {
                     pendingResponse = null
                 }
                 when {
-                    response == null -> log("EKG: keine Antwort des Gurts")
-                    response.success || response.errorCode == PMD_ALREADY_IN_STATE -> ecgRunning.value = on
-                    else -> log("EKG: ${response.errorText}")
+                    response == null -> log("${stream.label}: keine Antwort des Gurts")
+                    response.success || response.errorCode == PMD_ALREADY_IN_STATE -> {
+                        running.value = on
+                        log("${stream.label} ${if (on) "gestartet" else "gestoppt"}")
+                    }
+                    else -> log("${stream.label}: ${response.errorText}")
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log("EKG nicht umgeschaltet: ${e.message}")
+            log("${stream.label} nicht umgeschaltet: ${e.message}")
         }
     }
 
     private companion object {
         const val PMD_ALREADY_IN_STATE = 6
+        val ECG = PmdStream("EKG", PolarPmdCodec.startEcg(), PolarPmdCodec.stopEcg())
+        val ACC = PmdStream("Beschleunigung", PolarPmdCodec.startAcc(), PolarPmdCodec.stopAcc())
     }
 }

@@ -1,5 +1,6 @@
 package de.ergcockpit.core.link
 
+import de.ergcockpit.core.engine.AccPacket
 import de.ergcockpit.core.engine.EcgPacket
 import de.ergcockpit.core.engine.HeartPacket
 import de.ergcockpit.core.engine.LinkState
@@ -284,16 +285,27 @@ class LinkTest {
         val link = GattHeartLink(backgroundScope, "Polar H10", { device }, clock = { testScheduler.currentTime })
         val beats = ArrayList<HeartPacket>()
         val ecg = ArrayList<EcgPacket>()
+        val acc = ArrayList<AccPacket>()
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { link.packets.toList(beats) }
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { link.ecg.toList(ecg) }
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { link.acc.toList(acc) }
 
         link.connect()
         runCurrent()
         assertEquals(LinkState.CONNECTED, link.state.value)
         assertEquals(87, link.info.value!!.batteryPct)
         assertTrue(link.ecgSupported.value)
-        assertEquals("ohne EKG-Wunsch bleibt PMD unberührt", listOf(BleUuids.HRS_MEASUREMENT), device.subscriptions)
-        assertTrue(device.writes.isEmpty())
+        // ohne EKG-Wunsch startet nur die Beschleunigung (Atemfrequenz aus der Brustkorbbewegung)
+        assertEquals(listOf(BleUuids.HRS_MEASUREMENT, BleUuids.PMD_CONTROL_POINT, BleUuids.PMD_DATA), device.subscriptions)
+        assertEquals(listOf(hex(PolarPmdCodec.startAcc())), device.writes.map { it.second })
+        assertTrue(link.accActive.value)
+        assertFalse(link.ecgActive.value)
+
+        // Beschleunigungs-Frame (Typ 2, 16 Bit) landet im eigenen Strom, nicht beim EKG
+        device.notify(BleUuids.PMD_DATA, bytes(0x02, 1, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x05, 0x00, 0xE8, 0x03, 0xFF, 0xFF))
+        runCurrent()
+        assertTrue(ecg.isEmpty())
+        assertArrayEquals(intArrayOf(1000), acc.single().frame.yMg)
 
         // Flags 0x10: R-R vorhanden; 150 bpm; zwei Intervalle 410/1024 s und 408/1024 s
         device.notify(BleUuids.HRS_MEASUREMENT, bytes(0x10, 150, 0x9A, 0x01, 0x98, 0x01))
@@ -305,7 +317,7 @@ class LinkTest {
         runCurrent()
         assertTrue(link.ecgActive.value)
         assertEquals(listOf(BleUuids.HRS_MEASUREMENT, BleUuids.PMD_CONTROL_POINT, BleUuids.PMD_DATA), device.subscriptions)
-        assertEquals(hex(PolarPmdCodec.startEcg()), device.writes.single().second)
+        assertEquals(hex(PolarPmdCodec.startEcg()), device.writes.last().second)
 
         // EKG-Frame: Typ 0, Zeitstempel 1 ns, unkomprimiert, Samples +1000 µV und −2 µV
         device.notify(BleUuids.PMD_DATA, bytes(0x00, 1, 0, 0, 0, 0, 0, 0, 0, 0x00, 0xE8, 0x03, 0x00, 0xFE, 0xFF, 0xFF))
@@ -337,7 +349,8 @@ class LinkTest {
         runCurrent()
         assertEquals(LinkState.CONNECTED, link.state.value)
         assertTrue(link.ecgActive.value)
-        assertEquals(hex(PolarPmdCodec.startEcg()), second.writes.single().second)
+        assertTrue(link.accActive.value)
+        assertEquals(listOf(hex(PolarPmdCodec.startEcg()), hex(PolarPmdCodec.startAcc())), second.writes.map { it.second })
         link.disconnect()
 
         val plain = heartDevice(withPmd = false)

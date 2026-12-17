@@ -1,5 +1,6 @@
 package de.ergcockpit.core.sim
 
+import de.ergcockpit.core.engine.AccPacket
 import de.ergcockpit.core.engine.DeviceInfo
 import de.ergcockpit.core.engine.EcgPacket
 import de.ergcockpit.core.engine.HeartLink
@@ -8,6 +9,7 @@ import de.ergcockpit.core.engine.LinkState
 import de.ergcockpit.core.engine.TrainerData
 import de.ergcockpit.core.engine.TrainerLink
 import de.ergcockpit.core.engine.Transport
+import de.ergcockpit.core.protocol.AccFrame
 import de.ergcockpit.core.protocol.EcgFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -40,7 +42,12 @@ class SimulatedDevices(
     private val heartPackets = MutableSharedFlow<HeartPacket>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val ecgPackets = MutableSharedFlow<EcgPacket>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val ecgOn = MutableStateFlow(false)
+    private val accPackets = MutableSharedFlow<AccPacket>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val accOn = MutableStateFlow(false)
+    private val chestModel = SimChest(seed + 2, ACC_RATE_HZ)
     private var lastPower = 0
+    private var lastCadence = 0.0
+    private var lastBpm: Int? = null
 
     /** `false` simuliert eine Tretpause */
     var pedaling: Boolean
@@ -61,14 +68,20 @@ class SimulatedDevices(
                 if (trainerState.value == LinkState.CONNECTED) {
                     val out = trainerModel.step()
                     lastPower = out.powerW
+                    lastCadence = out.cadenceRpm
                     trainerData.tryEmit(TrainerData(now, out.powerW, out.cadenceRpm, null))
                 }
                 if (heartState.value == LinkState.CONNECTED) {
                     val out = heartModel.step(lastPower.toDouble())
-                    out.measurement?.let { heartPackets.tryEmit(HeartPacket(now, it)) }
+                    out.measurement?.let {
+                        heartPackets.tryEmit(HeartPacket(now, it))
+                        lastBpm = it.bpm
+                    }
                     if (ecgOn.value && out.ecgUv.isNotEmpty()) {
                         ecgPackets.tryEmit(EcgPacket(now, EcgFrame(now * 1_000_000L, out.ecgUv)))
                     }
+                    val (x, y, z) = chestModel.step(lastBpm, lastCadence.takeIf { trainerModel.pedaling })
+                    accPackets.tryEmit(AccPacket(now, AccFrame(now * 1_000_000L, x, y, z), ACC_RATE_HZ))
                 }
                 if (trainerState.value != LinkState.CONNECTED && heartState.value != LinkState.CONNECTED) break
             }
@@ -106,19 +119,27 @@ class SimulatedDevices(
         override val packets: SharedFlow<HeartPacket> = heartPackets
         override val ecg: SharedFlow<EcgPacket> = ecgPackets
         override val ecgActive: StateFlow<Boolean> = ecgOn
+        override val acc: SharedFlow<AccPacket> = accPackets
+        override val accActive: StateFlow<Boolean> = accOn
 
         override fun connect() {
             heartState.value = LinkState.CONNECTED
+            accOn.value = true
             ensureRunning()
         }
 
         override fun disconnect() {
             heartState.value = LinkState.DISCONNECTED
             ecgOn.value = false
+            accOn.value = false
         }
 
         override fun setEcgEnabled(enabled: Boolean) {
             ecgOn.value = enabled
         }
+    }
+
+    private companion object {
+        const val ACC_RATE_HZ = 50
     }
 }

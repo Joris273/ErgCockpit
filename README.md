@@ -5,8 +5,20 @@ Quer- und Hochformat: ERG-Steuerung eines FTMS-Trainers, Herzfrequenz-Regelung (
 Artefakt- und EKG-Diagnose, virtuelle Geschwindigkeit, eine FIT-Datei je Training, Upload zu
 Intervals.icu und Strava, dazu die Auswertung „Nach dem Training“ mit Ablage in Google Drive.
 
-**Stand 0.1.0:** Build und 285 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
+**Stand 0.1.0:** Build und 323 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
 geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“.
+
+| Cockpit (Querformat, Simulator) | Analyse einer Fahrt |
+|---|---|
+| ![Cockpit im Querformat](docs/screenshots/cockpit.png) | ![Analyse](docs/screenshots/analyse.png) |
+
+Die Bilder stammen aus dem eingebauten Simulator (Stufentest), nicht aus einer echten Fahrt.
+
+**Was die App während der Fahrt zeigt:** Soll-/Ist-Leistung mit Workout-Profil, Herzfrequenz mit HR+-Grenze,
+Trittfrequenz samt Atemfrequenz, DFA α1 mit Trend und Artefaktanteil, NP/IF/TSS/Arbeit, Runden, den nächsten
+Abschnitt mit Countdown, Bemerkungen aus Intervals.icu, oben rechts Uhrzeit und Akkustand des Tablets. Glocke, Gong
+und eine deutsche Stimme kündigen jeden Abschnitt an (Dauer, Watt, neue Trittfrequenz, Halbzeit; kurze Serien wie
+30/15 werden einmal angesagt und dann mitgezählt), Musik wird dabei kurz leiser gestellt.
 
 ## Bauen und installieren
 
@@ -40,7 +52,13 @@ Signalausfall), um Artefaktschutz und EKG-Snapshots zu prüfen. Zum Verbinden ec
   das Gerät erscheint über mDNS (`_wahoo-fitness-tnp._tcp`, Port 36866). Bluetooth oder WLAN wird je Gerät
   gespeichert.
 - **Pulsgurt:** Polar H10 per Bluetooth. Herzfrequenz und alle R-R-Intervalle kommen über den
-  Standard-Dienst, das Roh-EKG (130 Hz) über den Polar-Messdienst.
+  Standard-Dienst, das Roh-EKG (130 Hz) und die Beschleunigung (50 Hz) über den Polar-Messdienst.
+- **Atemfrequenz:** Mit dem H10 kommt sie aus der Brustkorbbewegung: Der Gurt kippt bei jedem Atemzug leicht mit.
+  Die App blendet das Treten (über eine Kurbelumdrehung gemittelt) und Lagewechsel des Oberkörpers aus und sucht
+  die Dauer eines Atemzugs per Autokorrelation. Die frühere Schätzung aus den R-R-Intervallen (Sinusarrhythmie)
+  bleibt nur für Gurte ohne Beschleunigung; bei flacher Atmung lag sie oft beim Doppelten. Im Sitzen gegen
+  Mitzählen geprüft, während der Fahrt noch nicht; die Rohdaten jeder Fahrt bleiben dafür in der App
+  (`files/acc`, etwa 1 MB je Stunde).
 - Bricht eine Verbindung ab, verbindet die App selbständig neu; die Aufzeichnung läuft weiter.
 
 ### Intervals.icu
@@ -162,9 +180,14 @@ $env:INTERVALS_API_KEY = "<Key>"
 
 Den Key nicht in Dateien speichern.
 
-## Stand der Geräteprüfung (15.12.2026)
+## Stand der Geräteprüfung (17.12.2026)
 
 Am Tablet mit KICKR BIKE und Polar H10 geprüft:
+
+- Zwei echte Trainings (30 und 60 min) am 16. und 17.12.: ERG-Regelgüte (mittlere Abweichung unter 1,5 W, Lastwechsel in
+  2–3 s, auch bei 64 rpm), Aufzeichnung ohne Lücke, Töne und Ansagen mit Musik, RPE-Abfrage und Übertragung an
+  Intervals.icu, Sicherung lokal und in Google Drive, Upload zu Intervals.icu und Strava.
+- Atemfrequenz aus der Brustkorbbewegung im Sitzen gegen Mitzählen: Abweichung unter 0,5 Atemzügen je Minute.
 
 - Bluetooth: Trainer (FTMS, ERG-Freigabe, bestätigtes Soll), Herzfrequenz, R-R und Roh-EKG; Wiederverbindung
   nach Bluetooth aus/an (Trainer nach 1 s, Gurt nach wenigen Sekunden).
@@ -177,15 +200,11 @@ Am Tablet mit KICKR BIKE und Polar H10 geprüft:
 
 Noch nicht geprüft:
 
-1. Fahrt mit echter Tretleistung: ERG-Regelgüte, HR+ unter Last. Die Töne sind nur im Protokoll belegt.
-2. Google Drive: Anmeldung und Abgleich (Schreiben in den Ordner der Python-App) am Gerät gelaufen; das
-   Überschreiben über mehrere Fahrten ist noch nicht beobachtet.
-3. Strava: Anmeldung am Gerät erfolgt; Token-Erneuerung und Upload noch nicht.
-4. Upload einer echten Fahrt zu Intervals.icu. Ein Test-Upload (danach gelöscht) zeigte die Streams
-   `dfa_a1`, `hrv` und `respiration`; die DFA-/Atem-Abschnitte der Berichte sind nur mit synthetischen Daten
-   geprüft.
-5. HyperOS: mehrstündige Aufzeichnung bei ausgeschaltetem Bildschirm bzw. App im Hintergrund.
-6. Dateiimport (`.zwo`, `.erg`, `.mrc`) und Exporte am Gerät.
+1. HR+ unter Last: Die Herzfrequenzgrenze wurde in beiden Trainings nicht erreicht.
+2. Atemfrequenz aus der Brustkorbbewegung während des Tretens (Rohdaten der nächsten Fahrt werden dafür ausgewertet).
+3. Strava: Token-Erneuerung nach Ablauf.
+4. HyperOS: mehrstündige Aufzeichnung bei ausgeschaltetem Bildschirm bzw. App im Hintergrund.
+5. Dateiimport (`.zwo`, `.erg`, `.mrc`) und Exporte am Gerät.
 
 ## Bekannte Einschränkungen
 

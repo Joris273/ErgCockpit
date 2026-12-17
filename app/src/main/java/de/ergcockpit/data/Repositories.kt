@@ -53,6 +53,12 @@ class FitArchive(private val context: Context) {
 
     fun file(name: String): File = File(dir, name)
 
+    /**
+     * Rohdaten der Brustkorbbewegung einer Fahrt (für die Nachprüfung der Atemfrequenz). Je Paket: Ankunftszeit
+     * (int64 ms), Abtastrate (int16), Anzahl (int16), dann je Sample x, y, z als int16 in mG – Little Endian.
+     */
+    fun accFile(sessionId: Long): File = File(File(context.filesDir, "acc").apply { mkdirs() }, "session_$sessionId.acc")
+
     /** Schreibt einen Text (CSV) in den Export-Zwischenspeicher. */
     fun exportText(fileName: String, content: String): File = File(exportDir, fileName).apply { writeText(content) }
 
@@ -204,10 +210,14 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
 
     suspend fun delete(sessionId: Long) = withContext(Dispatchers.IO) {
         db.sessions().byId(sessionId)?.fitFile?.let { archive.file(it).delete() }
+        archive.accFile(sessionId).delete()
         db.sessions().delete(sessionId)
     }
 
     fun fitFile(session: SessionEntity): File? = session.fitFile?.let(archive::file)?.takeIf { it.exists() }
+
+    /** Rohdaten der Brustkorbbewegung einer Fahrt (siehe [FitArchive.accFile]). */
+    fun accFile(sessionId: Long): File = archive.accFile(sessionId)
 }
 
 private fun RideSample.toEntity(sessionId: Long, idx: Int) = SampleEntity(

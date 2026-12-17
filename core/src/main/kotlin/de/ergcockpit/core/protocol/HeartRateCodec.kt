@@ -58,6 +58,24 @@ data class EcgFrame(
     override fun hashCode(): Int = 31 * sensorTimestampNs.hashCode() + samplesUv.contentHashCode()
 }
 
+/** Ein Datenpaket des Polar-PMD-Dienstes mit Beschleunigungswerten (drei Achsen, je Sample in mG). */
+data class AccFrame(
+    /** Zeitstempel des letzten Samples in ns (Sensoruhr, Epoche 2000-01-01) */
+    val sensorTimestampNs: Long,
+    val xMg: IntArray,
+    val yMg: IntArray,
+    val zMg: IntArray,
+) {
+    val size: Int get() = xMg.size
+
+    override fun equals(other: Any?): Boolean =
+        other is AccFrame && sensorTimestampNs == other.sensorTimestampNs &&
+            xMg.contentEquals(other.xMg) && yMg.contentEquals(other.yMg) && zMg.contentEquals(other.zMg)
+
+    override fun hashCode(): Int =
+        ((31 * sensorTimestampNs.hashCode() + xMg.contentHashCode()) * 31 + yMg.contentHashCode()) * 31 + zMg.contentHashCode()
+}
+
 /** Antwort des PMD Control Point auf ein Kommando. */
 data class PmdControlResponse(val opcode: Int, val measurementType: Int, val errorCode: Int) {
     val success: Boolean get() = errorCode == 0
@@ -104,6 +122,59 @@ object PolarPmdCodec {
     fun stopEcg(): ByteArray = byteArrayOf(OP_STOP.toByte(), TYPE_ECG.toByte())
 
     fun requestEcgSettings(): ByteArray = byteArrayOf(OP_GET_SETTINGS.toByte(), TYPE_ECG.toByte())
+
+    /** Messart Beschleunigung (H10: 25/50/100/200 Hz, 16 Bit, ±2/4/8 g) */
+    const val TYPE_ACC = 0x02
+
+    /** Abtastrate des Beschleunigungsstroms; reicht für das Atemband (bis 1 Hz) und trennt das Treten sauber ab */
+    const val ACC_RATE_HZ = 50
+
+    /** Start des Beschleunigungsstroms: 50 Hz, 16 Bit, ±4 g (Werte kommen in mG). */
+    fun startAcc(): ByteArray = byteArrayOf(
+        OP_START.toByte(), TYPE_ACC.toByte(),
+        0x00, 0x01, ACC_RATE_HZ.toByte(), 0x00, // Einstellung 0 (Abtastrate), ein Wert: 50
+        0x01, 0x01, 0x10, 0x00, // Einstellung 1 (Auflösung), ein Wert: 16
+        0x02, 0x01, 0x04, 0x00, // Einstellung 2 (Messbereich), ein Wert: 4 g
+    )
+
+    fun stopAcc(): ByteArray = byteArrayOf(OP_STOP.toByte(), TYPE_ACC.toByte())
+
+    /**
+     * Beschleunigungs-Frame: 1 Byte Messart (2), 8 Byte Zeitstempel, 1 Byte Frame-Typ, danach je Sample
+     * x, y, z vorzeichenbehaftet in mG – Frame-Typ 0 mit 1 Byte, 1 mit 2 Byte, 2 mit 3 Byte je Achse.
+     *
+     * @return der Frame oder `null` bei anderer Messart oder komprimierten Daten (Bit 7 im Frame-Typ)
+     */
+    fun parseAccFrame(bytes: ByteArray): AccFrame? {
+        if (bytes.size < 10) return null
+        val r = ByteReader(bytes)
+        if (r.u8() != TYPE_ACC) return null
+        val timestamp = r.u64()
+        val bytesPerAxis = when (r.u8()) {
+            0x00 -> 1
+            0x01 -> 2
+            0x02 -> 3
+            else -> return null
+        }
+        val count = r.remaining / (3 * bytesPerAxis)
+        val x = IntArray(count)
+        val y = IntArray(count)
+        val z = IntArray(count)
+        fun axis(): Int = when (bytesPerAxis) {
+            1 -> r.u8().toByte().toInt()
+            2 -> r.s16()
+            else -> r.s24()
+        }
+        for (i in 0 until count) {
+            x[i] = axis()
+            y[i] = axis()
+            z[i] = axis()
+        }
+        return AccFrame(timestamp, x, y, z)
+    }
+
+    /** Messart eines PMD-Datenpakets (erstes Byte) oder `null` bei leerem Paket. */
+    fun measurementType(bytes: ByteArray): Int? = bytes.firstOrNull()?.toInt()?.and(0xFF)
 
     fun parseControlResponse(bytes: ByteArray): PmdControlResponse? {
         if (bytes.size < 4 || (bytes[0].toInt() and 0xFF) != RESPONSE_MARKER) return null

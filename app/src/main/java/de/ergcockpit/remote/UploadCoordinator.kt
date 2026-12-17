@@ -164,8 +164,15 @@ class UploadCoordinator(
                         save(UploadStatus.PENDING, message = RPE_WAITING_MESSAGE)
                         return@withLock
                     }
+                    val done = rpeDoneMessage(rpe)
+                    // Nach dem Fahrtende laufen „RPE gespeichert“ und „Intervals fertig“ parallel an und reihen
+                    // sich beide hinter den Intervals-Upload: der zweite Lauf findet den Wert schon übertragen.
+                    if (previous?.status == UploadStatus.DONE && previous.remoteId == activityId && previous.message == done) {
+                        save(UploadStatus.DONE, activityId, done)
+                        return@withLock
+                    }
                     intervals.setRpe(activityId, rpe)
-                    save(UploadStatus.DONE, activityId, "RPE $rpe übertragen")
+                    save(UploadStatus.DONE, activityId, done)
                 }
                 UploadTarget.LOCAL_FIT -> {
                     val where = withContext(Dispatchers.IO) { localBackup.copy(fit()) }
@@ -234,5 +241,8 @@ class UploadCoordinator(
 
         /** Meldung einer RPE, die auf den Intervals.icu-Upload der Fahrt wartet */
         const val RPE_WAITING_MESSAGE = "wartet auf den Intervals.icu-Upload der Fahrt"
+
+        /** Meldung einer übertragenen RPE; gleichzeitig der Nachweis, welcher Wert schon bei Intervals.icu liegt */
+        fun rpeDoneMessage(rpe: Int) = "RPE $rpe übertragen"
     }
 }

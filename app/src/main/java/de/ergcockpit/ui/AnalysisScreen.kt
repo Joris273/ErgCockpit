@@ -153,6 +153,7 @@ fun HistoryScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SessionRow(session: SessionEntity, uploads: List<UploadEntity>, selected: Boolean, onClick: () -> Unit) {
     Column(
@@ -165,12 +166,17 @@ private fun SessionRow(session: SessionEntity, uploads: List<UploadEntity>, sele
     ) {
         Text(session.workoutName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
         Hint(formatDateTime(session.startMs))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Kennzahlen und Erledigt-Haken in je einer eigenen Zeile. FlowRow statt Row: Was nicht mehr passt, rutscht
+        // als Ganzes in die nächste Zeile, statt auf Buchstabenbreite zusammengequetscht zu werden (die Liste ist im
+        // Querformat nur 320 dp breit).
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Hint(formatDuration(session.durationS), color = Palette.Text)
             session.normalizedPowerW?.let { Hint("NP ${formatNumber(it)} W", color = Palette.Power) }
             session.tss?.let { Hint("TSS ${formatNumber(it)}") }
-            if (session.status == SessionStatus.RECOVERED) Hint("wiederhergestellt", color = Palette.Warn)
             session.rpe?.let { Hint("RPE $it") }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (session.status == SessionStatus.RECOVERED) Hint("wiederhergestellt", color = Palette.Warn)
             for (u in uploads.filter { it.status == UploadStatus.DONE && UploadTarget.isActivityUpload(it.target) }) {
                 Hint(if (u.target == UploadTarget.STRAVA) "Strava ✓" else "Intervals ✓", color = Palette.Ok)
             }

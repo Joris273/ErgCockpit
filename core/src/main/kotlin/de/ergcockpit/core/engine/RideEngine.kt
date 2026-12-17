@@ -13,6 +13,7 @@ import de.ergcockpit.core.domain.AthleteProfile
 import de.ergcockpit.core.domain.StepKind
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutStep
+import de.ergcockpit.core.dsp.AccRespiration
 import de.ergcockpit.core.dsp.HrvAnalyzer
 import de.ergcockpit.core.dsp.HrvConfig
 import de.ergcockpit.core.dsp.HrvSnapshot
@@ -109,6 +110,8 @@ data class SeriesPreview(val reps: Int, val workS: Int, val workW: Int?, val res
  * @param endW Soll am Ende – weicht bei Rampen ab
  * @param rep Nummer der Arbeitsphase in einer Serie langer Intervalle, sonst `null`
  * @param series gesetzt, wenn der Abschnitt eine Serie kurzer Intervalle beginnt
+ * @param cadenceRpm Ziel-Trittfrequenz des Abschnitts, nur wenn sie sich gegenüber dem laufenden Abschnitt
+ *   spürbar ändert (z. B. Kraftausdauer mit 65 rpm nach einer Pause mit 85 rpm)
  */
 data class StepPreview(
     val name: String,
@@ -119,6 +122,7 @@ data class StepPreview(
     val rep: Int? = null,
     val reps: Int? = null,
     val series: SeriesPreview? = null,
+    val cadenceRpm: Int? = null,
 )
 
 /** Ereignisse einer Sekunde für Ton, Anzeige und Protokoll. */
@@ -198,6 +202,8 @@ data class RideState(
     /** in den letzten Sekunden wurden Artefakte oder HF-Spikes herausgefiltert */
     val filteredRecently: Boolean = false,
     val respirationRate: Double? = null,
+    /** `true`: Atemfrequenz aus der Brustkorbbewegung (Beschleunigung), sonst aus den R-R-Intervallen */
+    val respirationFromMotion: Boolean = false,
     val speedKmh: Double = 0.0,
     val distanceKm: Double = 0.0,
     val avgPowerW: Double? = null,
@@ -286,6 +292,9 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     private var lastEcgMs = Long.MIN_VALUE / 2
 
     private var hrvSnapshot: HrvSnapshot? = null
+    private val accRespiration = AccRespiration()
+    private var accRespirationRate: Double? = null
+    private val accEstimates = ArrayDeque<Pair<Long, Double>>()
     private val alphaHistory = ArrayDeque<Double>()
     private var lastCommandW: Int? = null
     private var secondsSinceCommand = 0
@@ -323,6 +332,11 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     fun onEcg(packet: EcgPacket) {
         ecgBuffer.add(packet.frame.samplesUv, packet.timeMs)
         lastEcgMs = packet.timeMs
+    }
+
+    /** Beschleunigung des Brustgurts (Atembewegung). */
+    fun onAcc(packet: AccPacket) {
+        accRespiration.add(packet.timeMs, packet.rateHz, packet.frame.xMg, packet.frame.yMg, packet.frame.zMg)
     }
 
     // ---- Bedienung ----
@@ -421,6 +435,22 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
 
     private fun watts(index: Int, atEnd: Boolean = false): Int? = player.targetAt(index, atEnd)?.roundToInt()
 
+    /** Ziel-Trittfrequenz des nächsten Abschnitts, wenn sie neu ist oder sich um mindestens [CADENCE_CHANGE_RPM] ändert. */
+    private fun cadenceChange(current: WorkoutStep, next: WorkoutStep): Int? {
+        val target = cadenceTarget(next) ?: return null
+        val now = cadenceTarget(current)
+        return if (now == null || kotlin.math.abs(target - now) >= CADENCE_CHANGE_RPM) target else null
+    }
+
+    private fun cadenceTarget(step: WorkoutStep): Int? {
+        val lo = step.cadenceLow
+        val hi = step.cadenceHigh
+        return when {
+            lo != null && hi != null -> (lo + hi) / 2
+            else -> lo ?: hi
+        }
+    }
+
     /**
      * Sprachansagen: Ankündigung des nächsten Abschnitts [ANNOUNCE_SECONDS] vor dem Wechsel und Halbzeit langer,
      * harter Abschnitte. In einer Serie kurzer Intervalle wird nur vor der Serie angekündigt; die Wiederholungen
@@ -471,14 +501,17 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                             rep = repPos?.number,
                             reps = repPos?.series?.reps,
                             series = seriesPreview,
+                            cadenceRpm = cadenceChange(step, nextStep),
                         ),
                     )
                 }
             }
         }
 
-        // Halbzeit nur in langen, harten Abschnitten außerhalb kurzer Serien
-        val hard = step.kind == StepKind.WORK || (snap.baseTargetW ?: 0.0) >= HARD_FRACTION * player.ftpW
+        // Halbzeit nur in langen, harten Abschnitten außerhalb kurzer Serien; die Arbeitsphase einer Serie langer
+        // Intervalle zählt immer als hart (z. B. 3 × 4 min Kraftausdauer bei 84 % FTP)
+        val hard = step.kind == StepKind.WORK || currentPos?.isWork == true ||
+            (snap.baseTargetW ?: 0.0) >= HARD_FRACTION * player.ftpW
         if (!inShortSeries && hard && duration >= HALFWAY_MIN_STEP_S && snap.elapsedInStepS == duration / 2) {
             pendingEvents += RideEvent.Halfway(remaining)
         }
@@ -573,6 +606,20 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         val hrvNow = hrvSnapshot
         val alphaReliable = hrvNow?.reliable ?: true
 
+        // 3b. Atemfrequenz: aus der Brustkorbbewegung, sobald der Gurt Beschleunigung liefert. Die Schätzung aus den
+        // R-R-Intervallen (Sinusarrhythmie) gilt dann nicht mehr – bei flacher Atmung greift sie oft eine Oberwelle
+        // oder Faltungsfrequenz statt des Atemzugs. Ohne Beschleunigung bleibt sie als Ersatz.
+        // Angezeigt wird der Median der gültigen Schätzungen der letzten 30 s: einzelne Ausreißer (etwa die halbe
+        // Frequenz nach einem Umsetzen) fallen heraus, und verworfene Fenster lassen die Anzeige nicht flackern.
+        val accFresh = nowMs - accRespiration.lastDataMs <= ACC_FRESH_MS
+        if (tickCount % HRV_UPDATE_SECONDS == 0) {
+            val est = if (accFresh) accRespiration.estimate(nowMs, trainerNow?.cadenceRpm) else null
+            if (est != null) accEstimates.addLast(nowMs to est)
+            while (accEstimates.isNotEmpty() && nowMs - accEstimates.first().first > ACC_HOLD_MS) accEstimates.removeFirst()
+            accRespirationRate = if (accFresh && accEstimates.isNotEmpty()) median(accEstimates.map { it.second }) else null
+        }
+        val respirationNow = if (accFresh) accRespirationRate else hrvNow?.respirationRate
+
         // 4. Sekundenwert aufzeichnen und Workout fortschreiben
         val before = player.snapshot()
         var sample: RideSample? = null
@@ -601,7 +648,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                 reductionW = lastReductionW,
                 alpha1 = hrvNow?.alpha1?.takeIf { alphaReliable },
                 artifactPct = hrvNow?.artifactPct,
-                respiration = hrvNow?.respirationRate,
+                respiration = respirationNow,
                 stepIndex = before.stepIndex,
                 lapIndex = max(0, _laps.size - 1),
             )
@@ -710,7 +757,8 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             artifactPct = hrvNow?.artifactPct,
             artifactWarning = (hrvNow?.artifactPct ?: 0.0) > config.hrv.warnArtifactPct,
             filteredRecently = filteredAgo <= FILTER_NOTICE_SECONDS,
-            respirationRate = hrvNow?.respirationRate,
+            respirationRate = respirationNow,
+            respirationFromMotion = accFresh,
             speedKmh = speedModel.speed * 3.6,
             distanceKm = speedModel.distance / 1000.0,
             avgPowerW = metrics.avgPowerW,
@@ -830,6 +878,20 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
 
         /** ab diesem Anteil der FTP gilt ein Abschnitt als hart */
         const val HARD_FRACTION = 0.88
+
+        /** so lange nach dem letzten Beschleunigungspaket gilt die Atemfrequenz aus der Bewegung */
+        const val ACC_FRESH_MS = 5000L
+
+        /** so lange zählt eine gültige Atemschätzung für den angezeigten Median */
+        const val ACC_HOLD_MS = 30_000L
+
+        private fun median(values: List<Double>): Double {
+            val s = values.sorted()
+            return if (s.size % 2 == 1) s[s.size / 2] else 0.5 * (s[s.size / 2 - 1] + s[s.size / 2])
+        }
+
+        /** Kleinere Änderungen der Ziel-Trittfrequenz werden nicht angesagt. */
+        const val CADENCE_CHANGE_RPM = 5
         const val HR_LIMIT_MIN = 80
         const val HR_LIMIT_MAX = 220
         const val HR_OFFSET_MAX = 20

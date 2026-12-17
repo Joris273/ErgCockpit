@@ -34,7 +34,7 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | `domain` | `Athlete` (FTP, Zonen), `Workout`/Schritte |
 | `physics` | `SpeedModel`: Geschwindigkeit/Distanz über kinetische Energie, 0,25-s-Teilschritte |
 | `control` | `HrSpikeFilter`, `HrPlusController`, `DfaGuard`, `SoftStart` |
-| `dsp` | `RrArtifactDetector`, `Dfa1`, `HrvAnalyzer`, `RespirationEstimator` (Spektrum mit f² gewichtet) |
+| `dsp` | `RrArtifactDetector`, `Dfa1`, `HrvAnalyzer`, `RespirationEstimator` (aus R-R, nur noch Ersatz), `AccRespiration` + `AccRespirationEstimator` (Atmung aus der Brustkorbbewegung) |
 | `metrics` | NP/IF/TSS/kJ/Entkopplung, `ThresholdRegression` (α1 → 0,75) |
 | `workout` | `WorkoutPlayer`, `RampTestGenerator`, `SeriesIndex` (kurze Serien), Parser für `.zwo/.erg/.mrc` und Intervals-`workout_doc` |
 | `sound` | `CueSounds` (Klangsynthese), `Announcements` (Ansagetexte) |
@@ -43,7 +43,7 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | `engine` | `RideEngine` (1-Hz-`tick`), `RideState`, `TrainerLink`/`HeartLink` |
 | `ecg` | Ringpuffer, Snapshot-Auslöser mit Rate-Limit |
 | `fit` | `FitExporter` (record, hrv, lap, session, Developer-Felder `Alpha1`, `Artifacts`, `RespRate`) |
-| `sim` | `SimTrainer`, `SimHeart` (`FractionalNoise`), Artefakt-Injektion |
+| `sim` | `SimTrainer`, `SimHeart` (`FractionalNoise`), `SimChest` (Brustkorb: Schwerkraft + Atmung + Tretbewegung, 50 Hz), Artefakt-Injektion |
 
 ## Pakete in `:app` (`de.ergcockpit`)
 
@@ -54,9 +54,9 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | `data.db` | Room: Session, Sample, Rr, ArtifactMark, Lap, EcgSnapshot, Workout, Upload, EventLog |
 | `device` | `BleGattTransport`, `BleScanner`, `DirconDiscovery` (NSD), `DeviceManager` |
 | `remote` | `HttpRunner`, `IntervalsApi`, `StravaApi`, `UploadCoordinator`, `FitDriveBackup`, `CloudSync` |
-| `ride` | `RideController` (Bindeglied Engine ↔ Geräte ↔ Datenbank ↔ UI; `discard()` verwirft eine Fahrt), `RideService` |
+| `ride` | `RideController` (Bindeglied Engine ↔ Geräte ↔ Datenbank ↔ UI; `discard()` verwirft eine Fahrt), `RideService`, `AccRecorder` (Beschleunigungs-Rohdaten je Fahrt nach `files/acc/session_<id>.acc`) |
 | `postride` | `PostRideCoordinator` (Knopf „Nach dem Training“: Abruf, Verlaufs-Cache, lokale Ablage, Drive-Abgleich), `SecretDriveStore`, `DriveStatus` |
-| `ui` | `AppRoot` (Navigation), Cockpit, Dashboard, Sensoren, Analyse, Einstellungen, `PostRidePanel`, `Charts`, `Theme` (`WindowLayout`) |
+| `ui` | `AppRoot` (Navigation), Cockpit (Kopfzeile rechts `SystemStatus`: Uhrzeit + Tablet-Akku, weil das Cockpit im Vollbild ohne Statusleiste läuft), Dashboard, Sensoren, Analyse, Einstellungen, `PostRidePanel`, `Charts`, `Theme` (`WindowLayout`) |
 
 ## Datenfluss
 
@@ -87,11 +87,22 @@ nach Trainingsende `FitExporter` → `FitArchive` → `UploadCoordinator`: zuers
   den Einzähler leise bleibt) + `CuePlayer` (`AudioTrack`) + `VoiceCoach` (Google-TTS deutsch); alle mit
   `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE` → laufen über die Medienlautstärke und Kopfhörer, Spotify wird abgesenkt.
 - **Ansagen** (`RideEngine.announce`): 10 s vor jedem Abschnitt ≥ 20 s `RideEvent.Upcoming` (Art, Dauer, Watt/Rampe,
-  „Intervall n von m“); „Halbzeit!“ in harten Abschnitten ≥ 2 min. **Kurze Serien** (`workout/IntervalSeries.kt`:
+  „Intervall n von m“, neue Ziel-Trittfrequenz ab 5 rpm Änderung: `StepPreview.cadenceRpm`); „Halbzeit!“ in harten
+  Abschnitten ≥ 2 min (Arbeitsschritt, Arbeitsteil einer Serie oder ≥ 88 % FTP). **Kurze Serien** (`workout/IntervalSeries.kt`:
   `SeriesIndex` erkennt A-B-A-B mit gleichen Schritten, Teil < 60 s) werden einmal vorher als Ganzes angesagt
   („8 mal 30 Sekunden, 325 Watt. Pause 15 Sekunden bei 145 Watt“) und dann nur mitgezählt (Los! … Letzte!,
   „Serie geschafft!“). Stimme nach dem Signal mit 450 ms Versatz.
 - **Bemerkungen** der Schritte aus Intervals.icu erscheinen als Banner im Cockpit.
+- **Atemfrequenz** (17.12.): Der H10 liefert neben dem EKG immer den PMD-Beschleunigungsstrom (Messart 2, 50 Hz,
+  ±4 g, 16 Bit, 36 Werte je Paket). `AccRespiration` mittelt auf ein 10-Hz-Raster (90 s Puffer), alle 5 s schätzt
+  `AccRespirationEstimator` über 60 s: zweifaches Kurbelfilter (gleitender Mittelwert über eine gebrochene
+  Kurbelumdrehung), Lagesprünge > 50 mG/s ±2 s ausblenden, Trend je ruhigem Abschnitt (≥ 10 s) entfernen,
+  Autokorrelation (1,2–10 s), erste deutliche Wiederholung + Oktavprüfung. Engine zeigt den Median der gültigen
+  Schätzungen aus 30 s (`ACC_HOLD_MS`); `RideState.respirationFromMotion`. Die R-R-Schätzung (Sinusarrhythmie) gilt
+  nur noch ohne Beschleunigungsstrom: bei flacher Atmung griff sie Oberwellen (etwa das Doppelte des Mitgezählten).
+  Am echten Gurt nur im Sitzen gegen Mitzählen geprüft (Abweichung < 0,5/min); FIT-Feld unverändert `RespRate`.
+- **Uploads:** Der RPE-PUT an Intervals läuft nur einmal je Wert (`UploadCoordinator.rpeDoneMessage`; vorher doppelt
+  bei gleichzeitigem Auslösen).
 
 ## Verbindung (am Gerät erarbeitet)
 
@@ -170,7 +181,8 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
 
 ## Unbelegt
 
-HR+ unter Last, neue Töne/Ansagen während einer echten Fahrt mit Musik (Proben am Tablet: TTS + Audiofokus belegt),
-RPE-PUT an Intervals.icu, RPE-Dialog nach einer echten Fahrt. Am 16.12. mit echter Fahrt belegt: ERG-Regelgüte (Ø < 1 W),
-Hintergrundbetrieb über 30 min, Strava-, Intervals- und Drive-Upload, HRV-Berichtsteile.
+HR+ unter Last (griff in beiden echten Fahrten nicht ein), Atemfrequenz aus der Beschleunigung während des Tretens.
+Am 16.12. mit echter Fahrt belegt: ERG-Regelgüte (Ø < 1 W), Hintergrundbetrieb über 30 min, Strava-, Intervals- und
+Drive-Upload, HRV-Berichtsteile. Am 17.12. (zweite Fahrt, 60 min) belegt: neue Töne/Ansagen mit Musik, RPE-Dialog und
+RPE-PUT (Intervals übernimmt `icu_rpe`), ERG bei 64 rpm (Ø −1 W), H10-Beschleunigungsstrom (im Sitzen gegen Mitzählen).
 Am Tablet mit KICKR BIKE und Polar H10 belegt: BLE (FTMS, HF, R-R, EKG), DIRCON, Wiederverbindung, alle drei Layouts.

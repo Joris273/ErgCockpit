@@ -1,5 +1,6 @@
 package de.ergcockpit.core.engine
 
+import de.ergcockpit.core.protocol.AccFrame
 import de.ergcockpit.core.protocol.EcgFrame
 import de.ergcockpit.core.protocol.HeartRateMeasurement
 import kotlinx.coroutines.flow.SharedFlow
@@ -32,6 +33,13 @@ data class HeartPacket(val timeMs: Long, val measurement: HeartRateMeasurement)
 class EcgPacket(val timeMs: Long, val frame: EcgFrame)
 
 /**
+ * Beschleunigungswerte des Brustgurts mit ihrer Ankunftszeit (= Zeit des letzten Samples).
+ *
+ * @param rateHz Abtastrate; die Samples liegen gleichmäßig verteilt vor [timeMs]
+ */
+class AccPacket(val timeMs: Long, val frame: AccFrame, val rateHz: Int)
+
+/**
  * Abstraktion des Smarttrainers, unabhängig vom Transport (BLE, DIRCON, Simulator).
  * Implementierungen verbinden sich nach einem Abbruch selbstständig neu; die Aufzeichnung
  * läuft währenddessen weiter.
@@ -51,15 +59,22 @@ interface TrainerLink {
     suspend fun setSimulation(gradePct: Double, crr: Double, cwKgM: Double): Boolean
 }
 
-/** Abstraktion des Pulsgurts: Herzfrequenz mit R-R-Intervallen, optional Roh-EKG. */
+/**
+ * Abstraktion des Pulsgurts: Herzfrequenz mit R-R-Intervallen, optional Roh-EKG und Beschleunigung
+ * (Brustkorbbewegung für die Atemfrequenz). Beschleunigung läuft von selbst, sobald der Gurt sie anbietet.
+ */
 interface HeartLink {
     val state: StateFlow<LinkState>
     val info: StateFlow<DeviceInfo?>
     val packets: SharedFlow<HeartPacket>
     val ecg: SharedFlow<EcgPacket>
+    val acc: SharedFlow<AccPacket>
 
     /** `true`, solange der EKG-Stream läuft */
     val ecgActive: StateFlow<Boolean>
+
+    /** `true`, solange der Beschleunigungsstrom läuft */
+    val accActive: StateFlow<Boolean>
 
     fun connect()
     fun disconnect()

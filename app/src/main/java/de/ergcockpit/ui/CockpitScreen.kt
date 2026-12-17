@@ -270,6 +270,7 @@ private fun TopBar(
                     style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 badges()
+                SystemStatus(Modifier.padding(start = 10.dp, end = 4.dp))
             }
             if (devices.isSimulated || commandRejected) {
                 Row(Modifier.fillMaxWidth().height(36.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
@@ -285,15 +286,19 @@ private fun TopBar(
     }
     Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, contentDescription = "Übersicht") }
-        Text(workout.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(3f, fill = false))
-        Spacer(Modifier.width(16.dp))
-        if (player != null) {
-            Text("Schritt ${player.stepIndex + 1}/${player.stepCount}", color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
+        // Linker Block nimmt den ganzen freien Platz, damit Geräte, Akku und Uhrzeit bündig am rechten Rand stehen
+        // (vorher weight(3f, fill = false) + Spacer weight(1f): der ungenutzte Anteil blieb leer, Status rutschte zur Mitte)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(workout.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(16.dp))
-            Text(formatDuration(player.totalElapsedS), style = numberStyle(20.sp), maxLines = 1, softWrap = false)
-            player.totalRemainingS?.let { Text("  noch ${formatDuration(it)}", color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false) }
+            if (player != null) {
+                Text("Schritt ${player.stepIndex + 1}/${player.stepCount}", color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
+                Spacer(Modifier.width(16.dp))
+                Text(formatDuration(player.totalElapsedS), style = numberStyle(20.sp), maxLines = 1, softWrap = false)
+                player.totalRemainingS?.let { Text("  noch ${formatDuration(it)}", color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false) }
+            }
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
         if (devices.isSimulated) {
             simButtons()
             Spacer(Modifier.width(8.dp))
@@ -303,6 +308,8 @@ private fun TopBar(
             Spacer(Modifier.width(12.dp))
         }
         badges()
+        // Das Cockpit läuft im Vollbild ohne Statusleiste: Uhrzeit und Akkustand dezent ganz rechts
+        SystemStatus(Modifier.padding(start = 14.dp, end = 6.dp))
     }
 }
 

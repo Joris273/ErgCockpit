@@ -1,6 +1,7 @@
 package de.ergcockpit.device
 
 import android.content.Context
+import de.ergcockpit.core.engine.AccPacket
 import de.ergcockpit.core.engine.DeviceInfo
 import de.ergcockpit.core.engine.EcgPacket
 import de.ergcockpit.core.engine.HeartLink
@@ -79,6 +80,9 @@ class DeviceManager(
     val trainerData: Flow<TrainerData> = trainerLink.flatMapLatest { it?.data ?: emptyFlow() }
     val heartPackets: Flow<HeartPacket> = heartLink.flatMapLatest { it?.packets ?: emptyFlow() }
     val ecgPackets: Flow<EcgPacket> = heartLink.flatMapLatest { it?.ecg ?: emptyFlow() }
+    val accPackets: Flow<AccPacket> = heartLink.flatMapLatest { it?.acc ?: emptyFlow() }
+    val accActive: StateFlow<Boolean> = heartLink.flatMapLatest { it?.accActive ?: flowOf(false) }
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     /** letzte Messwerte für die Anzeige im Sensor-Manager */
     val lastTrainerData: StateFlow<TrainerData?> = trainerData.map<TrainerData, TrainerData?> { it }

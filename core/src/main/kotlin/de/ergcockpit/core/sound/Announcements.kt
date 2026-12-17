@@ -9,7 +9,8 @@ import de.ergcockpit.core.engine.StepPreview
  * Texte der Sprachansagen (deutsch, kurz, zum Vorlesen gebaut).
  *
  * Regeln, damit es auch bei kurzen Intervallen wie 30/15 passt:
- * - Längere Abschnitte werden 10 s vorher mit Dauer und Watt angekündigt.
+ * - Längere Abschnitte werden 10 s vorher mit Dauer und Watt angekündigt, dazu die Ziel-Trittfrequenz, wenn sie
+ *   sich ändert.
  * - Eine Serie kurzer Intervalle wird einmal vorher als Ganzes angesagt („8 mal 30 Sekunden …“); in der Serie
  *   zählt die Stimme beim Start jeder Arbeitsphase nur noch mit („Zwei“, „Drei“ … „Letzte!“), die Pausen bleiben
  *   still bis auf Gong und Einzählen.
@@ -43,7 +44,8 @@ object Announcements {
         }
         val what = target(next)
         val dur = next.durationS?.let { duration(it) }
-        val body = listOfNotNull(dur, what).joinToString(", ")
+        val cadence = next.cadenceRpm?.let { "Trittfrequenz $it" }
+        val body = listOfNotNull(dur, what, cadence).joinToString(", ")
         val head = when {
             next.rep != null && next.reps != null -> "Gleich Intervall ${next.rep} von ${next.reps}"
             next.kind == StepKind.COOLDOWN -> "Gleich Ausfahren"
