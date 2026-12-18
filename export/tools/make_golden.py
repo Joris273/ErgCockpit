@@ -43,12 +43,6 @@ import intervals_analysis as analysis  # noqa: E402
 import intervals_api  # noqa: E402
 import training_plan  # noqa: E402
 
-# Befinden im Export: Vorgabe, bis die Python-App nachgezogen hat (siehe befinden_spec.py).
-sys.path.insert(0, HERE)
-import befinden_spec  # noqa: E402
-
-befinden_spec.apply(analysis)
-
 # ---------------------------------------------------------------- feste Zeit
 
 class FrozenDate(_dt.date):

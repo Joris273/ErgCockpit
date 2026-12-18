@@ -18,9 +18,10 @@ Upload zu Intervals.icu und Strava.
 `:app:testDebugUnitTest` hängt von `:core:test` ab. Die fünf Portierungsmodule haben eigene Tests
 (`:dyn:test :report:test :plan:test :drive:test :export:test`); `:export` vergleicht zeichengenau gegen
 Golden-Dateien, die `export/tools/make_golden.py` aus der Python-Vorlage (`intervalls_abruf_final`) erzeugt.
-Übergang (18.12.2026): Das Befinden im Schnellbericht (`mdWellnessContext`, `BEFINDEN_FIELDS`) ist ErgCockpit
-voraus; beide Generatoren hängen die Python-Fassung aus `export/tools/befinden_spec.py` zur Laufzeit an die
-Vorlage, bis die Python-App sie übernommen hat (danach `apply` entfernen, Goldens müssen bitgleich bleiben).
+Das Befinden im Schnellbericht (`mdWellnessContext`, `BEFINDEN_FIELDS`) kam zuerst in ErgCockpit; die
+Python-App hat es am 18.12.2026 wörtlich übernommen (dort Commit `42525b3`), seitdem laufen beide Generatoren
+wieder ohne Laufzeit-Patch und erzeugen bitgleiche Goldens. Die frühere Vorgabe `export/tools/befinden_spec.py`
+steht nur noch in der Git-Historie (`591a790`).
 
 ## Toolchain
 

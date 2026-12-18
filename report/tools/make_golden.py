@@ -52,12 +52,6 @@ sys.modules["datetime"] = _fake_dt
 
 import intervals_analysis as ia  # noqa: E402
 
-# Befinden im Export: Vorgabe, bis die Python-App nachgezogen hat (export/tools/befinden_spec.py).
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "export", "tools"))
-import befinden_spec  # noqa: E402
-
-befinden_spec.apply(ia)
-
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "test", "resources", "golden")
 os.makedirs(OUT, exist_ok=True)
 rng = random.Random(20261215)

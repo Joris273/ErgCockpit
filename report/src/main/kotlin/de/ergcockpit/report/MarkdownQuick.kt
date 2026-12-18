@@ -12,8 +12,8 @@ data class BefindenField(val key: String, val label: String, val words: List<Str
 
 /**
  * Befinden aus der Readiness-App (intervals.icu-Wellness, 1–4, 1 = bestens), Wörter wie dort.
- * `sleepQuality` ist der Schlafscore der Uhr und gehört nicht dazu. Vorgabe für die Python-App:
- * `export/tools/befinden_spec.py`.
+ * `sleepQuality` ist der Schlafscore der Uhr und gehört nicht dazu. Gegenstück in der Python-App:
+ * `BEFINDEN_FIELDS` in intervals_analysis.py.
  */
 val BEFINDEN_FIELDS: List<BefindenField> = listOf(
     BefindenField("fatigue", "Müdigkeit", listOf("frisch", "normal", "müde", "erschöpft")),
