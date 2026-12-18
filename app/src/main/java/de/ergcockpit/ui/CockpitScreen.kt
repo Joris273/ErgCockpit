@@ -258,17 +258,22 @@ private fun TopBar(
         Column {
             Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, contentDescription = "Übersicht") }
-                if (player != null) {
-                    Text(formatDuration(player.totalElapsedS), style = numberStyle(20.sp), maxLines = 1, softWrap = false)
+                // Zeit, Schritt und Name teilen sich die Restbreite und kürzen mit „…“; Geräte, Akku und Uhrzeit
+                // bleiben immer ganz sichtbar (im Splitscreen schob die starre Schrittanzeige sie sonst über den Rand)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    if (player != null) {
+                        Text(formatDuration(player.totalElapsedS), style = numberStyle(20.sp), maxLines = 1, softWrap = false)
+                        Text(
+                            "  ${player.stepIndex + 1}/${player.stepCount}" + (player.totalRemainingS?.let { " · noch ${formatDuration(it)}" } ?: ""),
+                            color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
-                        "  ${player.stepIndex + 1}/${player.stepCount}" + (player.totalRemainingS?.let { " · noch ${formatDuration(it)}" } ?: ""),
-                        color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false,
+                        workout.name, Modifier.weight(1f).padding(start = 10.dp), color = Palette.TextDim,
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    workout.name, Modifier.weight(1f).padding(start = 10.dp), color = Palette.TextDim,
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
                 badges()
                 SystemStatus(Modifier.padding(start = 10.dp, end = 4.dp))
             }
