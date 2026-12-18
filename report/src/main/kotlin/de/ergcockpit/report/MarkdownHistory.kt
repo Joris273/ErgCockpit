@@ -516,7 +516,7 @@ fun mdWellnessSummary(wellnessMap: Map<String, Any?>?): List<String> {
 
     val md = arrayListOf(
         "\n## 🛌 Erholung & Form (Monatsmittel aus ${wellnessMap?.size ?: 0} Tagen)\n",
-        "| Monat | Tage | HRV Ø (min–max) | Ruhe-HF Ø | Schlaf Ø | Schlafscore | Stress Ø | CTL | ATL | Form (TSB) |",
+        "| Monat | Tage | HRV Ø (min–max) | Ruhe-HF Ø | Schlaf Ø | Schlafscore | Stress Ø (1–4) | CTL | ATL | Form (TSB) |",
         "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
     )
     for ((month, value) in monthly) {
@@ -526,7 +526,8 @@ fun mdWellnessSummary(wellnessMap: Map<String, Any?>?): List<String> {
         val rhr = if (entry["resting_hr_mean"] != null) RPy.fixedAny(entry["resting_hr_mean"], 0) else "-"
         val sleep = if (entry["sleep_hours_mean"] != null) "${RPy.fixedAny(entry["sleep_hours_mean"], 1)} h" else "-"
         val score = if (entry["sleep_score_mean"] != null) RPy.fixedAny(entry["sleep_score_mean"], 0) else "-"
-        val stress = if (entry["stress_mean"] != null) RPy.fixedAny(entry["stress_mean"], 0) else "-"
+        // Stress ist die Befinden-Skala 1–4 (1 = kaum): ohne Nachkommastelle würden 1,4 und 2,4 zu 1 und 2.
+        val stress = if (entry["stress_mean"] != null) RPy.fixedAny(entry["stress_mean"], 1) else "-"
         val ctl = if (entry["ctl_fitness"] != null) Py.str(entry["ctl_fitness"]) else "-"
         val atl = if (entry["atl_fatigue"] != null) Py.str(entry["atl_fatigue"]) else "-"
         val tsb = if (entry["form_tsb"] != null) Py.str(entry["form_tsb"]) else "-"

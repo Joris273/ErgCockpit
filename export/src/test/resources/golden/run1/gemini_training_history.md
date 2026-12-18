@@ -99,13 +99,13 @@
 
 ## 🛌 Erholung & Form (Monatsmittel aus 131 Tagen)
 
-| Monat | Tage | HRV Ø (min–max) | Ruhe-HF Ø | Schlaf Ø | Schlafscore | Stress Ø | CTL | ATL | Form (TSB) |
+| Monat | Tage | HRV Ø (min–max) | Ruhe-HF Ø | Schlaf Ø | Schlafscore | Stress Ø (1–4) | CTL | ATL | Form (TSB) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-08 | 25 | 62 (54–68) | 49 | 7.8 h | 80 | - | - | - | - |
 | 2026-09 | 30 | 60 (52–68) | 48 | 7.3 h | 80 | - | - | - | - |
 | 2026-10 | 31 | 60 (52–68) | 49 | 7.4 h | 80 | - | - | - | - |
 | 2026-11 | 30 | 60 (52–68) | 48 | 7.7 h | 79 | - | - | - | - |
-| 2026-12 | 15 | 55 (52–60) | 49 | 7.9 h | 82 | 1 | - | - | - |
+| 2026-12 | 15 | 55 (52–60) | 49 | 7.9 h | 82 | 1.0 | - | - | - |
 
 ### 📉 Phasen mit gesenkter HRV (4)
 
