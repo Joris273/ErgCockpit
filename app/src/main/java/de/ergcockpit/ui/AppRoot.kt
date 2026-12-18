@@ -55,6 +55,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.ergcockpit.device.DeviceManager
 import de.ergcockpit.device.hasBluetoothPermission
+import de.ergcockpit.device.hasLocalNetworkPermission
+import de.ergcockpit.device.localNetworkPermissions
 import de.ergcockpit.ride.RideController
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -119,6 +121,8 @@ fun AppRoot(externalMessages: Flow<String>) {
             needed += Manifest.permission.BLUETOOTH_SCAN
             needed += Manifest.permission.BLUETOOTH_CONNECT
         }
+        // DIRCON im WLAN (ab Android 17 eigene Berechtigung, gleiche Gruppe wie Bluetooth)
+        if (!hasLocalNetworkPermission(context)) needed += localNetworkPermissions()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

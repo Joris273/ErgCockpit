@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import de.ergcockpit.core.sound.CueSounds
 import de.ergcockpit.core.sound.Note
 import java.util.Locale
@@ -37,6 +38,7 @@ class AudioDucker(context: Context) {
         .setOnAudioFocusChangeListener { }
         .build()
     private var held = false
+    private var refusalLogged = false
     private var releaseAt = 0L
     private val release = Runnable { releaseIfDue() }
 
@@ -44,7 +46,13 @@ class AudioDucker(context: Context) {
     fun duck(durationMs: Long) = main.post {
         val until = android.os.SystemClock.uptimeMillis() + durationMs + HOLD_MS
         if (until > releaseAt) releaseAt = until
-        if (!held) held = runCatching { audio?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED }.getOrDefault(false)
+        if (!held) {
+            held = runCatching { audio?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED }.getOrDefault(false)
+            // Android 17 verweigert Audiofokus (und schaltet Töne stumm) ohne sichtbare App bzw. Vordergrunddienst
+            // mit While-in-use-Recht. Einmal je Verweigerungsfolge protokollieren, damit es auffällt.
+            if (!held && !refusalLogged) Log.w("Töne", "Audiofokus verweigert – Signale bleiben womöglich stumm")
+            refusalLogged = !held
+        }
         main.removeCallbacks(release)
         main.postAtTime(release, releaseAt)
     }

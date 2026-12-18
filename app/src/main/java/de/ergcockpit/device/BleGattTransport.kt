@@ -124,8 +124,10 @@ class BleGattTransport(private val context: Context, private val address: String
         } catch (e: IllegalArgumentException) {
             throw IOException("ungültige Geräteadresse")
         }
-        gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
-            ?: throw IOException("Verbindungsaufbau abgelehnt")
+        // Ab API 37 veraltet; der Ersatz (connectGatt mit BluetoothGattConnectionSettings) fehlt unter 37, minSdk ist 31
+        @Suppress("DEPRECATION")
+        val opened = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+        gatt = opened ?: throw IOException("Verbindungsaufbau abgelehnt")
         val status = withTimeoutOrNull(if (scanned != null) CONNECT_TIMEOUT_MS else BLIND_CONNECT_TIMEOUT_MS) { link.await() }
             ?: throw IOException(if (scanned != null) "Gerät gefunden, aber nicht erreichbar" else "Gerät nicht erreichbar (sendet nicht)")
         if (status != BluetoothGatt.GATT_SUCCESS) throw IOException("Verbindung fehlgeschlagen (Status $status)")

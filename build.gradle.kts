@@ -1,6 +1,8 @@
+// AGP 9 bringt Kotlin selbst mit (eingebautes Kotlin); das Plugin org.jetbrains.kotlin.android entfällt. Die
+// JVM-Module legen KGP aus libs.versions.toml auf den Klassenpfad, und das eingebaute Kotlin nutzt dann diese
+// (höhere) Version statt der von AGP mitgebrachten. Compose-, Serialisierungs- und KSP-Plugin passen dazu.
 plugins {
     alias(libs.plugins.android.application) apply false
-    alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false

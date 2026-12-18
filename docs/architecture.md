@@ -21,8 +21,19 @@ Golden-Dateien, die `export/tools/make_golden.py` aus der Python-Vorlage (`inter
 
 ## Toolchain
 
-Gradle 8.14.3 (Wrapper; 9.x ist mit AGP 8.12 unverträglich), AGP 8.12.1, Kotlin 2.2.20, KSP 2.2.20-2.0.4, JDK 17.
-compileSdk 36, targetSdk 35 (36 würde auf Tablets die Querformat-Sperre aufheben), minSdk 31.
+Gradle 9.9.4 (Wrapper), AGP 9.5.3 mit eingebautem Kotlin (kein `org.jetbrains.kotlin.android`-Plugin mehr),
+Kotlin 2.2.20, KSP 2.3.6, JDK 17. AGP bringt KGP 2.2.10 mit; die JVM-Module (`kotlin.jvm`) heben es auf 2.2.20,
+das auch das eingebaute Kotlin der App nutzt (`buildEnvironment`: `2.2.10 -> 2.2.20`). KSP 2.2.x verweigert das
+eingebaute Kotlin, KSP 2.3.x ist von der Kotlin-Version entkoppelt. Das Kotlin-JVM-Ziel folgt
+`compileOptions.targetCompatibility`.
+compileSdk 37, targetSdk 37, minSdk 31. Ab targetSdk 36 ignoriert Android auf Bildschirmen ab 600 dp Ausrichtungs-
+und Größensperren: Cockpit muss hoch, quer und im Splitscreen tragen (schmale Kopfzeile kürzt den Schritttext).
+Android 17 (target 37): `ACCESS_LOCAL_NETWORK` für DIRCON (TCP + mDNS) als Laufzeitrecht (`Discovery.kt`);
+Audiofokus und Töne brauchen eine sichtbare App oder den RideService (While-in-use) – Verweigerung wird unter dem
+Logtag „Töne“ einmal protokolliert.
+`gradle.properties`: `android.r8.strictFullModeForKeepRules=false` (Room `*_Impl` per Reflexion; erst entfernen,
+wenn ein Release am Gerät die Fahrtenliste zeigt). Der Release-Buildtyp hat keine Signatur; für Gerätetests wird
+die APK mit dem Debug-Schlüssel nachsigniert (gleiches Zertifikat → `install -r` ohne Datenverlust).
 Build-Ausgaben: `%LOCALAPPDATA%\ErgCockpit\build\<modul>` (Schalter `-PbuildInProject` hält sie im Projekt).
 Bibliotheken: Compose BOM 2025.08.00, Room 2.8.4, Koin 4.1.1, DataStore 1.1.7, OkHttp 4.12.0,
 kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.

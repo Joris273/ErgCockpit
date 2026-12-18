@@ -1,8 +1,6 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
+    // Kotlin kommt mit AGP 9 eingebaut (kein org.jetbrains.kotlin.android mehr)
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
@@ -26,12 +24,14 @@ fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\
 
 android {
     namespace = "de.ergcockpit"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "de.ergcockpit"
         minSdk = 31
-        targetSdk = 35
+        // Ab 36 ignoriert Android auf großen Bildschirmen (≥ 600 dp) Ausrichtungs- und Größensperren;
+        // das Cockpit hat dafür eigene Layouts für hoch, quer und Splitscreen.
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "DRIVE_CLIENT_ID", quoted(driveClient.first))
@@ -50,12 +50,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_17)
-        }
-    }
+    // Das Kotlin-JVM-Ziel folgt mit eingebautem Kotlin (AGP 9) automatisch compileOptions.targetCompatibility.
 
     buildFeatures {
         compose = true

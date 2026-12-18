@@ -50,6 +50,8 @@ import de.ergcockpit.device.BleScanner
 import de.ergcockpit.device.DeviceManager
 import de.ergcockpit.device.DirconDiscovery
 import de.ergcockpit.device.hasBluetoothPermission
+import de.ergcockpit.device.hasLocalNetworkPermission
+import de.ergcockpit.device.localNetworkPermissions
 import de.ergcockpit.ride.RideController
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -102,6 +104,15 @@ fun SensorsScreen(notify: (String) -> Unit) {
             scanner.start()?.let(notify)
         } else {
             notify("Ohne Bluetooth-Berechtigung sind nur Simulator und DIRCON nutzbar")
+        }
+    }
+    // DIRCON: ab Android 17 Zugriff aufs lokale Netz erst nach Erlaubnis, danach direkt suchen
+    val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (hasLocalNetworkPermission(context)) {
+            devices.connectAll()
+            dircon.start()
+        } else {
+            notify("Ohne Zugriff auf das lokale Netz ist DIRCON (Trainer per WLAN) nicht nutzbar")
         }
     }
     DisposableEffect(Unit) {
@@ -249,7 +260,9 @@ fun SensorsScreen(notify: (String) -> Unit) {
                 if (dirconSearching) {
                     TextButton(onClick = { dircon.stop() }) { Text("Stopp") }
                 } else {
-                    OutlinedButton(onClick = { dircon.start() }) { Text("Im WLAN suchen") }
+                    OutlinedButton(onClick = {
+                        if (hasLocalNetworkPermission(context)) dircon.start() else localNetwork.launch(localNetworkPermissions())
+                    }) { Text("Im WLAN suchen") }
                 }
             }
             for (service in dirconFound) {

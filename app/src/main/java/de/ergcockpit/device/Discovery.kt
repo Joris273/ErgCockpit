@@ -1,19 +1,37 @@
 package de.ergcockpit.device
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import de.ergcockpit.core.protocol.BleUuids
 import de.ergcockpit.core.protocol.DirconCodec
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+
+/** Ab Android 17 (API 37) sperrt das System den Zugriff aufs lokale Netz ohne eigene Berechtigung. */
+private const val LOCAL_NETWORK_SDK = 37
+
+/**
+ * Berechtigungen für DIRCON (TCP zum Trainer im WLAN, mDNS-Suche): ab Android 17 `ACCESS_LOCAL_NETWORK`
+ * (Gruppe „Geräte in der Nähe“ wie Bluetooth), vorher keine. Fehlt sie, laufen Verbindungen still in eine
+ * Zeitüberschreitung.
+ */
+fun localNetworkPermissions(): Array<String> =
+    if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_SDK) arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK) else emptyArray()
+
+/** `true`, wenn die App Geräte im lokalen Netz erreichen darf. */
+fun hasLocalNetworkPermission(context: Context): Boolean =
+    localNetworkPermissions().all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
 /** Ein bei der Suche gefundenes Bluetooth-Gerät. */
 data class FoundDevice(
