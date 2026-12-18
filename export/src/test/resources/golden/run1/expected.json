@@ -706,7 +706,12 @@
           "sleep_score": 89,
           "resting_hr": 50,
           "hrv": 58.4,
-          "steps": 10789
+          "stress": 1.0,
+          "steps": 10789,
+          "soreness": 3,
+          "fatigue": 2,
+          "mood": 2,
+          "motivation": 3
         },
         "deep_analysis": {
           "power_curve": {
@@ -1140,7 +1145,12 @@
           "sleep_score": 89,
           "resting_hr": 50,
           "hrv": 58.4,
-          "steps": 10789
+          "stress": 1.0,
+          "steps": 10789,
+          "soreness": 3,
+          "fatigue": 2,
+          "mood": 2,
+          "motivation": 3
         },
         "deep_analysis": {
           "power_curve": {
@@ -1493,7 +1503,9 @@
           "sleep_score": 88,
           "resting_hr": 49,
           "hrv": 56.9,
-          "steps": 10578
+          "steps": 10578,
+          "fatigue": 1,
+          "mood": 1
         },
         "deep_analysis": {
           "analysis_basis": "pace",
@@ -3526,14 +3538,21 @@
         "sleep_score": 88,
         "resting_hr": 49,
         "hrv": 56.9,
-        "steps": 10578
+        "steps": 10578,
+        "fatigue": 1,
+        "mood": 1
       },
       "2026-12-14": {
         "sleep_hours": 7.99,
         "sleep_score": 89,
         "resting_hr": 50,
         "hrv": 58.4,
-        "steps": 10789
+        "stress": 1.0,
+        "steps": 10789,
+        "soreness": 3,
+        "fatigue": 2,
+        "mood": 2,
+        "motivation": 3
       },
       "2026-12-15": {
         "sleep_hours": 7.0,

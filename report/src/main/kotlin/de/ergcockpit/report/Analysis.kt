@@ -77,7 +77,7 @@ object Analysis {
 
     fun extractWellness(rec: Map<String, Any?>): LinkedHashMap<String, Any?> = de.ergcockpit.report.extractWellness(rec)
 
-    fun wellnessScaleText(field: String, value: Any?): String = de.ergcockpit.report.wellnessScaleText(field, value)
+    fun befindenText(field: String, value: Any?): String = de.ergcockpit.report.befindenText(field, value)
 
     fun fmtNumber(value: Any?, spec: String = ".1f", suffix: String = "", empty: String = "-"): String =
         de.ergcockpit.report.fmtNumber(value, spec, suffix, empty)

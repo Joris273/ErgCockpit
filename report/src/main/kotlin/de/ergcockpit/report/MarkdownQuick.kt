@@ -7,18 +7,73 @@ import java.time.format.DateTimeFormatter
 
 // Quick-Export, Detailarchiv und Einheiten-Blöcke (intervals_analysis.py Zeilen 2547–3333).
 
-/** Wertetexte der subjektiven Wellness-Skalen (Intervals.icu: 1–4). */
-val WELLNESS_SCALES: Map<String, Map<Int, String>> = mapOf(
-    "fatigue" to mapOf(1 to "gering", 2 to "mittel", 3 to "hoch", 4 to "extrem"),
-    "soreness" to mapOf(1 to "gering", 2 to "mittel", 3 to "hoch", 4 to "extrem"),
+/** Ein Befindensfeld der Readiness-App: Wellness-Schlüssel, Spaltentitel, Wörter für 1–4. */
+data class BefindenField(val key: String, val label: String, val words: List<String>)
+
+/**
+ * Befinden aus der Readiness-App (intervals.icu-Wellness, 1–4, 1 = bestens), Wörter wie dort.
+ * `sleepQuality` ist der Schlafscore der Uhr und gehört nicht dazu. Vorgabe für die Python-App:
+ * `export/tools/befinden_spec.py`.
+ */
+val BEFINDEN_FIELDS: List<BefindenField> = listOf(
+    BefindenField("fatigue", "Müdigkeit", listOf("frisch", "normal", "müde", "erschöpft")),
+    BefindenField("soreness", "Muskelkater", listOf("keiner", "leicht", "deutlich", "stark")),
+    BefindenField("stress", "Stress", listOf("kaum", "normal", "hoch", "sehr hoch")),
+    BefindenField("mood", "Stimmung", listOf("sehr gut", "gut", "mäßig", "schlecht")),
+    BefindenField("motivation", "Motivation", listOf("sehr hoch", "hoch", "mittel", "gering")),
+    BefindenField("injury", "Beschwerden", listOf("keine", "leicht", "deutlich", "verletzt")),
 )
 
-/** „2/4 (mittel)“ — Rohwert plus Bedeutung; Unbekanntes nur als Rohwert. */
-fun wellnessScaleText(field: String, value: Any?): String {
-    val n = if (Py.isNum(value)) Py.num(value)!! else null
-    val key = if (n != null && n == Math.floor(n)) n.toInt() else null
-    val label = if (key != null) WELLNESS_SCALES[field]?.get(key) else null
-    return if (label != null) "${Py.str(value)}/4 ($label)" else Py.str(value)
+/** „2 – normal“: Wert und Wort; alles außerhalb von 1–4 nur als Rohwert. */
+fun befindenText(field: String, value: Any?): String {
+    val words = BEFINDEN_FIELDS.firstOrNull { it.key == field }?.words
+    val n = Py.num(value)
+    if (words != null && n != null && n == Math.floor(n) && n >= 1.0 && n <= 4.0) {
+        return "${n.toInt()} – ${words[n.toInt() - 1]}"
+    }
+    return Py.str(value)
+}
+
+/**
+ * Tabelle „Erholungs- & Form-Kontext“ für die Tage rund um die exportierten Einheiten.
+ * Befinden steht nur in Spalten, die im Fenster mindestens einen Wert haben; leere Tage zeigen „-“.
+ * Die Skala steht einmal unter der Tabelle, nur wenn Befinden vorkommt.
+ */
+fun mdWellnessContext(wellnessMap: Map<String, Any?>, sortedActivities: List<Map<String, Any?>>): List<String> {
+    val sortedWellness = wellnessWindow(wellnessMap, sortedActivities)
+    val fields = BEFINDEN_FIELDS.filter { f -> sortedWellness.any { (_, w) -> w[f.key] != null } }
+    val head = listOf("Datum", "Gewicht", "Schlaf", "HRV", "Ruhe-HF", "SpO2", "CTL (Fitness)", "ATL (Ermüdung)",
+        "Form (TSB)") + fields.map { it.label } + listOf("Notiz")
+    val md = arrayListOf(
+        "## 🛌 Erholungs- & Form-Kontext (${sortedWellness.size} Tage)",
+        "| " + head.joinToString(" | ") + " |",
+        "|" + " :--- |".repeat(head.size),
+    )
+
+    for ((d, w) in sortedWellness) {
+        val slVal = w["sleep_hours"]
+        val score = w["sleep_score"]
+        val sl = if (slVal != null) {
+            if (score != null) "${Py.str(slVal)}h (Score ${Py.str(score)})" else "${Py.str(slVal)}h"
+        } else "-"
+        val spo2 = if (w["spO2"] != null) "${Py.str(w["spO2"])}%" else "-"
+        val cells = arrayListOf(d, formatDayWeight(w), sl, strDefault(w, "hrv", "-"), strDefault(w, "resting_hr", "-"), spo2,
+            strDefault(w, "ctl_fitness", "-"), strDefault(w, "atl_fatigue", "-"), strDefault(w, "form_tsb", "-"))
+        fields.forEach { f -> cells.add(if (w[f.key] != null) befindenText(f.key, w[f.key]) else "-") }
+        val notes = ArrayList<String>()
+        if (w["readiness"] != null) notes.add("Readiness: ${Py.str(w["readiness"])}")
+        if (Py.truthy(w["comments"])) notes.add(Py.str(w["comments"]))
+        cells.add(if (notes.isNotEmpty()) notes.joinToString("; ") else "-")
+        md.add("| " + cells.joinToString(" | ") + " |")
+    }
+
+    if (fields.isNotEmpty()) {
+        md.add("")
+        md.add("Befinden = Selbsteinschätzung 1–4, 1 = bestens: " +
+            fields.joinToString("; ") { "${it.label} ${it.words.joinToString("/")}" })
+    }
+    md.add("\n---\n")
+    return md
 }
 
 /** `str(m.get(key, default))`: Default nur bei fehlendem Schlüssel, sonst Python-Text (auch „None“). */
@@ -838,37 +893,7 @@ fun buildQuickMarkdown(
     if (sorted.size > 1) md.addAll(mdMultiActivitySummary(sorted))
 
     // 4. Erholungs- & Form-Kontext (Tagesverlauf rund um die exportierten Einheiten)
-    if (!wellnessMap.isNullOrEmpty()) {
-        val sortedWellness = wellnessWindow(wellnessMap, sorted)
-        md.add("## 🛌 Erholungs- & Form-Kontext (${sortedWellness.size} Tage)")
-        md.add("| Datum | Gewicht | Schlaf | HRV | Ruhe-HF | SpO2 | Stress | CTL (Fitness) | ATL (Ermüdung) | Form (TSB) | Befinden / Notiz |")
-        md.add("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
-
-        for ((d, w) in sortedWellness) {
-            val slVal = w["sleep_hours"]
-            val score = w["sleep_score"]
-            val sl = if (slVal != null) {
-                if (score != null) "${Py.str(slVal)}h (Score ${Py.str(score)})" else "${Py.str(slVal)}h"
-            } else "-"
-            val hrv = strDefault(w, "hrv", "-")
-            val rhr = strDefault(w, "resting_hr", "-")
-            val spo2 = if (w["spO2"] != null) "${Py.str(w["spO2"])}%" else "-"
-            val stress = strDefault(w, "stress", "-")
-            val ctl = strDefault(w, "ctl_fitness", "-")
-            val atl = strDefault(w, "atl_fatigue", "-")
-            val tsb = strDefault(w, "form_tsb", "-")
-
-            val notes = ArrayList<String>()
-            if (w["readiness"] != null) notes.add("Readiness: ${Py.str(w["readiness"])}")
-            if (Py.truthy(w["fatigue"])) notes.add("Ermüdung: ${wellnessScaleText("fatigue", w["fatigue"])}")
-            if (Py.truthy(w["soreness"])) notes.add("Muskelkater: ${wellnessScaleText("soreness", w["soreness"])}")
-            if (Py.truthy(w["comments"])) notes.add(Py.str(w["comments"]))
-            val befinden = if (notes.isNotEmpty()) notes.joinToString("; ") else "-"
-
-            md.add("| $d | ${formatDayWeight(w)} | $sl | $hrv | $rhr | $spo2 | $stress | $ctl | $atl | $tsb | $befinden |")
-        }
-        md.add("\n---\n")
-    }
+    if (!wellnessMap.isNullOrEmpty()) md.addAll(mdWellnessContext(wellnessMap, sorted))
 
     // 5. Detaillierte Einheiten-Analysen
     for ((idx, act) in sorted.withIndex()) {

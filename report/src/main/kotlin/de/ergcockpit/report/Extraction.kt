@@ -47,6 +47,7 @@ fun extractWellness(rec: Map<String, Any?>): LinkedHashMap<String, Any?> {
     put("fatigue", RPy.safeInt(rec["fatigue"]))
     put("mood", RPy.safeInt(rec["mood"]))
     put("motivation", RPy.safeInt(rec["motivation"]))
+    put("injury", RPy.safeInt(rec["injury"]))
 
     val ctl = RPy.safeFloat(rec["ctl"])
     val atl = RPy.safeFloat(rec["atl"])

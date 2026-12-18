@@ -43,6 +43,12 @@ import intervals_analysis as analysis  # noqa: E402
 import intervals_api  # noqa: E402
 import training_plan  # noqa: E402
 
+# Befinden im Export: Vorgabe, bis die Python-App nachgezogen hat (siehe befinden_spec.py).
+sys.path.insert(0, HERE)
+import befinden_spec  # noqa: E402
+
+befinden_spec.apply(analysis)
+
 # ---------------------------------------------------------------- feste Zeit
 
 class FrozenDate(_dt.date):
@@ -147,6 +153,9 @@ for _i in range(-130, 1):
         "weight": round(72.5 + 0.1 * math.sin(_i / 9.0), 1) if _i % 3 == 0 else None,
         "vo2max": 54.0 if _i % 30 == 0 else None,
     })
+# Befinden (synthetisch, Readiness-App 1–4) nur an zwei Tagen und ohne `injury` → keine Spalte Beschwerden.
+WELLNESS[-2].update({"fatigue": 2, "soreness": 3, "stress": 1, "mood": 2, "motivation": 3})
+WELLNESS[-3].update({"fatigue": 1, "mood": 1})
 
 # (id, name, type, start, moving_time, distance, training_load)
 ACTIVITY_ROWS = [

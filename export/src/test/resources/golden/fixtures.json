@@ -1377,7 +1377,9 @@
       "hrv": 56.9,
       "steps": 10578,
       "weight": null,
-      "vo2max": null
+      "vo2max": null,
+      "fatigue": 1,
+      "mood": 1
      },
      {
       "id": "2026-12-14",
@@ -1387,7 +1389,12 @@
       "hrv": 58.4,
       "steps": 10789,
       "weight": null,
-      "vo2max": null
+      "vo2max": null,
+      "fatigue": 2,
+      "soreness": 3,
+      "stress": 1,
+      "mood": 2,
+      "motivation": 3
      },
      {
       "id": "2026-12-15",

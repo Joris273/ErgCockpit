@@ -230,7 +230,7 @@ internal object Calls {
         "build_reference_context" -> Analysis.buildReferenceContext(mp(a[0]), mps(a[1]), asInt(a[2]))
         "build_weight_progression" -> Analysis.buildWeightProgression(mps(a[0]), mp(a[1]))
         "form_before" -> Analysis.formBefore(mp(a[0])!!, mp(a[1]))
-        "wellness_scale_text" -> Analysis.wellnessScaleText(a[0] as String, a[1])
+        "befinden_text" -> Analysis.befindenText(a[0] as String, a[1])
         "sweet_spot_range_text" -> Analysis.sweetSpotRangeText(mp(a[0]), a[1])
         "fmt_pace" -> fmtPace(a[0])
         "fmt_day_weight" -> formatDayWeight(mp(a[0]))

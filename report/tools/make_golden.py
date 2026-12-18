@@ -52,6 +52,12 @@ sys.modules["datetime"] = _fake_dt
 
 import intervals_analysis as ia  # noqa: E402
 
+# Befinden im Export: Vorgabe, bis die Python-App nachgezogen hat (export/tools/befinden_spec.py).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "export", "tools"))
+import befinden_spec  # noqa: E402
+
+befinden_spec.apply(ia)
+
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "test", "resources", "golden")
 os.makedirs(OUT, exist_ok=True)
 rng = random.Random(20261215)
@@ -142,6 +148,13 @@ def make_wellness():
         if k % 30 == 0:
             rec["vo2max"] = 52.5
         wellness[day.isoformat()] = rec
+    # Befinden der Readiness-App: `stress` ist in intervals.icu die subjektive Skala 1–4 (die Werte
+    # 15–45 oben waren eine falsche Annahme), dazu `injury`. Eigener Zufallsstrom, damit alle
+    # übrigen Reihen gleich bleiben.
+    brng = random.Random(20261218)
+    for k, rec in enumerate(wellness.values()):
+        rec["stress"] = brng.randint(1, 4) if k % 3 == 0 else None
+        rec["injury"] = brng.randint(1, 4) if k % 8 == 0 else None
     return wellness
 
 
@@ -407,9 +420,14 @@ def main():
     add("build_weight_progression", activities, wellness)
     add("form_before", activities[5], wellness)
     add("form_before", activities[0], {})
-    add("wellness_scale_text", "fatigue", 2)
-    add("wellness_scale_text", "soreness", 4.0)
-    add("wellness_scale_text", "fatigue", 9)
+    add("befinden_text", "fatigue", 2)
+    add("befinden_text", "soreness", 4.0)
+    add("befinden_text", "stress", 1.0)
+    add("befinden_text", "injury", 4)
+    add("befinden_text", "motivation", 3)
+    add("befinden_text", "fatigue", 9)
+    add("befinden_text", "mood", 2.5)
+    add("befinden_text", "sleep_quality", 2)
     add("sweet_spot_range_text", {"sweet_spot_pct": [84, 97]}, 262)
     add("sweet_spot_range_text", None, None)
     add("fmt_pace", 300)
