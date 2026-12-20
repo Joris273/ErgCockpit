@@ -255,6 +255,7 @@ class RideEngineTest {
         )
         assertEquals(listOf(2L, 3L, 4L, 5L), engine.markers.map { it.timeMs })
         assertEquals(4, engine.currentState().markerCount)
+        assertEquals(engine.markers, engine.export().markers)
     }
 
     @Test

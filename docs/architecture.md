@@ -58,7 +58,7 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | `link` | `GattTransport` (Schnittstelle), `GattLink` (Reconnect-Schleife), `FtmsTrainerLink`, `GattHeartLink`, `DirconTransport` |
 | `engine` | `RideEngine` (1-Hz-`tick`; α1 vorläufig → `RideState` + `DfaGuard`, final → Samples nachgetragen; `mark()` + `RideMarker`/`MarkerKind` Seufzer/Atem anhalten/Trinken/Metronom an-aus), `RideState`, `TrainerLink`/`HeartLink`, `Alpha1Final` (Vollrechnung aus der FIT-Schlagfolge: sortiert, ≤ letztes Sample, gültig, ganze ms; `WindowLookup` hält einen Fensterwert `holdSeconds`) |
 | `ecg` | Ringpuffer, Snapshot-Auslöser mit Rate-Limit |
-| `fit` | `FitExporter` (record, hrv auf ganze ms, lap, session, Developer-Felder `Alpha1` (final robust, leer bei ungültig), `RespRate`), `FitRrReader` (hrv → ms) |
+| `fit` | `FitExporter` (record, hrv auf ganze ms, lap, session, Developer-Felder #0 `Alpha1` (final robust, leer bei ungültig), #2 `RespRate`, #3 `Alpha1Quality` uint8 0/1/2; #1 frei (früher Artifacts); Marken als `event` user_marker/marker, `data` = `MarkerKind.code`, Pausen-Marken zwischen Timer-Stopp und -Start), `FitRrReader` (hrv → ms), `FitMarkerReader` (Marken zurück, Sekundenauflösung) |
 | `sim` | `SimTrainer`, `SimHeart` (`FractionalNoise`), `SimChest` (Brustkorb: Schwerkraft + Atmung + Tretbewegung, 50 Hz), Artefakt-Injektion |
 
 ## Pakete in `:app` (`de.ergcockpit`)

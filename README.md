@@ -123,8 +123,10 @@ bleiben beide Kopien erhalten.
    in die App zurück.
 3. „Nach der Fahrt automatisch hochladen“ einschalten. Die Basis-URL der API ist einstellbar.
 
-Strava zeigt die Entwicklerfelder (DFA α1, Artefakte) nicht an; sie stehen in der FIT-Datei und werden von
-Intervals.icu ausgewertet.
+Strava zeigt die Entwicklerfelder nicht an; sie stehen in der FIT-Datei und werden von Intervals.icu
+ausgewertet: `Alpha1` (finaler robuster Wert, leer bei „ungültig“), `Alpha1Quality` (0 = ungültig,
+1 = eingeschränkt, 2 = gut) und `RespRate`. Die Marken stehen als FIT-Ereignisse `user_marker` mit dem
+Markencode im Feld `data` (1 Seufzer, 2 Atem anhalten, 3 Trinken, 4 Metronom an, 5 Metronom aus).
 
 ### HyperOS: Aufzeichnung im Hintergrund
 Die App meldet auf der Startseite, wenn die Akku-Optimierung noch aktiv ist, und führt direkt zur

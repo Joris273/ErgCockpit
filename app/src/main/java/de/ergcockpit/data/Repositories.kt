@@ -97,6 +97,7 @@ class StoredRide(
         ftpW = session.ftpW,
         virtualActivity = session.virtualActivity,
         appVersion = BuildConfig.VERSION_CODE,
+        markers = markers,
     )
 }
 

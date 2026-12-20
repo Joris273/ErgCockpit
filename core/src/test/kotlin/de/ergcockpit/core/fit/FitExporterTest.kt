@@ -3,6 +3,7 @@ package de.ergcockpit.core.fit
 import com.garmin.fit.Decode
 import com.garmin.fit.DeveloperDataIdMesg
 import com.garmin.fit.DeveloperDataIdMesgListener
+import com.garmin.fit.Event
 import com.garmin.fit.EventMesg
 import com.garmin.fit.EventMesgListener
 import com.garmin.fit.EventType
@@ -25,9 +26,12 @@ import com.garmin.fit.Sport
 import com.garmin.fit.SubSport
 import de.ergcockpit.core.dsp.ArtifactType
 import de.ergcockpit.core.dsp.RrBeat
+import de.ergcockpit.core.dsp.robust.Alpha1Quality
 import de.ergcockpit.core.dsp.robust.RobustDfa
 import de.ergcockpit.core.engine.Alpha1Final
 import de.ergcockpit.core.engine.LapMark
+import de.ergcockpit.core.engine.MarkerKind
+import de.ergcockpit.core.engine.RideMarker
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideSummary
 import de.ergcockpit.core.physics.SpeedModel
@@ -72,6 +76,9 @@ class DecodedFit(file: File) {
     /** Wert eines Developer-Felds in einem Record oder `null`. */
     fun developerValue(record: RecordMesg, name: String): Float? =
         record.developerFields.firstOrNull { it.name == name }?.floatValue
+
+    fun quality(record: RecordMesg): Int? =
+        record.developerFields.firstOrNull { it.name == DevFields.ALPHA1_QUALITY }?.shortValue?.toInt()
 }
 
 /** Unabhängige Prüfung von Kopf und Prüfsumme nach der FIT-Spezifikation (ohne das SDK). */
@@ -129,7 +136,14 @@ class FitExporterTest {
             samples += RideSample(
                 timeMs = wall, elapsedS = s, powerW = power, heartRate = hr, cadence = if (s % 100 == 0) 0 else 90,
                 speedMs = model.speed, distanceM = model.distance, targetW = power, baseTargetW = power,
-                alpha1 = if (s >= 120) 1.0 - s / 3000.0 else null,
+                // 300..309: Fenster ungültig → Alpha1 leer, Qualität 0
+                alpha1 = if (s >= 120 && s !in 300..309) 1.0 - s / 3000.0 else null,
+                alpha1Quality = when {
+                    s < 120 -> null
+                    s in 300..309 -> Alpha1Quality.INVALID
+                    s < 600 -> Alpha1Quality.LIMITED
+                    else -> Alpha1Quality.GOOD
+                },
                 respiration = if (s >= 180) 22.5 else null,
                 stepIndex = if (s <= 600) 0 else 1,
                 lapIndex = when { s <= 600 -> 0; s <= 900 -> 1; else -> 2 },
@@ -140,7 +154,37 @@ class FitExporterTest {
             LapMark(1, 600, "Tempo", manual = false, stepIndex = 1),
             LapMark(2, 900, "Runde", manual = true, stepIndex = 1),
         )
-        return RideExport("Testfahrt", samples, beats, laps, ftpW = 250)
+        return RideExport("Testfahrt", samples, beats, laps, ftpW = 250, markers = markers)
+    }
+
+    /** Marken in zufälliger Reihenfolge, eine mitten in der Pause, eine auf dem letzten Sample. */
+    private val markers = listOf(
+        RideMarker(startMs + 400_000, MarkerKind.METRONOME_ON),
+        RideMarker(startMs + 30_500, MarkerKind.SIGH),
+        RideMarker(startMs + 630_000, MarkerKind.DRINK),
+        RideMarker(startMs + 700_000, MarkerKind.METRONOME_OFF),
+        RideMarker(startMs + 1_260_000, MarkerKind.BREATH_HOLD),
+    )
+
+    @Test
+    fun `Marken kommen als FIT-Ereignisse zurueck`() {
+        val file = temp.newFile("marken.fit")
+        FitExporter.write(file, ride())
+        // FIT-Zeitstempel haben ganze Sekunden
+        val expected = markers.sortedBy { it.timeMs }.map { it.copy(timeMs = it.timeMs / 1000 * 1000) }
+        assertEquals(expected, FitMarkerReader.read(file))
+
+        val fit = DecodedFit(file)
+        assertTrue(fit.integrityOk)
+        val markerEvents = fit.events.filter { it.event == Event.USER_MARKER }
+        assertEquals(5, markerEvents.size)
+        assertTrue(markerEvents.all { it.eventType == EventType.MARKER })
+        assertEquals(expected.map { it.kind.code.toLong() }, markerEvents.map { it.data })
+        // alle Ereignisse in Zeitreihenfolge, die Marken liegen zwischen Timer-Start und Timer-Stopp
+        val eventTimes = fit.events.map { it.timestamp.timestamp }
+        assertTrue(eventTimes.zipWithNext().all { (a, b) -> b >= a })
+        assertEquals(Event.TIMER, fit.events.first().event)
+        assertEquals(Event.TIMER, fit.events.last().event)
     }
 
     @Test
@@ -194,21 +238,34 @@ class FitExporterTest {
         assertEquals(0.toShort(), devId.developerDataIndex)
         assertEquals(16, devId.numApplicationId)
         assertEquals(DevFields.APPLICATION_ID.toList(), devId.applicationId.map { it.toByte() })
-        assertEquals(2, fit.fieldDescriptions.size)
+        assertEquals(listOf("Alpha1", "RespRate", "Alpha1Quality"), fit.fieldDescriptions.map { it.getFieldName(0) })
         val alphaDesc = fit.fieldDescriptions.first { it.getFieldName(0) == "Alpha1" }
         assertEquals(FitBaseType.FLOAT32, alphaDesc.fitBaseTypeId)
         assertEquals(0.toShort(), alphaDesc.developerDataIndex)
         assertEquals(DevFields.ALPHA1_NUM, alphaDesc.fieldDefinitionNumber)
+        val qualityDesc = fit.fieldDescriptions.first { it.getFieldName(0) == "Alpha1Quality" }
+        assertEquals(FitBaseType.UINT8, qualityDesc.fitBaseTypeId)
+        assertEquals(DevFields.ALPHA1_QUALITY_NUM, qualityDesc.fieldDefinitionNumber)
         assertNull(fit.fieldDescriptions.firstOrNull { it.getFieldName(0) == "Artifacts" })
-        assertNotNull(fit.fieldDescriptions.firstOrNull { it.getFieldName(0) == "RespRate" })
 
         // Developer-Felder in den Records
         assertNull(fit.developerValue(fit.records[50], "Alpha1"))
+        assertNull(fit.quality(fit.records[50]))
         val late = fit.records[999]
         assertEquals(1.0 - 1000 / 3000.0, fit.developerValue(late, "Alpha1")!!.toDouble(), 1e-5)
+        assertEquals(2, fit.quality(late))
+        assertEquals(1, fit.quality(fit.records[199]))
         assertEquals(22.5, fit.developerValue(late, "RespRate")!!.toDouble(), 1e-5)
         assertEquals(22.5, late.enhancedRespirationRate.toDouble(), 0.01)
-        assertEquals(1200 - 119, fit.records.count { fit.developerValue(it, "Alpha1") != null })
+        // ungültige Fenster: Qualität 0, Alpha1 leer
+        val invalid = fit.records.subList(299, 309)
+        assertTrue(invalid.all { fit.quality(it) == 0 && fit.developerValue(it, "Alpha1") == null })
+        assertEquals(1200 - 119 - 10, fit.records.count { fit.developerValue(it, "Alpha1") != null })
+        assertEquals(1200 - 119, fit.records.count { fit.quality(it) != null })
+        // Qualität und Wert stimmen mit den Samples überein
+        for ((record, sample) in fit.records.zip(ride.samples)) {
+            assertEquals(sample.alpha1Quality?.code, fit.quality(record))
+        }
 
         // hrv: alle Roh-Intervalle in Reihenfolge, höchstens fünf je Nachricht, Artefakt unverändert
         assertTrue(fit.hrv.all { it.numTime in 1..5 })
@@ -258,7 +315,7 @@ class FitExporterTest {
         // Timer-Ereignisse: Start, Stopp/Start um die Pause, Stopp am Ende
         assertEquals(
             listOf(EventType.START, EventType.STOP_ALL, EventType.START, EventType.STOP_ALL),
-            fit.events.map { it.eventType },
+            fit.events.filter { it.event == Event.TIMER }.map { it.eventType },
         )
     }
 

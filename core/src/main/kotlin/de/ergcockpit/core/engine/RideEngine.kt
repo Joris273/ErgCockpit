@@ -932,6 +932,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             ftpW = config.athlete.ftpW,
             virtualActivity = virtualActivity,
             appVersion = appVersion,
+            markers = _markers.toList(),
         )
 
     companion object {

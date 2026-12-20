@@ -28,6 +28,7 @@ import com.garmin.fit.SubSport
 import de.ergcockpit.core.dsp.RrBeat
 import de.ergcockpit.core.engine.LapMark
 import de.ergcockpit.core.engine.RangeStats
+import de.ergcockpit.core.engine.RideMarker
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideSummary
 import java.io.File
@@ -42,14 +43,21 @@ import kotlin.math.roundToInt
  * ([de.ergcockpit.core.engine.Alpha1Final]), bei Qualität „ungültig“ bleibt das Feld leer.
  * Für die Atemfrequenz gibt es keinen belegten Entwicklerfeld-Namen; sie steht
  * deshalb zusätzlich im nativen FIT-Feld `enhanced_respiration_rate`.
+ * `Alpha1Quality` (uint8) trägt die Güte des Fensters: 0 = ungültig, 1 = eingeschränkt, 2 = gut
+ * ([de.ergcockpit.core.dsp.robust.Alpha1Quality.code]); es steht in jedem Record, für den ein Fenster existiert.
  * Feldnummer 1 (früher `Artifacts`) bleibt frei.
+ *
+ * Ereignismarken stehen als `event` mit event = user_marker, event_type = marker und
+ * data = [de.ergcockpit.core.engine.MarkerKind.code] in der Datei ([FitMarkerReader] liest sie zurück).
  */
 object DevFields {
     const val ALPHA1 = "Alpha1"
+    const val ALPHA1_QUALITY = "Alpha1Quality"
     const val RESPIRATION = "RespRate"
 
     const val ALPHA1_NUM: Short = 0
     const val RESPIRATION_NUM: Short = 2
+    const val ALPHA1_QUALITY_NUM: Short = 3
 
     /**
      * Feste Anwendungskennung von ErgCockpit (16 Byte, zufällig gewählt).
@@ -72,14 +80,16 @@ data class RideExport(
     /** `true` = sub_sport virtual_activity statt indoor_cycling */
     val virtualActivity: Boolean = false,
     val appVersion: Int = 100,
+    /** Ereignismarken der Fahrt (Seufzer, Atem anhalten, Trinken, Metronom) */
+    val markers: List<RideMarker> = emptyList(),
 )
 
 /**
  * Schreibt eine Einheit als FIT-Aktivitätsdatei (Protokoll 2.0, wegen der Developer-Felder).
  *
- * Aufbau: file_id, device_info, developer_data_id, field_description ×2, Timer-Start,
- * `record` je Sekunde mit eingestreuten `hrv`-Nachrichten, `lap` je Runde, Timer-Stopp,
- * `session`, `activity`. Es werden keine Positionsfelder geschrieben.
+ * Aufbau: file_id, device_info, developer_data_id, field_description ×3, Timer-Start,
+ * `record` je Sekunde mit eingestreuten `hrv`-Nachrichten und Marken-`event`s, `lap` je Runde,
+ * Timer-Stopp, `session`, `activity`. Es werden keine Positionsfelder geschrieben.
  */
 object FitExporter {
 
@@ -103,10 +113,20 @@ object FitExporter {
             encoder.write(developerId)
             val alphaDesc = fieldDescription(DevFields.ALPHA1_NUM, DevFields.ALPHA1, "")
             val respirationDesc = fieldDescription(DevFields.RESPIRATION_NUM, DevFields.RESPIRATION, "brpm")
+            val qualityDesc = fieldDescription(DevFields.ALPHA1_QUALITY_NUM, DevFields.ALPHA1_QUALITY, "", FitBaseType.UINT8)
             encoder.write(alphaDesc)
             encoder.write(respirationDesc)
+            encoder.write(qualityDesc)
 
             encoder.write(timerEvent(session.startMs, EventType.START))
+
+            val markers = ride.markers.sortedBy { it.timeMs }
+            var markerIndex = 0
+            fun flushMarkers(untilMs: Long) {
+                while (markerIndex < markers.size && markers[markerIndex].timeMs <= untilMs) {
+                    encoder.write(markerEvent(markers[markerIndex++]))
+                }
+            }
 
             val beats = ride.beats.sortedBy { it.timeMs }
             var beatIndex = 0
@@ -131,8 +151,11 @@ object FitExporter {
                 if (i > 0 && sample.timeMs - samples[i - 1].timeMs > PAUSE_GAP_MS) {
                     // Pause: Timer anhalten und zum nächsten Sample wieder starten.
                     encoder.write(timerEvent(samples[i - 1].timeMs, EventType.STOP_ALL))
+                    flushMarkers(sample.timeMs - 1000) // Marken aus der Pause zwischen Stopp und Start
                     encoder.write(timerEvent(sample.timeMs - 1000, EventType.START))
                 }
+                // Marken in Zeitreihenfolge vor dem Record, zu dessen Sekunde sie gehören
+                flushMarkers(sample.timeMs)
                 val record = RecordMesg().apply {
                     timestamp = fitTime(sample.timeMs)
                     sample.powerW?.let { power = it.coerceIn(0, 65534) }
@@ -144,6 +167,9 @@ object FitExporter {
                 }
                 sample.alpha1?.let { record.addDeveloperField(developerValue(alphaDesc, developerId, it)) }
                 sample.respiration?.let { record.addDeveloperField(developerValue(respirationDesc, developerId, it)) }
+                sample.alpha1Quality?.let {
+                    record.addDeveloperField(DeveloperField(qualityDesc, developerId).apply { setValue(it.code.toShort()) })
+                }
                 encoder.write(record)
 
                 // R-R-Intervalle bis zu diesem Zeitpunkt, in Sekunden auf ganze ms, höchstens fünf je Nachricht.
@@ -163,6 +189,7 @@ object FitExporter {
                 }
             }
 
+            flushMarkers(Long.MAX_VALUE)
             encoder.write(timerEvent(session.endMs, EventType.STOP_ALL))
             encoder.write(session(session, ride, lapStats.size))
             encoder.write(
@@ -199,10 +226,11 @@ object FitExporter {
         softwareVersion = appVersion / 100f
     }
 
-    private fun fieldDescription(number: Short, name: String, units: String) = FieldDescriptionMesg().apply {
+    private fun fieldDescription(number: Short, name: String, units: String, baseType: Short = FitBaseType.FLOAT32) =
+        FieldDescriptionMesg().apply {
         developerDataIndex = 0
         fieldDefinitionNumber = number
-        fitBaseTypeId = FitBaseType.FLOAT32
+        fitBaseTypeId = baseType
         setFieldName(0, name)
         setUnits(0, units)
         nativeMesgNum = MesgNum.RECORD
@@ -215,6 +243,13 @@ object FitExporter {
         timestamp = fitTime(timeMs)
         event = Event.TIMER
         eventType = type
+    }
+
+    private fun markerEvent(marker: RideMarker) = EventMesg().apply {
+        timestamp = fitTime(marker.timeMs)
+        event = Event.USER_MARKER
+        eventType = EventType.MARKER
+        data = marker.kind.code.toLong()
     }
 
     private fun lap(index: Int, s: RangeStats, manual: Boolean, last: Boolean) = LapMesg().apply {
