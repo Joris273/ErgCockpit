@@ -132,7 +132,7 @@ interface EventLogDao {
         LapEntity::class, EcgSnapshotEntity::class, WorkoutEntity::class, UploadEntity::class,
         EventLogEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -150,7 +150,35 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 3: robuster DFA α1 – Spalte `artifactPct` entfällt, `alpha1Quality` kommt hinzu. SQLite kann
+         * Spalten erst ab 3.35 löschen (minSdk 31 hat 3.32), daher wird die Tabelle neu angelegt. Alte Fahrten
+         * behalten ihre α1-Werte ohne Qualitätsangabe.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sample_new` (`sessionId` INTEGER NOT NULL, `idx` INTEGER NOT NULL, " +
+                        "`timeMs` INTEGER NOT NULL, `elapsedS` INTEGER NOT NULL, `powerW` INTEGER, `heartRate` INTEGER, " +
+                        "`cadence` INTEGER, `speedMs` REAL NOT NULL, `distanceM` REAL NOT NULL, `targetW` INTEGER, " +
+                        "`baseTargetW` INTEGER, `reductionW` INTEGER NOT NULL, `alpha1` REAL, `alpha1Quality` INTEGER, " +
+                        "`respiration` REAL, `stepIndex` INTEGER NOT NULL, `lapIndex` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`sessionId`, `idx`), FOREIGN KEY(`sessionId`) REFERENCES `session`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL(
+                    "INSERT INTO `sample_new` (sessionId, idx, timeMs, elapsedS, powerW, heartRate, cadence, speedMs, " +
+                        "distanceM, targetW, baseTargetW, reductionW, alpha1, alpha1Quality, respiration, stepIndex, lapIndex) " +
+                        "SELECT sessionId, idx, timeMs, elapsedS, powerW, heartRate, cadence, speedMs, distanceM, targetW, " +
+                        "baseTargetW, reductionW, alpha1, NULL, respiration, stepIndex, lapIndex FROM `sample`",
+                )
+                db.execSQL("DROP TABLE `sample`")
+                db.execSQL("ALTER TABLE `sample_new` RENAME TO `sample`")
+            }
+        }
+
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "ergcockpit.db").addMigrations(MIGRATION_1_2).build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "ergcockpit.db")
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
 }

@@ -158,8 +158,12 @@ Keystore auf dem Gerät. Sie stehen weder im Quellcode noch in der Datensicherun
   Intervals.icu-Aktivität (auch nachträglich in der Analyse änderbar) und steht damit in den Berichten von
   „Nach dem Training“. Strava kennt kein RPE-Feld in seiner Schnittstelle.
 - **Fenstergrößen:** Hochformat, Querformat und halbe Breite im Splitscreen sind vollständig bedienbar.
-- **DFA α1:** 2-Minuten-Fenster, alle 5 s neu, mit Artefaktrate. Ab 3 % Artefakten gilt der Wert als
-  unzuverlässig und steuert nichts. Optionaler Guard bei 0,75.
+- **DFA α1 (robust):** 2-Minuten-Fenster alle 5 s. Extraschläge und kurze HF-Einbrüche werden erkannt und
+  aus der Rechnung ausgeschlossen statt geglättet; jedes Fenster bekommt eine Qualität (gut / eingeschränkt /
+  ungültig) mit Begründung. Die Kachel zeigt live einen vorläufigen Wert, Diagramm und FIT-Datei den finalen
+  (rund drei Minuten später, nach der Fahrt vollständig neu gerechnet). Bei „ungültig“ steuert der Wert nichts.
+  Optionaler Guard bei 0,75. Alle Parameter: `core/.../dsp/robust/RobustDfaConfig.kt`. Eine FIT-Datei lässt
+  sich mit demselben Code auswerten: `gradlew :core:robustDfa -Pfit=<datei.fit> [-Pcsv=<ausgabe.csv>]`.
 - **Aufzeichnung:** alle 5 s in die lokale Datenbank. Nach einem Absturz bietet die App an, die Sitzung als
   FIT-Datei wiederherzustellen oder zu sichern und am letzten Schritt fortzusetzen.
 - **Analyse:** Intervall-Tabelle, DFA-Schwellen-Diagramm mit Regression auf 0,75, EKG-Inspektor,

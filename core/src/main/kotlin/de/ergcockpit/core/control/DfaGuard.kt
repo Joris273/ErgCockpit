@@ -1,5 +1,6 @@
 package de.ergcockpit.core.control
 
+import de.ergcockpit.core.dsp.robust.Alpha1Quality
 import kotlin.math.max
 import kotlin.math.min
 
@@ -8,14 +9,12 @@ import kotlin.math.min
  *
  * @param targetAlpha Zielwert; darunter wird gedrosselt
  * @param hysteresis erst oberhalb von `targetAlpha + hysteresis` wird wieder angehoben
- * @param maxArtifactPct der Wächter arbeitet nur unterhalb dieser Artefaktrate
  * @param stableLowS so lange muss DFA a1 unter dem Ziel liegen, bevor gedrosselt wird
  * @param stableHighS so lange muss DFA a1 über Ziel + Hysterese liegen, bevor angehoben wird
  */
 data class DfaGuardConfig(
     val targetAlpha: Double = 0.75,
     val hysteresis: Double = 0.05,
-    val maxArtifactPct: Double = 3.0,
     val stableLowS: Int = 60,
     val stepDownW: Double = 3.0,
     val stepDownIntervalS: Int = 30,
@@ -28,8 +27,9 @@ data class DfaGuardOutput(val reductionW: Double, val state: LimiterState)
 
 /**
  * Drosselt nach demselben sanften Prinzip wie HR+, wenn der gleitende 2-Minuten-DFA-a1 stabil
- * unter den Zielwert fällt. Bei zu hoher Artefaktrate oder fehlendem Wert bleibt der Stand
- * eingefroren – ein unzuverlässiger DFA-Wert darf die Leistung nie verändern.
+ * unter den Zielwert fällt. Bei Qualität „ungültig“ oder fehlendem Wert bleibt der Stand
+ * eingefroren – ein unzuverlässiger DFA-Wert darf die Leistung nie verändern. „Eingeschränkt“ zählt
+ * mit: Atemrhythmus und gekrümmte log-log-Gerade betreffen fast jedes Fenster unter Last.
  */
 class DfaGuard(var config: DfaGuardConfig = DfaGuardConfig()) {
 
@@ -56,12 +56,12 @@ class DfaGuard(var config: DfaGuardConfig = DfaGuardConfig()) {
     /**
      * Ein Regelschritt (1 s).
      *
-     * @param alpha1 aktueller DFA-a1-Wert oder `null`
-     * @param artifactPct Artefaktrate des Fensters in Prozent oder `null`
+     * @param alpha1 aktueller (vorläufiger) DFA-a1-Wert oder `null`
+     * @param quality Qualität seines Fensters oder `null`
      * @param maxReductionW noch verfügbarer Spielraum bis zur Untergrenze
      * @param active `true`, wenn der Wächter eingeschaltet ist
      */
-    fun update(alpha1: Double?, artifactPct: Double?, maxReductionW: Double, active: Boolean): DfaGuardOutput {
+    fun update(alpha1: Double?, quality: Alpha1Quality?, maxReductionW: Double, active: Boolean): DfaGuardOutput {
         val cfg = config
         if (sinceStepDown < Int.MAX_VALUE / 2) sinceStepDown++
         if (sinceStepUp < Int.MAX_VALUE / 2) sinceStepUp++
@@ -75,7 +75,7 @@ class DfaGuard(var config: DfaGuardConfig = DfaGuardConfig()) {
         reductionW = min(reductionW, max(0.0, maxReductionW))
 
         val usable = alpha1 != null && alpha1.isFinite() &&
-            artifactPct != null && artifactPct < cfg.maxArtifactPct
+            quality != null && quality != Alpha1Quality.INVALID
         val state: LimiterState
         if (!usable) {
             lowSeconds = 0

@@ -49,15 +49,16 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | `domain` | `Athlete` (FTP, Zonen), `Workout`/Schritte |
 | `physics` | `SpeedModel`: Geschwindigkeit/Distanz über kinetische Energie, 0,25-s-Teilschritte |
 | `control` | `HrSpikeFilter`, `HrPlusController`, `DfaGuard`, `SoftStart` |
-| `dsp` | `RrArtifactDetector`, `Dfa1`, `HrvAnalyzer`, `RespirationEstimator` (aus R-R, nur noch Ersatz), `AccRespiration` + `AccRespirationEstimator` (Atmung aus der Brustkorbbewegung) |
+| `dsp` | `RrArtifactDetector` (schneller Detektor: EKG-Auslöser, Filter der Atemschätzung), `HrvAnalyzer` (Atmung aus R-R, RMSSD – kein α1 mehr), `RespirationEstimator` (aus R-R, nur noch Ersatz), `AccRespiration` + `AccRespirationEstimator` (Atmung aus der Brustkorbbewegung) |
+| `dsp.robust` | Robuster DFA α1 (Port von `robust_dfa.py`, 20.12.): `RobustDfaConfig` (ALLE Parameter + `Alpha1Quality`/`QualityReason`), `RobustDfa` (Artefakte → Interpolation → Einbrüche → DFA mit Box-Ausschluss, Atemdominanz, Qualität; Batch `analyse`), `RobustDfaStream` (live zweistufig: vorläufig kausal nur mit Artefakt-Ausschluss; final, sobald ein Ruhepunkt der Einbruch-Abweichung ≥ Rand hinter dem Fenster endgültig ist → bitgleich zur Gesamtauswertung), `RobustDfaCli` (`gradlew :core:robustDfa -Pfit=… [-Pcsv=…]`) |
 | `metrics` | NP/IF/TSS/kJ/Entkopplung, `ThresholdRegression` (α1 → 0,75) |
 | `workout` | `WorkoutPlayer`, `RampTestGenerator`, `SeriesIndex` (kurze Serien), Parser für `.zwo/.erg/.mrc` und Intervals-`workout_doc` |
 | `sound` | `CueSounds` (Klangsynthese), `Announcements` (Ansagetexte) |
 | `protocol` | `BleUuids`, `FtmsCodec`, `HeartRateCodec` (inkl. Polar PMD), `Dircon` |
 | `link` | `GattTransport` (Schnittstelle), `GattLink` (Reconnect-Schleife), `FtmsTrainerLink`, `GattHeartLink`, `DirconTransport` |
-| `engine` | `RideEngine` (1-Hz-`tick`), `RideState`, `TrainerLink`/`HeartLink` |
+| `engine` | `RideEngine` (1-Hz-`tick`; α1 vorläufig → `RideState` + `DfaGuard`, final → Samples nachgetragen), `RideState`, `TrainerLink`/`HeartLink`, `Alpha1Final` (Vollrechnung aus der FIT-Schlagfolge: sortiert, ≤ letztes Sample, gültig, ganze ms; `WindowLookup` hält einen Fensterwert `holdSeconds`) |
 | `ecg` | Ringpuffer, Snapshot-Auslöser mit Rate-Limit |
-| `fit` | `FitExporter` (record, hrv, lap, session, Developer-Felder `Alpha1`, `Artifacts`, `RespRate`) |
+| `fit` | `FitExporter` (record, hrv auf ganze ms, lap, session, Developer-Felder `Alpha1` (final robust, leer bei ungültig), `RespRate`), `FitRrReader` (hrv → ms) |
 | `sim` | `SimTrainer`, `SimHeart` (`FractionalNoise`), `SimChest` (Brustkorb: Schwerkraft + Atmung + Tretbewegung, 50 Hz), Artefakt-Injektion |
 
 ## Pakete in `:app` (`de.ergcockpit`)
@@ -78,7 +79,8 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 Gerät (BLE / DIRCON / Simulator) → `GattLink`-Unterklasse → `DeviceManager` (Flows) → `RideController` →
 `RideEngine.tick` (Filter → HR+ → Sollwert zurück an den Trainer; Physik, DFA, Runden, EKG-Snapshots) →
 `StateFlow<RideState>` für die UI sowie Schreib-Channel → Room (alle 5 s, eine Transaktion) →
-nach Trainingsende `FitExporter` → `FitArchive` → `UploadCoordinator`: zuerst Sicherungen (`LOCAL_FIT` über
+nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` → Samples in der DB ersetzt, DB v3:
+`sample.alpha1Quality` statt `artifactPct`) → `FitExporter` → `FitArchive` → `UploadCoordinator`: zuerst Sicherungen (`LOCAL_FIT` über
 `LocalFitBackup` → MediaStore `Documents/ErgCockpit`, `DRIVE_FIT` über `FitDriveBackup` = `PostRideCoordinator.backupFit`
 → Drive `<Ordner>/ErgCockpit_FIT`), dann Intervals.icu und Strava.
 

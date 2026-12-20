@@ -13,6 +13,8 @@ import de.ergcockpit.core.domain.WorkoutStep
 import de.ergcockpit.core.ecg.SnapshotReason
 import de.ergcockpit.core.fit.DecodedFit
 import de.ergcockpit.core.fit.FitExporter
+import de.ergcockpit.core.fit.FitRrReader
+import de.ergcockpit.core.dsp.robust.RobustDfa
 import de.ergcockpit.core.protocol.EcgFrame
 import de.ergcockpit.core.sim.SimArtifact
 import de.ergcockpit.core.sim.SimHeart
@@ -132,13 +134,22 @@ class RideEngineTest {
         assertEquals(engine.totalArtifacts, engine.beats.count { it.isArtifact })
         assertTrue(engine.beats.zipWithNext().all { (a, b) -> b.timeMs >= a.timeMs })
 
-        // DFA a1: nach dem Füllen des Fensters vorhanden und unter Belastung niedriger
+        // DFA a1: live final nachgetragen, nach dem Füllen des Fensters vorhanden und unter Belastung niedriger
         val alphaWarmup = engine.samples.subList(150, 300).mapNotNull { it.alpha1 }
-        val alphaSteady = engine.samples.subList(600, 1200).mapNotNull { it.alpha1 }
+        val alphaSteady = engine.samples.subList(600, 1000).mapNotNull { it.alpha1 }
         assertTrue(engine.samples.take(100).all { it.alpha1 == null })
-        assertTrue(alphaWarmup.size > 100 && alphaSteady.size > 400)
+        assertTrue("${alphaWarmup.size} / ${alphaSteady.size}", alphaWarmup.size > 100 && alphaSteady.size > 300)
         assertTrue("locker ${alphaWarmup.average()}, belastet ${alphaSteady.average()}", alphaWarmup.average() > alphaSteady.average() + 0.1)
-        assertTrue(engine.samples.mapNotNull { it.artifactPct }.max() > 0.0)
+        assertTrue(engine.samples.take(1000).drop(150).all { it.alpha1Quality != null })
+        assertNotNull("vorläufiger Wert live", last.state.alpha1Quality)
+        // live nachgetragene Werte gleichen der Vollrechnung nach der Fahrt
+        val final = Alpha1Final.apply(engine.samples, engine.beats)
+        val liveDone = engine.samples.indexOfLast { it.alpha1Quality != null }
+        assertTrue("final bis ${liveDone}", liveDone in 1000..1190)
+        for (i in 0..liveDone) {
+            assertEquals("Sample $i", final[i].alpha1Quality, engine.samples[i].alpha1Quality)
+            assertEquals("Sample $i", final[i].alpha1, engine.samples[i].alpha1)
+        }
 
         // EKG-Ausschnitte: gespeichert, zehn Sekunden lang, begrenzt
         assertTrue(engine.snapshots.isNotEmpty() && engine.snapshots.size <= 6)
@@ -161,6 +172,10 @@ class RideEngineTest {
         System.getenv("ERGCOCKPIT_FIT_COPY")?.takeIf { it.isNotBlank() }?.let { file.copyTo(java.io.File(it), overwrite = true) }
         val fit = DecodedFit(file)
         assertTrue(fit.integrityOk)
+        // Kommandozeile (liest die hrv-Nachrichten der Datei) und App-Vollrechnung liefern dieselben Fenster
+        val cli = RobustDfa.analyse(FitRrReader.read(file)).windows
+        assertEquals(Alpha1Final.windows(engine.beats, engine.samples).map { it.window }, cli)
+        assertTrue(cli.size > 200)
         assertEquals(1200, fit.records.size)
         assertEquals(engine.beats.count { it.rrMs > 0 }, fit.hrv.sumOf { it.numTime })
         assertEquals(2, fit.laps.size)

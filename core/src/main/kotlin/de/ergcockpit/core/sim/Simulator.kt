@@ -196,7 +196,7 @@ class SimHeart(
         /** Anteil der Atemmodulation (RSA) an der Streuung der R-R-Intervalle */
         const val RSA_FRACTION = 0.45
 
-        /** Überhöhung der Rauschkorrelation, empirisch gegen [de.ergcockpit.core.dsp.Dfa1] abgeglichen */
+        /** Überhöhung der Rauschkorrelation, empirisch gegen die DFA α1 abgeglichen (heute [de.ergcockpit.core.dsp.robust.RobustDfa.dfaAlpha1]) */
         const val ALPHA_GAIN = 1.8
     }
 }

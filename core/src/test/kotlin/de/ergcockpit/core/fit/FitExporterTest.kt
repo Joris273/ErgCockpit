@@ -25,6 +25,8 @@ import com.garmin.fit.Sport
 import com.garmin.fit.SubSport
 import de.ergcockpit.core.dsp.ArtifactType
 import de.ergcockpit.core.dsp.RrBeat
+import de.ergcockpit.core.dsp.robust.RobustDfa
+import de.ergcockpit.core.engine.Alpha1Final
 import de.ergcockpit.core.engine.LapMark
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideSummary
@@ -128,7 +130,6 @@ class FitExporterTest {
                 timeMs = wall, elapsedS = s, powerW = power, heartRate = hr, cadence = if (s % 100 == 0) 0 else 90,
                 speedMs = model.speed, distanceM = model.distance, targetW = power, baseTargetW = power,
                 alpha1 = if (s >= 120) 1.0 - s / 3000.0 else null,
-                artifactPct = if (s >= 120) 0.8 else null,
                 respiration = if (s >= 180) 22.5 else null,
                 stepIndex = if (s <= 600) 0 else 1,
                 lapIndex = when { s <= 600 -> 0; s <= 900 -> 1; else -> 2 },
@@ -140,6 +141,20 @@ class FitExporterTest {
             LapMark(2, 900, "Runde", manual = true, stepIndex = 1),
         )
         return RideExport("Testfahrt", samples, beats, laps, ftpW = 250)
+    }
+
+    @Test
+    fun `R-R-Werte kommen auf die Millisekunde genau zurueck`() {
+        // jede ganze Millisekunde von 250 bis 1999 und dazu Bruchteile um die Rundungsgrenze
+        val values = (250..1999).flatMap { listOf(it.toDouble(), it + 0.49, it + 0.51) }
+        val beats = ArrayList<RrBeat>()
+        var t = startMs.toDouble()
+        for (v in values) { t += v; beats += RrBeat(t.toLong(), v, ArtifactType.NONE) }
+        val seconds = ((t - startMs) / 1000).toInt() + 1
+        val samples = (1..seconds).map { RideSample(startMs + it * 1000L, it, 100, 100, 90, 8.0, it * 8.0) }
+        val file = temp.newFile("rr.fit")
+        FitExporter.write(file, RideExport("RR", samples, beats, emptyList(), ftpW = 250))
+        assertEquals(values.map { Math.round(it).toDouble() }, FitRrReader.read(file).toList())
     }
 
     @Test
@@ -179,19 +194,18 @@ class FitExporterTest {
         assertEquals(0.toShort(), devId.developerDataIndex)
         assertEquals(16, devId.numApplicationId)
         assertEquals(DevFields.APPLICATION_ID.toList(), devId.applicationId.map { it.toByte() })
-        assertEquals(3, fit.fieldDescriptions.size)
+        assertEquals(2, fit.fieldDescriptions.size)
         val alphaDesc = fit.fieldDescriptions.first { it.getFieldName(0) == "Alpha1" }
         assertEquals(FitBaseType.FLOAT32, alphaDesc.fitBaseTypeId)
         assertEquals(0.toShort(), alphaDesc.developerDataIndex)
         assertEquals(DevFields.ALPHA1_NUM, alphaDesc.fieldDefinitionNumber)
-        assertEquals("%", fit.fieldDescriptions.first { it.getFieldName(0) == "Artifacts" }.getUnits(0))
+        assertNull(fit.fieldDescriptions.firstOrNull { it.getFieldName(0) == "Artifacts" })
         assertNotNull(fit.fieldDescriptions.firstOrNull { it.getFieldName(0) == "RespRate" })
 
         // Developer-Felder in den Records
         assertNull(fit.developerValue(fit.records[50], "Alpha1"))
         val late = fit.records[999]
         assertEquals(1.0 - 1000 / 3000.0, fit.developerValue(late, "Alpha1")!!.toDouble(), 1e-5)
-        assertEquals(0.8, fit.developerValue(late, "Artifacts")!!.toDouble(), 1e-5)
         assertEquals(22.5, fit.developerValue(late, "RespRate")!!.toDouble(), 1e-5)
         assertEquals(22.5, late.enhancedRespirationRate.toDouble(), 0.01)
         assertEquals(1200 - 119, fit.records.count { fit.developerValue(it, "Alpha1") != null })
@@ -202,6 +216,8 @@ class FitExporterTest {
         assertEquals(ride.beats.size, decodedRr.size)
         for (i in decodedRr.indices) assertEquals(ride.beats[i].rrMs, decodedRr[i], 0.6)
         assertEquals(ride.beats[500].rrMs, decodedRr[500], 0.6)
+        // ganze Millisekunden, exakt zurücklesbar: Datei und App werten dieselbe Folge aus
+        assertEquals(Alpha1Final.fitBeats(ride.beats, ride.samples).map { RobustDfa.quantize(it.rrMs) }, FitRrReader.read(file).toList())
         assertTrue(decodedRr[500] > 1.9 * decodedRr[499])
 
         // lap

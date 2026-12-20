@@ -3,7 +3,6 @@ package de.ergcockpit.data
 import de.ergcockpit.core.control.DfaGuardConfig
 import de.ergcockpit.core.control.HrPlusConfig
 import de.ergcockpit.core.domain.AthleteProfile
-import de.ergcockpit.core.dsp.HrvConfig
 import de.ergcockpit.core.engine.EngineConfig
 import de.ergcockpit.core.physics.PhysicsParams
 import kotlinx.serialization.Serializable
@@ -66,8 +65,6 @@ data class AppSettings(
     // DFA a1
     val dfaGuardEnabled: Boolean = false,
     val dfaGuardTarget: Double = 0.75,
-    val artifactWarnPct: Double = 3.0,
-    val artifactUnreliablePct: Double = 5.0,
 
     // Geräte
     val simulator: Boolean = false,
@@ -150,7 +147,6 @@ data class AppSettings(
         hrPlusEnabled = hrPlusEnabled,
         dfaGuard = DfaGuardConfig(targetAlpha = dfaGuardTarget),
         dfaGuardEnabled = dfaGuardEnabled,
-        hrv = HrvConfig(warnArtifactPct = artifactWarnPct, unreliableArtifactPct = artifactUnreliablePct),
         useWorkoutHrAsLimit = useWorkoutHrAsLimit,
         useTrainerSpeed = useTrainerSpeed,
         softStartSeconds = softStartS,

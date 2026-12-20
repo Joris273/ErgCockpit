@@ -1,5 +1,6 @@
 package de.ergcockpit.core.engine
 
+import de.ergcockpit.core.dsp.robust.Alpha1Quality
 import de.ergcockpit.core.metrics.PowerMetrics
 
 /**
@@ -10,6 +11,9 @@ import de.ergcockpit.core.metrics.PowerMetrics
  * @param targetW an den Trainer gesendete Sollleistung
  * @param baseTargetW Sollleistung laut Workout inkl. manuellem Bias, vor HR+
  * @param reductionW Drosselung durch HR+ und DFA-Wächter
+ * @param alpha1 finaler robuster DFA-α1-Wert (siehe [Alpha1Final]); leer, solange das Fenster noch nicht final
+ *   ist, und bei Qualität „ungültig“
+ * @param alpha1Quality Qualität des zugehörigen Fensters
  */
 data class RideSample(
     val timeMs: Long,
@@ -23,7 +27,7 @@ data class RideSample(
     val baseTargetW: Int? = null,
     val reductionW: Int = 0,
     val alpha1: Double? = null,
-    val artifactPct: Double? = null,
+    val alpha1Quality: Alpha1Quality? = null,
     val respiration: Double? = null,
     val stepIndex: Int = 0,
     val lapIndex: Int = 0,
@@ -54,7 +58,6 @@ data class RangeStats(
     val avgSpeedMs: Double,
     val maxSpeedMs: Double,
     val avgAlpha1: Double?,
-    val avgArtifactPct: Double?,
     val avgRespiration: Double?,
     val workKj: Double,
     val throttledSeconds: Int,
@@ -79,7 +82,6 @@ object RideSummary {
         // Trittfrequenz 0 (Rollen) zählt nicht in den Durchschnitt, wie bei Radcomputern üblich.
         val cadence = range.mapNotNull { it.cadence }.filter { it > 0 }
         val alpha = range.mapNotNull { it.alpha1 }
-        val artifacts = range.mapNotNull { it.artifactPct }
         val respiration = range.mapNotNull { it.respiration }
         val startDistance = if (from > 0) samples[from - 1].distanceM else 0.0
         val distance = (range.last().distanceM - startDistance).coerceAtLeast(0.0)
@@ -99,7 +101,6 @@ object RideSummary {
             avgSpeedMs = distance / range.size,
             maxSpeedMs = range.maxOf { it.speedMs },
             avgAlpha1 = alpha.takeIf { it.isNotEmpty() }?.average(),
-            avgArtifactPct = artifacts.takeIf { it.isNotEmpty() }?.average(),
             avgRespiration = respiration.takeIf { it.isNotEmpty() }?.average(),
             workKj = metrics.workKj,
             throttledSeconds = range.count { it.reductionW > 0 },

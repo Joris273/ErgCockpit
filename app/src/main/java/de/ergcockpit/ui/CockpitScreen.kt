@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.ergcockpit.core.control.HrLimitSource
 import de.ergcockpit.core.control.LimiterState
+import de.ergcockpit.core.dsp.robust.Alpha1Quality
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutStep
 import de.ergcockpit.core.engine.LinkState
@@ -637,15 +638,12 @@ private fun RowScope.DfaTile(state: RideState, valueSize: TextUnit) {
         else -> "→ stabil"
     }
     if (trend.isNotEmpty()) lines += trend to Palette.TextDim
-    state.artifactPct?.let {
-        lines += "Artef. ${formatNumber(it, 1)} %" to (if (state.artifactWarning) Palette.Warn else Palette.TextDim)
-    }
-    if (state.alpha1 != null && !state.alpha1Reliable) lines += "unzuverlässig" to Palette.Error
+    val quality = state.alpha1Quality
+    if (quality != null && quality != Alpha1Quality.GOOD) lines += quality.label to Palette.TextDim
     if (state.dfaGuardEnabled) lines += "Wächter ${limiterText(state.dfaGuardState)}" to (if (state.dfaReductionW > 0) Palette.HeartRate else Palette.TextDim)
     Tile(
         "DFA α1", formatNumber(state.alpha1, 2), "",
-        if (state.alpha1Reliable) Palette.dfa(state.alpha1) else Palette.TextDim, lines, valueSize,
-        borderColor = if (state.alpha1 != null && !state.alpha1Reliable) Palette.Warn else Palette.Outline,
+        if (quality == Alpha1Quality.GOOD) Palette.dfa(state.alpha1) else Palette.TextDim, lines, valueSize,
     )
 }
 

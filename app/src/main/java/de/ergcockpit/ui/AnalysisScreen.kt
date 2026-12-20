@@ -90,17 +90,17 @@ private class Analysis(val ride: StoredRide) {
 
     companion object {
         private const val WINDOW_S = 30
-        private const val MAX_ARTIFACT_PCT = 3.0
 
-        /** Mittelwerte über 30-s-Fenster; Fenster mit zu vielen Artefakten oder Lücken fallen heraus. */
+        /**
+         * Mittelwerte über 30-s-Fenster; Fenster mit Lücken fallen heraus. α1 ist bei Qualität „ungültig“
+         * schon leer, zu viele Artefakte schließen ein Fenster also über die Lückenregel aus.
+         */
         fun dfaPoints(samples: List<RideSample>): List<DfaPoint> {
             val out = ArrayList<DfaPoint>()
             var from = 0
             while (from + WINDOW_S <= samples.size) {
                 val window = samples.subList(from, from + WINDOW_S)
-                val valid = window.filter {
-                    it.alpha1 != null && it.heartRate != null && it.powerW != null && (it.artifactPct ?: 0.0) <= MAX_ARTIFACT_PCT
-                }
+                val valid = window.filter { it.alpha1 != null && it.heartRate != null && it.powerW != null }
                 if (valid.size >= WINDOW_S * 2 / 3) {
                     out += DfaPoint(valid.map { it.heartRate!!.toDouble() }.average(), valid.map { it.powerW!!.toDouble() }.average(), valid.map { it.alpha1!! }.average())
                 }
@@ -339,9 +339,8 @@ private fun SessionDetail(
                         Cell(formatInt(s.maxHeartRate), LAP_COLUMNS[6].second)
                         Cell(formatNumber(s.avgCadence), LAP_COLUMNS[7].second, Palette.Cadence)
                         Cell(formatNumber(s.avgAlpha1, 2), LAP_COLUMNS[8].second, Palette.dfa(s.avgAlpha1))
-                        Cell(formatNumber(s.avgArtifactPct, 1), LAP_COLUMNS[9].second, if ((s.avgArtifactPct ?: 0.0) > 3.0) Palette.Warn else Palette.Text)
-                        Cell(formatNumber(s.avgRespiration), LAP_COLUMNS[10].second)
-                        Cell(if (s.throttledSeconds > 0) formatDuration(s.throttledSeconds) else "–", LAP_COLUMNS[11].second)
+                        Cell(formatNumber(s.avgRespiration), LAP_COLUMNS[9].second)
+                        Cell(if (s.throttledSeconds > 0) formatDuration(s.throttledSeconds) else "–", LAP_COLUMNS[10].second)
                     }
                 }
             }
@@ -440,7 +439,7 @@ private fun reasonText(reason: SnapshotReason): String = when (reason) {
 
 private val LAP_COLUMNS: List<Pair<String, Dp>> = listOf(
     "#" to 34.dp, "Abschnitt" to 190.dp, "Dauer" to 70.dp, "Ø W" to 60.dp, "NP" to 60.dp, "Ø HF" to 60.dp, "Max HF" to 66.dp,
-    "Ø rpm" to 60.dp, "Ø α1" to 60.dp, "Artef. %" to 72.dp, "Atmung" to 66.dp, "HR+ aktiv" to 84.dp,
+    "Ø rpm" to 60.dp, "Ø α1" to 60.dp, "Atmung" to 66.dp, "HR+ aktiv" to 84.dp,
 )
 
 @Composable

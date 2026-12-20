@@ -118,16 +118,12 @@ class HrvAnalyzerTest {
     }
 
     @Test
-    fun `DFA a1 erst bei gefuelltem Fenster`() {
+    fun `Fenster umfasst die letzten zwei Minuten`() {
         val analyzer = HrvAnalyzer()
         val (t1, _) = feed(analyzer, white(120, 1)) // rund 50 s
-        assertNull(analyzer.compute(t1).alpha1)
         val (t2, _) = feed(analyzer, white(250, 2), startMs = t1)
         val snapshot = analyzer.compute(t2)
-        assertNotNull(snapshot.alpha1)
-        assertEquals(0.5, snapshot.alpha1!!, 0.25)
         assertEquals(0.0, snapshot.artifactPct, 0.0)
-        assertTrue(snapshot.reliable)
         assertTrue(snapshot.beatCount in 270..300)
         assertEquals(420.0, snapshot.meanRrMs!!, 3.0)
     }
@@ -145,9 +141,6 @@ class HrvAnalyzerTest {
         assertEquals(6, snapshot.artifactCount)
         assertEquals(100.0 * 6 / snapshot.beatCount, snapshot.artifactPct, 1e-9)
         assertTrue(snapshot.artifactPct > 1.5 && snapshot.artifactPct < 3.0)
-        assertTrue(snapshot.reliable)
-        // Trotz der Artefakte bleibt der abgeleitete Wert beim sauberen Signal.
-        assertEquals(0.5, snapshot.alpha1!!, 0.25)
 
         // Rohwerte unverändert, Markierung getrennt
         positions.forEach { p ->
@@ -160,14 +153,13 @@ class HrvAnalyzerTest {
     }
 
     @Test
-    fun `hohe Artefaktrate markiert DFA a1 als unzuverlaessig`() {
+    fun `hohe Artefaktrate unterdrueckt die Atemschaetzung`() {
         val series = white(400, 4)
         for (p in 130 until 400 step 12) series[p] = series[p] * 2.0
         val analyzer = HrvAnalyzer()
         val (now, _) = feed(analyzer, series)
         val snapshot = analyzer.compute(now)
         assertTrue("Artefaktrate ${snapshot.artifactPct}", snapshot.artifactPct > 5.0)
-        assertFalse(snapshot.reliable)
         assertNull("ohne verlässliche Reihe keine Atemfrequenz", snapshot.respirationRate)
     }
 

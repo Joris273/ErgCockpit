@@ -15,6 +15,7 @@ import com.garmin.fit.FileIdMesg
 import com.garmin.fit.Fit
 import com.garmin.fit.FitBaseType
 import com.garmin.fit.HrvMesg
+import de.ergcockpit.core.dsp.robust.RobustDfa
 import com.garmin.fit.LapMesg
 import com.garmin.fit.LapTrigger
 import com.garmin.fit.Manufacturer
@@ -37,17 +38,17 @@ import kotlin.math.roundToInt
  * Namen und Kennungen der Developer-Felder in den `record`-Nachrichten.
  *
  * Intervals.icu erkennt DFA a1 am Feldnamen der Connect-IQ-App alphaHRV. Belegt ist `Alpha1`
- * (Aussage des Intervals.icu-Entwicklers im Forum). `Artifacts` schreiben auch andere Apps unter
- * diesem Namen. Für die Atemfrequenz gibt es keinen belegten Entwicklerfeld-Namen; sie steht
+ * (Aussage des Intervals.icu-Entwicklers im Forum); hier steht der finale robuste Wert
+ * ([de.ergcockpit.core.engine.Alpha1Final]), bei Qualität „ungültig“ bleibt das Feld leer.
+ * Für die Atemfrequenz gibt es keinen belegten Entwicklerfeld-Namen; sie steht
  * deshalb zusätzlich im nativen FIT-Feld `enhanced_respiration_rate`.
+ * Feldnummer 1 (früher `Artifacts`) bleibt frei.
  */
 object DevFields {
     const val ALPHA1 = "Alpha1"
-    const val ARTIFACTS = "Artifacts"
     const val RESPIRATION = "RespRate"
 
     const val ALPHA1_NUM: Short = 0
-    const val ARTIFACTS_NUM: Short = 1
     const val RESPIRATION_NUM: Short = 2
 
     /**
@@ -76,7 +77,7 @@ data class RideExport(
 /**
  * Schreibt eine Einheit als FIT-Aktivitätsdatei (Protokoll 2.0, wegen der Developer-Felder).
  *
- * Aufbau: file_id, device_info, developer_data_id, field_description ×3, Timer-Start,
+ * Aufbau: file_id, device_info, developer_data_id, field_description ×2, Timer-Start,
  * `record` je Sekunde mit eingestreuten `hrv`-Nachrichten, `lap` je Runde, Timer-Stopp,
  * `session`, `activity`. Es werden keine Positionsfelder geschrieben.
  */
@@ -101,10 +102,8 @@ object FitExporter {
             }
             encoder.write(developerId)
             val alphaDesc = fieldDescription(DevFields.ALPHA1_NUM, DevFields.ALPHA1, "")
-            val artifactsDesc = fieldDescription(DevFields.ARTIFACTS_NUM, DevFields.ARTIFACTS, "%")
             val respirationDesc = fieldDescription(DevFields.RESPIRATION_NUM, DevFields.RESPIRATION, "brpm")
             encoder.write(alphaDesc)
-            encoder.write(artifactsDesc)
             encoder.write(respirationDesc)
 
             encoder.write(timerEvent(session.startMs, EventType.START))
@@ -144,15 +143,15 @@ object FitExporter {
                     sample.respiration?.let { enhancedRespirationRate = it.toFloat() }
                 }
                 sample.alpha1?.let { record.addDeveloperField(developerValue(alphaDesc, developerId, it)) }
-                sample.artifactPct?.let { record.addDeveloperField(developerValue(artifactsDesc, developerId, it)) }
                 sample.respiration?.let { record.addDeveloperField(developerValue(respirationDesc, developerId, it)) }
                 encoder.write(record)
 
-                // R-R-Intervalle bis zu diesem Zeitpunkt, in Sekunden, höchstens fünf je Nachricht
+                // R-R-Intervalle bis zu diesem Zeitpunkt, in Sekunden auf ganze ms, höchstens fünf je Nachricht.
+                // Dieselbe Folge wertet Alpha1Final aus (Reihenfolge, Filter und Rundung gleich).
                 while (beatIndex < beats.size && beats[beatIndex].timeMs <= sample.timeMs) {
                     val rr = beats[beatIndex++].rrMs
-                    if (rr.isFinite() && rr > 0.0 && rr < 65_000.0) {
-                        pending.add((rr / 1000.0).toFloat())
+                    if (RobustDfa.isUsable(rr)) {
+                        pending.add((RobustDfa.quantize(rr) / 1000.0).toFloat())
                         if (pending.size == HRV_VALUES_PER_MESSAGE) flushHrv()
                     }
                 }

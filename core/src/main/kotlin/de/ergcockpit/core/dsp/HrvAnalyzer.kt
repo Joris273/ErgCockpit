@@ -4,35 +4,26 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Einstellungen der HRV-Auswertung.
+ * Einstellungen der HRV-Nebenauswertung (Atemfrequenz aus R-R, RMSSD). DFA α1 rechnet
+ * [de.ergcockpit.core.dsp.robust.RobustDfaStream] mit eigener Konfiguration.
  *
- * @param windowSeconds Länge des gleitenden Fensters für DFA a1
- * @param minCoverage Anteil des Fensters, der mit Schlägen belegt sein muss
- * @param warnArtifactPct ab dieser Artefaktrate warnt die Anzeige
- * @param unreliableArtifactPct ab dieser Artefaktrate gilt DFA a1 als unzuverlässig
- * @param smoothnessLambda Trendbereinigung vor der DFA (`null` = aus)
+ * @param windowSeconds Fenster für die Artefaktrate, die die Atemschätzung freigibt
+ * @param unreliableArtifactPct ab dieser Artefaktrate (schneller Detektor) entfällt die Atemschätzung aus R-R
  * @param respirationWindowSeconds Fenster für die Atemfrequenz
  */
 data class HrvConfig(
     val windowSeconds: Int = 120,
-    val minCoverage: Double = 0.85,
-    val warnArtifactPct: Double = 3.0,
     val unreliableArtifactPct: Double = 5.0,
-    val smoothnessLambda: Double? = 500.0,
     val respirationWindowSeconds: Int = 60,
 )
 
 /** Ergebnis einer Neuberechnung über das gleitende Fenster. */
 data class HrvSnapshot(
     val timeMs: Long,
-    /** DFA a1 oder `null`, solange das Fenster nicht gefüllt ist */
-    val alpha1: Double?,
-    /** Anteil markierter Intervalle im Fenster in Prozent */
+    /** Anteil vom schnellen Detektor markierter Intervalle im Fenster in Prozent */
     val artifactPct: Double,
     val artifactCount: Int,
     val beatCount: Int,
-    /** `false`, wenn die Artefaktrate über der Zuverlässigkeitsgrenze liegt */
-    val reliable: Boolean,
     /** Atemzüge je Minute oder `null` */
     val respirationRate: Double?,
     val rmssdMs: Double?,
@@ -40,8 +31,8 @@ data class HrvSnapshot(
 )
 
 /**
- * Nimmt R-R-Intervalle entgegen, markiert Artefakte und berechnet auf Anforderung DFA a1,
- * Artefaktrate und Atemfrequenz über das gleitende Fenster.
+ * Nimmt R-R-Intervalle entgegen, markiert Artefakte mit dem schnellen Detektor (Auslöser für EKG-Ausschnitte,
+ * Filter der Atemschätzung) und berechnet auf Anforderung Artefaktrate, Atemfrequenz und RMSSD.
  *
  * Alle Rohwerte bleiben erhalten; [addPacket] gibt jeden Schlag samt Markierung zurück, damit
  * der Aufrufer ihn unverändert speichern kann.
@@ -105,16 +96,7 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
         val artifacts = inWindow.count { it.isArtifact }
         val clean = inWindow.filter { !it.isArtifact }
         val artifactPct = if (inWindow.isEmpty()) 0.0 else 100.0 * artifacts / inWindow.size
-        val reliable = artifactPct <= cfg.unreliableArtifactPct
-
         val cleanRr = DoubleArray(clean.size) { clean[it].rrMs }
-        val covered = inWindow.sumOf { if (it.artifact == ArtifactType.OUT_OF_RANGE) 0.0 else it.rrMs } / 1000.0
-        val filled = covered >= cfg.minCoverage * cfg.windowSeconds
-        val alpha = if (filled) {
-            Dfa1.alpha1(cleanRr, smoothnessLambda = cfg.smoothnessLambda).takeIf { it.isFinite() }
-        } else {
-            null
-        }
 
         val respStart = nowMs - cfg.respirationWindowSeconds * 1000L
         val respBeats = clean.filter { it.timeMs > respStart }
@@ -129,11 +111,9 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
 
         return HrvSnapshot(
             timeMs = nowMs,
-            alpha1 = alpha,
             artifactPct = artifactPct,
             artifactCount = artifacts,
             beatCount = inWindow.size,
-            reliable = reliable,
             respirationRate = respiration,
             rmssdMs = rmssd(cleanRr),
             meanRrMs = if (cleanRr.isNotEmpty()) cleanRr.average() else null,

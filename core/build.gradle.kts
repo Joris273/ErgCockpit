@@ -25,6 +25,15 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
+// Robuste DFA-α1-Auswertung einer FIT-Datei mit dem App-Code: gradlew :core:robustDfa -Pfit=<datei.fit> [-Pcsv=<ausgabe.csv>]
+tasks.register<JavaExec>("robustDfa") {
+    group = "application"
+    description = "Wertet die hrv-Nachrichten einer FIT-Datei aus und schreibt eine CSV je Fenster"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("de.ergcockpit.core.dsp.robust.RobustDfaCli")
+    args = listOfNotNull(findProperty("fit")?.toString(), findProperty("csv")?.toString())
+}
+
 tasks.test {
     useJUnit()
     testLogging {

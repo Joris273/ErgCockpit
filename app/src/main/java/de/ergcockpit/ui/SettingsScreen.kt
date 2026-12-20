@@ -215,7 +215,7 @@ fun SettingsScreen(notify: (String) -> Unit) {
             ) { page = SettingsPage.HR_TUNING }
             MenuCard(
                 Icons.AutoMirrored.Rounded.ShowChart, Palette.Ok, SettingsPage.DFA.title,
-                "Wächter " + (if (s.dfaGuardEnabled) "an" else "aus") + " · Artefakte ab ${formatNumber(s.artifactWarnPct)} %",
+                "Wächter " + (if (s.dfaGuardEnabled) "an · Ziel ${formatNumber(s.dfaGuardTarget, 2)}" else "aus") + " · robuste Auswertung",
             ) { page = SettingsPage.DFA }
             MenuCard(
                 Icons.AutoMirrored.Rounded.DirectionsBike, Palette.Cadence, SettingsPage.PHYSICS.title,
@@ -491,15 +491,16 @@ private fun HrTuningPanel(s: AppSettings, narrow: Boolean, half: Modifier, updat
 private fun DfaPanel(s: AppSettings, narrow: Boolean, half: Modifier, update: ((AppSettings) -> AppSettings) -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
         SectionTitle("DFA α1")
-        SwitchRow("DFA-Wächter", s.dfaGuardEnabled, { v -> update { it.copy(dfaGuardEnabled = v) } }, hint = "Senkt die Leistung zusätzlich, wenn α1 stabil unter dem Zielwert liegt – nur bei geringer Artefaktrate.")
+        SwitchRow("DFA-Wächter", s.dfaGuardEnabled, { v -> update { it.copy(dfaGuardEnabled = v) } }, hint = "Senkt die Leistung zusätzlich, wenn α1 stabil unter dem Zielwert liegt – nicht bei Qualität „ungültig“.")
         UmbruchReihe(narrow, Modifier.padding(top = 4.dp), zeilenAbstand = 6.dp) {
             DecimalField("Zielwert", s.dfaGuardTarget, 0.4..1.2, { v -> update { it.copy(dfaGuardTarget = v) } }, half, decimals = 2)
-            DecimalField("Warnung ab Artefaktrate", s.artifactWarnPct, 1.0..10.0, { v -> update { it.copy(artifactWarnPct = v) } }, Modifier.fillMaxWidth(), "%")
         }
-        Row {
-            DecimalField("Unzuverlässig ab", s.artifactUnreliablePct, 2.0..20.0, { v -> update { it.copy(artifactUnreliablePct = v) } }, half, "%")
-        }
-        Hint("Fenster 2 min, neu berechnet alle 5 s, Skalen 4–16 Schläge. Roh-R-R-Werte bleiben unverändert gespeichert.", Modifier.padding(top = 4.dp))
+        Hint(
+            "Robuste Auswertung: Fenster 2 min alle 5 s, Skalen 4–16 Schläge. Extraschläge und kurze HF-Einbrüche " +
+                "werden ausgeschlossen statt geglättet. Live zeigt die Kachel einen vorläufigen Wert; Diagramm und " +
+                "FIT-Datei nutzen den finalen Wert (rund drei Minuten später). Roh-R-R-Werte bleiben unverändert gespeichert.",
+            Modifier.padding(top = 4.dp),
+        )
     }
 }
 

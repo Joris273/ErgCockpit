@@ -8,8 +8,10 @@ import de.ergcockpit.BuildConfig
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.dsp.ArtifactType
 import de.ergcockpit.core.dsp.RrBeat
+import de.ergcockpit.core.dsp.robust.Alpha1Quality
 import de.ergcockpit.core.ecg.EcgSnapshot
 import de.ergcockpit.core.ecg.SnapshotReason
+import de.ergcockpit.core.engine.Alpha1Final
 import de.ergcockpit.core.engine.LapMark
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideSummary
@@ -179,11 +181,16 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
      * @return die abgeschlossene Sitzung oder `null`, wenn nichts aufgezeichnet wurde (dann wird sie gelöscht)
      */
     suspend fun finalize(sessionId: Long, recovered: Boolean, throttledS: Int? = null): SessionEntity? = withContext(Dispatchers.IO) {
-        val ride = load(sessionId) ?: return@withContext null
-        if (ride.samples.isEmpty()) {
+        val loaded = load(sessionId) ?: return@withContext null
+        if (loaded.samples.isEmpty()) {
             db.sessions().delete(sessionId)
             return@withContext null
         }
+        // DFA α1 aus allen gespeicherten Schlägen neu (dieselbe Folge wie in der FIT-Datei): Diagramm, Analyse
+        // und Export zeigen danach die finalen Werte, auch nach einem Absturz.
+        val finalSamples = Alpha1Final.apply(loaded.samples, loaded.beats)
+        db.recording().insertSamples(finalSamples.mapIndexed { i, s -> s.toEntity(sessionId, i) })
+        val ride = StoredRide(loaded.session, loaded.workout, finalSamples, loaded.beats, loaded.laps, loaded.snapshots)
         val stats = RideSummary.of(ride.samples, ftpW = ride.session.ftpW)
         val file = ride.session.fitFile?.let(archive::file) ?: archive.newFile(ride.session.startMs, ride.session.workoutName)
         FitExporter.write(file, ride.export())
@@ -222,12 +229,13 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
 
 private fun RideSample.toEntity(sessionId: Long, idx: Int) = SampleEntity(
     sessionId, idx, timeMs, elapsedS, powerW, heartRate, cadence, speedMs, distanceM, targetW, baseTargetW,
-    reductionW, alpha1, artifactPct, respiration, stepIndex, lapIndex,
+    reductionW, alpha1, alpha1Quality?.code, respiration, stepIndex, lapIndex,
 )
 
 private fun SampleEntity.toSample() = RideSample(
     timeMs, elapsedS, powerW, heartRate, cadence, speedMs, distanceM, targetW, baseTargetW,
-    reductionW, alpha1, artifactPct, respiration, stepIndex, lapIndex,
+    reductionW, alpha1, alpha1Quality?.let { q -> Alpha1Quality.entries.firstOrNull { it.code == q } },
+    respiration, stepIndex, lapIndex,
 )
 
 private fun EcgSnapshot.toEntity(sessionId: Long): EcgSnapshotEntity {

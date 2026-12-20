@@ -60,8 +60,10 @@ data class SampleEntity(
     val targetW: Int?,
     val baseTargetW: Int?,
     val reductionW: Int,
+    /** finaler robuster α1 (Vollrechnung beim Abschluss); leer bei „ungültig“ */
     val alpha1: Double?,
-    val artifactPct: Double?,
+    /** Qualität des α1-Fensters: 0 ungültig, 1 eingeschränkt, 2 gut ([de.ergcockpit.core.dsp.robust.Alpha1Quality.code]) */
+    val alpha1Quality: Int?,
     val respiration: Double?,
     val stepIndex: Int,
     val lapIndex: Int,

@@ -1,5 +1,8 @@
 package de.ergcockpit.core.control
 
+import de.ergcockpit.core.dsp.robust.Alpha1Quality.GOOD
+import de.ergcockpit.core.dsp.robust.Alpha1Quality.INVALID
+import de.ergcockpit.core.dsp.robust.Alpha1Quality.LIMITED
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,32 +12,39 @@ class DfaGuardTest {
     @Test
     fun `drosselt erst nach stabiler Unterschreitung`() {
         val guard = DfaGuard(DfaGuardConfig(targetAlpha = 0.75, stableLowS = 60, stepDownIntervalS = 30))
-        repeat(59) { assertEquals(0.0, guard.update(0.70, 1.0, 100.0, true).reductionW, 0.0) }
-        assertEquals(3.0, guard.update(0.70, 1.0, 100.0, true).reductionW, 1e-9)
-        repeat(29) { guard.update(0.70, 1.0, 100.0, true) }
-        assertEquals(6.0, guard.update(0.70, 1.0, 100.0, true).reductionW, 1e-9)
+        repeat(59) { assertEquals(0.0, guard.update(0.70, GOOD, 100.0, true).reductionW, 0.0) }
+        assertEquals(3.0, guard.update(0.70, GOOD, 100.0, true).reductionW, 1e-9)
+        repeat(29) { guard.update(0.70, GOOD, 100.0, true) }
+        assertEquals(6.0, guard.update(0.70, GOOD, 100.0, true).reductionW, 1e-9)
+    }
+
+    @Test
+    fun `eingeschraenkte Qualitaet zaehlt mit`() {
+        val guard = DfaGuard(DfaGuardConfig(targetAlpha = 0.75, stableLowS = 60, stepDownIntervalS = 30))
+        repeat(59) { guard.update(0.70, LIMITED, 100.0, true) }
+        assertEquals(3.0, guard.update(0.70, LIMITED, 100.0, true).reductionW, 1e-9)
     }
 
     @Test
     fun `kurzer Einbruch drosselt nicht`() {
         val guard = DfaGuard()
         repeat(20) {
-            repeat(40) { guard.update(0.70, 1.0, 100.0, true) }
-            repeat(10) { guard.update(0.80, 1.0, 100.0, true) }
+            repeat(40) { guard.update(0.70, GOOD, 100.0, true) }
+            repeat(10) { guard.update(0.80, GOOD, 100.0, true) }
         }
         assertEquals(0.0, guard.reductionW, 0.0)
     }
 
     @Test
-    fun `bei hoher Artefaktrate oder fehlendem Wert bleibt der Stand eingefroren`() {
+    fun `bei ungueltiger Qualitaet oder fehlendem Wert bleibt der Stand eingefroren`() {
         val guard = DfaGuard()
-        repeat(200) { guard.update(0.60, 4.5, 100.0, true) }
+        repeat(200) { guard.update(0.60, INVALID, 100.0, true) }
         assertEquals(0.0, guard.reductionW, 0.0)
-        repeat(200) { guard.update(0.60, 1.0, 100.0, true) }
+        repeat(200) { guard.update(0.60, GOOD, 100.0, true) }
         val reduced = guard.reductionW
         assertTrue(reduced > 0.0)
         repeat(300) {
-            assertEquals(reduced, guard.update(0.95, 6.0, 100.0, true).reductionW, 1e-9)
+            assertEquals(reduced, guard.update(0.95, INVALID, 100.0, true).reductionW, 1e-9)
             assertEquals(reduced, guard.update(null, null, 100.0, true).reductionW, 1e-9)
         }
         assertEquals(LimiterState.FROZEN, guard.update(null, null, 100.0, true).state)
@@ -43,21 +53,21 @@ class DfaGuardTest {
     @Test
     fun `hebt erst ueber Ziel plus Hysterese und nur langsam wieder an`() {
         val guard = DfaGuard()
-        repeat(400) { guard.update(0.60, 1.0, 100.0, true) }
+        repeat(400) { guard.update(0.60, GOOD, 100.0, true) }
         val reduced = guard.reductionW
-        repeat(600) { assertEquals(reduced, guard.update(0.78, 1.0, 100.0, true).reductionW, 1e-9) }
-        repeat(119) { assertEquals(reduced, guard.update(0.90, 1.0, 100.0, true).reductionW, 1e-9) }
-        assertEquals(reduced - 2.0, guard.update(0.90, 1.0, 100.0, true).reductionW, 1e-9)
-        repeat(3000) { guard.update(0.90, 1.0, 100.0, true) }
+        repeat(600) { assertEquals(reduced, guard.update(0.78, GOOD, 100.0, true).reductionW, 1e-9) }
+        repeat(119) { assertEquals(reduced, guard.update(0.90, GOOD, 100.0, true).reductionW, 1e-9) }
+        assertEquals(reduced - 2.0, guard.update(0.90, GOOD, 100.0, true).reductionW, 1e-9)
+        repeat(3000) { guard.update(0.90, GOOD, 100.0, true) }
         assertEquals(0.0, guard.reductionW, 0.0)
     }
 
     @Test
     fun `Spielraum begrenzt die Drosselung und Abschalten setzt sie zurueck`() {
         val guard = DfaGuard()
-        repeat(3000) { guard.update(0.50, 0.5, 10.0, true) }
+        repeat(3000) { guard.update(0.50, GOOD, 10.0, true) }
         assertEquals(10.0, guard.reductionW, 1e-9)
-        assertEquals(LimiterState.AT_FLOOR, guard.update(0.50, 0.5, 10.0, true).state)
-        assertEquals(0.0, guard.update(0.50, 0.5, 10.0, false).reductionW, 0.0)
+        assertEquals(LimiterState.AT_FLOOR, guard.update(0.50, GOOD, 10.0, true).state)
+        assertEquals(0.0, guard.update(0.50, GOOD, 10.0, false).reductionW, 0.0)
     }
 }

@@ -18,6 +18,11 @@ import de.ergcockpit.core.dsp.HrvAnalyzer
 import de.ergcockpit.core.dsp.HrvConfig
 import de.ergcockpit.core.dsp.HrvSnapshot
 import de.ergcockpit.core.dsp.RrBeat
+import de.ergcockpit.core.dsp.robust.Alpha1Quality
+import de.ergcockpit.core.dsp.robust.QualityReason
+import de.ergcockpit.core.dsp.robust.RobustDfaConfig
+import de.ergcockpit.core.dsp.robust.RobustDfaStream
+import de.ergcockpit.core.dsp.robust.TimedAlphaWindow
 import de.ergcockpit.core.ecg.EcgRingBuffer
 import de.ergcockpit.core.ecg.EcgSnapshot
 import de.ergcockpit.core.ecg.SnapshotReason
@@ -55,6 +60,7 @@ data class EngineConfig(
     val dfaGuard: DfaGuardConfig = DfaGuardConfig(),
     val dfaGuardEnabled: Boolean = false,
     val hrv: HrvConfig = HrvConfig(),
+    val robustDfa: RobustDfaConfig = RobustDfaConfig(),
     val useWorkoutHrAsLimit: Boolean = false,
     val useTrainerSpeed: Boolean = false,
     val softStartSeconds: Int = 5,
@@ -193,12 +199,14 @@ data class RideState(
     val hrLimitZone: Int? = null,
     val dfaGuardEnabled: Boolean = false,
     val dfaGuardState: LimiterState = LimiterState.OFF,
+    /** vorläufiger robuster DFA α1 (kausal, nur Artefakte ausgeschlossen); leer bei „ungültig“ */
     val alpha1: Double? = null,
-    val alpha1Reliable: Boolean = true,
+    /** Qualität des vorläufigen Fensters oder `null`, solange es keines gibt */
+    val alpha1Quality: Alpha1Quality? = null,
+    /** Gründe für „eingeschränkt“ oder „ungültig“ */
+    val alpha1Reasons: List<QualityReason> = emptyList(),
     /** −1 fallend, 0 gleich, +1 steigend (gegenüber vor 30 s) */
     val alpha1Trend: Int = 0,
-    val artifactPct: Double? = null,
-    val artifactWarning: Boolean = false,
     /** in den letzten Sekunden wurden Artefakte oder HF-Spikes herausgefiltert */
     val filteredRecently: Boolean = false,
     val respirationRate: Double? = null,
@@ -257,6 +265,11 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     private val softStart = SoftStart(config.softStartSeconds)
     private val speedModel = SpeedModel(config.physics)
     private val hrv = HrvAnalyzer(config.hrv)
+    private val dfa = RobustDfaStream(config.robustDfa)
+    private val finalLookup = WindowLookup(dfa.finals, config.robustDfa)
+
+    /** erstes Sample, dem noch kein finales Fenster zugeordnet ist */
+    private var finalSampleIndex = 0
     private val metrics = PowerMetrics(config.athlete.ftpW)
     private val power3s = RollingMean(3)
     private val power10s = RollingMean(10)
@@ -282,6 +295,12 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     val dfaGuardThrottledSeconds: Int get() = dfaGuard.throttledSeconds
     val totalBeats: Int get() = hrv.totalBeats
     val totalArtifacts: Int get() = hrv.totalArtifacts
+
+    /** finale α1-Fenster der Fahrt (wachsen während der Fahrt um etwa drei Minuten verzögert) */
+    val alphaFinals: List<TimedAlphaWindow> get() = dfa.finals
+
+    /** vorläufige, noch nicht finale Fenster am Ende der Fahrt */
+    val alphaPending: List<TimedAlphaWindow> get() = dfa.pending
     val suppressedSnapshots: Int get() = snapshotTrigger.suppressed
 
     // Sensor-Eingänge seit dem letzten Tick
@@ -571,6 +590,8 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         // Artefaktrate) läuft unabhängig davon durch.
         val recordedBeats: List<RrBeat> = if (player.status == PlayerStatus.RUNNING) newBeats else emptyList()
         _beats += recordedBeats
+        // DFA α1 läuft auf genau den aufgezeichneten Schlägen – dieselbe Folge wie in der FIT-Datei
+        for (b in recordedBeats) dfa.add(b.rrMs, b.timeMs)
         val artifacts = newBeats.count { it.isArtifact }
         val heartFresh = nowMs - lastHeartMs <= STALE_MS
         if (rawBpm == null && heartFresh) rawBpm = lastBpm
@@ -594,17 +615,22 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             snapshotTrigger.onEvent(nowMs, SnapshotReason.HR_JUMP, trainerNow?.powerW, rawBpm)
         }
 
-        // 3. DFA a1, Artefaktrate und Atemfrequenz alle fünf Sekunden
-        if (tickCount % HRV_UPDATE_SECONDS == 0 && hrv.totalBeats > 0) {
-            val snap = hrv.compute(nowMs)
-            hrvSnapshot = if (heartFresh) snap else null
-            snap.alpha1?.let {
+        // 3. Robuster DFA α1 jede Sekunde (rechnet nur das Ende neu); Atemfrequenz aus R-R alle fünf Sekunden
+        dfa.update()
+        val provisional = dfa.provisional?.takeIf {
+            heartFresh && nowMs - it.wallEndMs <= (config.robustDfa.holdSeconds * 1000).toLong()
+        }?.window
+        if (tickCount % HRV_UPDATE_SECONDS == 0) {
+            provisional?.exportedAlpha1?.let {
                 alphaHistory.addLast(it)
                 while (alphaHistory.size > ALPHA_TREND_VALUES) alphaHistory.removeFirst()
             }
         }
+        if (tickCount % HRV_UPDATE_SECONDS == 0 && hrv.totalBeats > 0) {
+            val snap = hrv.compute(nowMs)
+            hrvSnapshot = if (heartFresh) snap else null
+        }
         val hrvNow = hrvSnapshot
-        val alphaReliable = hrvNow?.reliable ?: true
 
         // 3b. Atemfrequenz: aus der Brustkorbbewegung, sobald der Gurt Beschleunigung liefert. Die Schätzung aus den
         // R-R-Intervallen (Sinusarrhythmie) gilt dann nicht mehr – bei flacher Atmung greift sie oft eine Oberwelle
@@ -646,13 +672,13 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                 targetW = lastCommandW,
                 baseTargetW = before.baseTargetW?.roundToInt(),
                 reductionW = lastReductionW,
-                alpha1 = hrvNow?.alpha1?.takeIf { alphaReliable },
-                artifactPct = hrvNow?.artifactPct,
+                // α1 und Qualität trägt [assignFinals] nach, sobald das Fenster final ist
                 respiration = respirationNow,
                 stepIndex = before.stepIndex,
                 lapIndex = max(0, _laps.size - 1),
             )
             _samples += sample
+            assignFinals()
             if (_samples.size % 10 == 0) decoupling = liveDecoupling()
             handle(player.tick())
             announce()
@@ -691,8 +717,8 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             if (base != null) {
                 val room = max(0.0, base - hrOut.floorW - hrReduction)
                 val dfaOut = dfaGuard.update(
-                    alpha1 = hrvNow?.alpha1,
-                    artifactPct = hrvNow?.artifactPct,
+                    alpha1 = provisional?.exportedAlpha1,
+                    quality = provisional?.quality,
                     maxReductionW = room,
                     active = dfaActive,
                 )
@@ -751,11 +777,10 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             hrLimitZone = choice.hrZone,
             dfaGuardEnabled = config.dfaGuardEnabled,
             dfaGuardState = dfaState,
-            alpha1 = hrvNow?.alpha1,
-            alpha1Reliable = alphaReliable,
+            alpha1 = provisional?.exportedAlpha1,
+            alpha1Quality = provisional?.quality,
+            alpha1Reasons = provisional?.reasons ?: emptyList(),
             alpha1Trend = alphaTrend(),
-            artifactPct = hrvNow?.artifactPct,
-            artifactWarning = (hrvNow?.artifactPct ?: 0.0) > config.hrv.warnArtifactPct,
             filteredRecently = filteredAgo <= FILTER_NOTICE_SECONDS,
             respirationRate = respirationNow,
             respirationFromMotion = accFresh,
@@ -825,6 +850,20 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         if (!config.hrLimitFromZone) return manual
         val limit = zone.limitBpm ?: return LimitChoice(HrLimitSource.NO_LIMIT, config.hrPlus.limitBpm, null, null)
         return LimitChoice(HrLimitSource.ZONE, limit, zone.hrZone, zone.ceilingW)
+    }
+
+    /**
+     * Trägt finale α1-Werte in die Sekundenwerte ein, deren Zuordnung feststeht: Es gibt schon ein finales
+     * Fenster, das danach endet. Die Werte gleichen denen, die [Alpha1Final] nach der Fahrt berechnet.
+     */
+    private fun assignFinals() {
+        val lastEnd = dfa.finals.lastOrNull()?.wallEndMs ?: return
+        while (finalSampleIndex < _samples.size && _samples[finalSampleIndex].timeMs < lastEnd) {
+            val s = _samples[finalSampleIndex]
+            val w = finalLookup.at(s.timeMs)
+            if (w != null) _samples[finalSampleIndex] = s.copy(alpha1 = w.exportedAlpha1, alpha1Quality = w.quality)
+            finalSampleIndex++
+        }
     }
 
     private fun alphaTrend(): Int {

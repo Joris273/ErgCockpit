@@ -1,7 +1,7 @@
 package de.ergcockpit.core.sim
 
 import de.ergcockpit.core.dsp.ArtifactType
-import de.ergcockpit.core.dsp.Dfa1
+import de.ergcockpit.core.dsp.robust.RobustDfa
 import de.ergcockpit.core.dsp.RrArtifactDetector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -68,7 +68,7 @@ class SimulatorTest {
             repeat(400) { heart.step(power) }
             val rr = ArrayList<Double>()
             repeat(240) { heart.step(power).measurement?.let { rr += it.rrMs } }
-            return Dfa1.alpha1(rr.toDoubleArray())
+            return RobustDfa.dfaAlpha1(rr.toDoubleArray(), null).alpha1
         }
         val easy = (1L..5L).map { alphaAt(125.0, it) }.average() // 50 % FTP
         val vt1 = (1L..5L).map { alphaAt(195.0, it) }.average() // 78 % FTP
