@@ -177,7 +177,8 @@ class RideEngineTest {
         val cli = RobustDfa.analyse(FitRrReader.read(file)).windows
         assertEquals(Alpha1Final.windows(engine.beats, engine.samples).map { it.window }, cli)
         assertTrue(cli.size > 200)
-        assertEquals(1200, fit.records.size)
+        assertEquals("Record bei t = 0 und je Sekunde", 1201, fit.records.size)
+        assertEquals(1200L, fit.records.last().timestamp.timestamp - fit.records.first().timestamp.timestamp)
         assertEquals(engine.beats.count { it.rrMs > 0 }, fit.hrv.sumOf { it.numTime })
         assertEquals(2, fit.laps.size)
         assertEquals(300f, fit.laps[0].totalTimerTime)

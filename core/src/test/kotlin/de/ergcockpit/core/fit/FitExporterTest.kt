@@ -211,9 +211,15 @@ class FitExporterTest {
         assertTrue("Integritätsprüfung des SDK", fit.integrityOk)
         assertEquals(com.garmin.fit.File.ACTIVITY, fit.fileIds.single().type)
 
-        // record: 1 Hz, vollständige Felder, keine Position
-        assertEquals(1200, fit.records.size)
-        val first = fit.records.first()
+        // record: einer bei t = 0 (= start_time), dann 1 Hz, vollständige Felder, keine Position
+        assertEquals(1201, fit.records.size)
+        val zero = fit.records.first()
+        assertEquals(startMs, zero.timestamp.date.time)
+        assertEquals(0.0, zero.distance.toDouble(), 0.0)
+        assertEquals(150, zero.power)
+        assertNull("bei t = 0 gibt es noch kein α1-Fenster", fit.quality(zero))
+        val records = fit.records.drop(1) // ab hier ein Record je Sample
+        val first = records.first()
         assertEquals(startMs + 1000, first.timestamp.date.time)
         assertEquals(150, first.power)
         assertEquals(120.toShort(), first.heartRate)
@@ -226,6 +232,7 @@ class FitExporterTest {
         val distances = fit.records.map { it.distance.toDouble() }
         assertTrue(distances.zipWithNext().all { (a, b) -> b >= a })
         assertTrue(distances.zipWithNext().count { (a, b) -> b > a } > 1190)
+        assertEquals(ride.samples.map { it.timeMs }, records.map { it.timestamp.date.time })
         assertEquals(ride.samples.last().distanceM, distances.last(), 0.02)
 
         // Zeitstempel: streng monoton, genau eine Lücke durch die Pause
@@ -249,21 +256,22 @@ class FitExporterTest {
         assertNull(fit.fieldDescriptions.firstOrNull { it.getFieldName(0) == "Artifacts" })
 
         // Developer-Felder in den Records
-        assertNull(fit.developerValue(fit.records[50], "Alpha1"))
-        assertNull(fit.quality(fit.records[50]))
-        val late = fit.records[999]
+        assertNull(fit.developerValue(records[50], "Alpha1"))
+        assertNull(fit.quality(records[50]))
+        val late = records[999]
         assertEquals(1.0 - 1000 / 3000.0, fit.developerValue(late, "Alpha1")!!.toDouble(), 1e-5)
         assertEquals(2, fit.quality(late))
-        assertEquals(1, fit.quality(fit.records[199]))
+        assertEquals(1, fit.quality(records[199]))
         assertEquals(22.5, fit.developerValue(late, "RespRate")!!.toDouble(), 1e-5)
         assertEquals(22.5, late.enhancedRespirationRate.toDouble(), 0.01)
         // ungültige Fenster: Qualität 0, Alpha1 leer
-        val invalid = fit.records.subList(299, 309)
+        val invalid = records.subList(299, 309)
         assertTrue(invalid.all { fit.quality(it) == 0 && fit.developerValue(it, "Alpha1") == null })
         assertEquals(1200 - 119 - 10, fit.records.count { fit.developerValue(it, "Alpha1") != null })
         assertEquals(1200 - 119, fit.records.count { fit.quality(it) != null })
         // Qualität und Wert stimmen mit den Samples überein
-        for ((record, sample) in fit.records.zip(ride.samples)) {
+        assertEquals(ride.samples.size, records.size)
+        for ((record, sample) in records.zip(ride.samples)) {
             assertEquals(sample.alpha1Quality?.code, fit.quality(record))
         }
 
@@ -287,6 +295,7 @@ class FitExporterTest {
         assertEquals(startMs, fit.laps[0].startTime.date.time)
         assertEquals(startMs + 600_000, fit.laps[0].timestamp.date.time)
         assertEquals(startMs + 660_000, fit.laps[1].startTime.date.time)
+        assertEquals(listOf(600f, 300f, 300f), fit.laps.map { it.totalElapsedTime })
         assertEquals(distances.last(), fit.laps.sumOf { it.totalDistance.toDouble() }, 0.1)
         // Trittfrequenz 0 zählt nicht in den Rundenschnitt
         assertEquals(90.toShort(), fit.laps[0].avgCadence)
@@ -343,7 +352,7 @@ class FitExporterTest {
         FitExporter.write(file, RideExport("Ohne Sensoren", samples, emptyList(), emptyList(), ftpW = 0, virtualActivity = true))
         val fit = DecodedFit(file)
         assertTrue(fit.integrityOk)
-        assertEquals(90, fit.records.size)
+        assertEquals(91, fit.records.size)
         assertTrue(fit.records.all { it.power == null && it.heartRate == null && it.cadence == null })
         assertTrue(fit.hrv.isEmpty())
         assertEquals(1, fit.laps.size)
@@ -355,5 +364,70 @@ class FitExporterTest {
         assertNull(session.thresholdPower)
         assertEquals(0f, session.totalDistance)
         assertFalse(fit.records.any { fit.developerValue(it, "Alpha1") != null })
+    }
+
+    /**
+     * [minutes] ohne Pause wie in einer echten Fahrt: Start mitten in einer Sekunde, Ticks zittern um bis zu
+     * ±40 ms und laufen über die Fahrt um gut eine halbe Sekunde weg (wie am 19.12.: Gesamtzeit 3659,999 s).
+     */
+    private fun steadyRide(minutes: Int): RideExport {
+        val random = java.util.Random(minutes.toLong())
+        val start = startMs + 737
+        val samples = (1..minutes * 60).map { k ->
+            val jitter = random.nextInt(81) - 40
+            val drift = k * 600L / (minutes * 60)
+            RideSample(start + k * 1000L + jitter - drift, k, 180, 120, 90, 9.0, k * 9.0)
+        }
+        return RideExport("Dauer", samples, emptyList(), emptyList(), ftpW = 250)
+    }
+
+    @Test
+    fun `30 und 60 min - erster Record bei start_time, letzter genau nach der geplanten Dauer`() {
+        for (minutes in listOf(30, 60)) {
+            val planned = minutes * 60L
+            val file = temp.newFile("dauer$minutes.fit")
+            FitExporter.write(file, steadyRide(minutes))
+            val fit = DecodedFit(file)
+            assertTrue(fit.integrityOk)
+            val session = fit.sessions.single()
+            val lap = fit.laps.single()
+            val times = fit.records.map { it.timestamp.timestamp }
+
+            assertEquals("$minutes min: Record bei t = 0 und am Ende", planned + 1, fit.records.size.toLong())
+            assertEquals(session.startTime.timestamp, times.first())
+            assertEquals(planned, times.last() - times.first())
+            assertTrue("eine Sekunde je Record", times.zipWithNext().all { (a, b) -> b - a == 1L })
+            assertEquals(session.timestamp.timestamp, times.last())
+            assertEquals(planned.toFloat(), session.totalElapsedTime)
+            assertEquals(planned.toFloat(), session.totalTimerTime)
+            assertEquals(session.startTime.timestamp, lap.startTime.timestamp)
+            assertEquals(session.timestamp.timestamp, lap.timestamp.timestamp)
+            assertEquals(planned.toFloat(), lap.totalElapsedTime)
+            assertEquals(planned.toFloat(), lap.totalTimerTime)
+            // Timer läuft von start_time bis zum letzten Record
+            val timer = fit.events.filter { it.event == Event.TIMER }
+            assertEquals(listOf(EventType.START, EventType.STOP_ALL), timer.map { it.eventType })
+            assertEquals(times.first(), timer.first().timestamp.timestamp)
+            assertEquals(times.last(), timer.last().timestamp.timestamp)
+        }
+    }
+
+    @Test
+    fun `Zeitachse - Pause setzt an der Wanduhr wieder auf, Marken bleiben zwischen ihren Nachbarn`() {
+        // 10 s fahren, 20,4 s Pause, 5 s fahren; Ticks leicht versetzt
+        val t0 = startMs + 300
+        val times = (1..10).map { t0 + it * 1000L } + (1..5).map { t0 + 30_400 + it * 1000L }
+        val samples = times.mapIndexed { i, t -> RideSample(t, i + 1, 100, 100, 90, 8.0, i * 8.0) }
+        val line = FitTimeline(samples, 1500)
+        assertEquals(startMs, line.startMs)
+        assertEquals((1..10).map { startMs + it * 1000L }, (0 until 10).map { line.sample(it) })
+        // erstes Sample nach der Pause: Wanduhr 31,4 s nach Start → 31 s
+        assertEquals(startMs + 31_000, line.sample(10))
+        assertEquals(startMs + 35_000, line.endMs)
+        // Marke in der Pause liegt zwischen Stopp (10 s) und Neustart (30 s)
+        assertTrue(line.at(t0 + 20_000) in startMs + 10_000..startMs + 30_000)
+        // vor dem ersten Sample → Start, nach dem letzten → Ende
+        assertEquals(startMs, line.at(t0 - 5_000))
+        assertEquals(line.endMs, line.at(t0 + 99_000))
     }
 }

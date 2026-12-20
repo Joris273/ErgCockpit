@@ -87,9 +87,11 @@ data class RideExport(
 /**
  * Schreibt eine Einheit als FIT-Aktivitätsdatei (Protokoll 2.0, wegen der Developer-Felder).
  *
- * Aufbau: file_id, device_info, developer_data_id, field_description ×3, Timer-Start,
- * `record` je Sekunde mit eingestreuten `hrv`-Nachrichten und Marken-`event`s, `lap` je Runde,
+ * Aufbau: file_id, device_info, developer_data_id, field_description ×3, Timer-Start, `record` bei t = 0,
+ * dann `record` je Sekunde mit eingestreuten `hrv`-Nachrichten und Marken-`event`s, `lap` je Runde,
  * Timer-Stopp, `session`, `activity`. Es werden keine Positionsfelder geschrieben.
+ * Alle Zeitstempel liegen auf der [FitTimeline] (ganze Sekunden): 60 min ohne Pause = 3601 Records,
+ * letzter − erster = 3600 s = `total_elapsed_time` = `total_timer_time`.
  */
 object FitExporter {
 
@@ -100,10 +102,11 @@ object FitExporter {
         require(ride.samples.isNotEmpty()) { "Einheit ohne Samples" }
         val samples = ride.samples
         val session = RideSummary.of(samples, ftpW = ride.ftpW)!!
+        val time = FitTimeline(samples, PAUSE_GAP_MS)
         val encoder = FileEncoder(file, Fit.ProtocolVersion.V2_0)
         try {
-            encoder.write(fileId(session.startMs))
-            encoder.write(deviceInfo(session.startMs, ride.appVersion))
+            encoder.write(fileId(time.startMs))
+            encoder.write(deviceInfo(time.startMs, ride.appVersion))
 
             val developerId = DeveloperDataIdMesg().apply {
                 DevFields.APPLICATION_ID.forEachIndexed { i, b -> setApplicationId(i, b) }
@@ -118,15 +121,30 @@ object FitExporter {
             encoder.write(respirationDesc)
             encoder.write(qualityDesc)
 
-            encoder.write(timerEvent(session.startMs, EventType.START))
+            encoder.write(timerEvent(time.startMs, EventType.START))
 
             val markers = ride.markers.sortedBy { it.timeMs }
             var markerIndex = 0
             fun flushMarkers(untilMs: Long) {
                 while (markerIndex < markers.size && markers[markerIndex].timeMs <= untilMs) {
-                    encoder.write(markerEvent(markers[markerIndex++]))
+                    val marker = markers[markerIndex++]
+                    encoder.write(markerEvent(time.at(marker.timeMs), marker))
                 }
             }
+
+            // Record bei t = 0 (= start_time): sonst beginnt die Aufzeichnung erst nach der ersten Sekunde, und
+            // Strava rechnet die Dauer aus erstem bis letztem Record (60 min wurden 59:59).
+            val first = samples.first()
+            encoder.write(
+                RecordMesg().apply {
+                    timestamp = fitTime(time.startMs)
+                    first.powerW?.let { power = it.coerceIn(0, 65534) }
+                    first.heartRate?.let { heartRate = it.coerceIn(0, 254).toShort() }
+                    first.cadence?.let { cadence = it.coerceIn(0, 254).toShort() }
+                    enhancedSpeed = first.speedMs.toFloat()
+                    distance = 0f
+                },
+            )
 
             val beats = ride.beats.sortedBy { it.timeMs }
             var beatIndex = 0
@@ -150,14 +168,14 @@ object FitExporter {
             for ((i, sample) in samples.withIndex()) {
                 if (i > 0 && sample.timeMs - samples[i - 1].timeMs > PAUSE_GAP_MS) {
                     // Pause: Timer anhalten und zum nächsten Sample wieder starten.
-                    encoder.write(timerEvent(samples[i - 1].timeMs, EventType.STOP_ALL))
+                    encoder.write(timerEvent(time.sample(i - 1), EventType.STOP_ALL))
                     flushMarkers(sample.timeMs - 1000) // Marken aus der Pause zwischen Stopp und Start
-                    encoder.write(timerEvent(sample.timeMs - 1000, EventType.START))
+                    encoder.write(timerEvent(time.sample(i) - 1000, EventType.START))
                 }
                 // Marken in Zeitreihenfolge vor dem Record, zu dessen Sekunde sie gehören
                 flushMarkers(sample.timeMs)
                 val record = RecordMesg().apply {
-                    timestamp = fitTime(sample.timeMs)
+                    timestamp = fitTime(time.sample(i))
                     sample.powerW?.let { power = it.coerceIn(0, 65534) }
                     sample.heartRate?.let { heartRate = it.coerceIn(0, 254).toShort() }
                     sample.cadence?.let { cadence = it.coerceIn(0, 254).toShort() }
@@ -185,16 +203,18 @@ object FitExporter {
 
                 lapEnds[i]?.let { (lapIndex, stats) ->
                     val mark = lapStats[lapIndex].first
-                    encoder.write(lap(lapIndex, stats, mark.manual, last = i == samples.lastIndex))
+                    val span = time.sample(mark.startSampleIndex) - 1000..time.sample(i)
+                    encoder.write(lap(lapIndex, stats, span, mark.manual, last = i == samples.lastIndex))
                 }
             }
 
             flushMarkers(Long.MAX_VALUE)
-            encoder.write(timerEvent(session.endMs, EventType.STOP_ALL))
-            encoder.write(session(session, ride, lapStats.size))
+            val endMs = time.endMs
+            encoder.write(timerEvent(endMs, EventType.STOP_ALL))
+            encoder.write(session(session, time.startMs..endMs, ride, lapStats.size))
             encoder.write(
                 ActivityMesg().apply {
-                    timestamp = fitTime(session.endMs)
+                    timestamp = fitTime(endMs)
                     totalTimerTime = session.timerS.toFloat()
                     numSessions = 1
                     type = Activity.MANUAL
@@ -245,18 +265,19 @@ object FitExporter {
         eventType = type
     }
 
-    private fun markerEvent(marker: RideMarker) = EventMesg().apply {
-        timestamp = fitTime(marker.timeMs)
+    private fun markerEvent(fitMs: Long, marker: RideMarker) = EventMesg().apply {
+        timestamp = fitTime(fitMs)
         event = Event.USER_MARKER
         eventType = EventType.MARKER
         data = marker.kind.code.toLong()
     }
 
-    private fun lap(index: Int, s: RangeStats, manual: Boolean, last: Boolean) = LapMesg().apply {
+    /** @param span Beginn und Ende auf der [FitTimeline] (ganze Sekunden) */
+    private fun lap(index: Int, s: RangeStats, span: LongRange, manual: Boolean, last: Boolean) = LapMesg().apply {
         messageIndex = index
-        timestamp = fitTime(s.endMs)
-        startTime = fitTime(s.startMs)
-        totalElapsedTime = s.elapsedS.toFloat()
+        timestamp = fitTime(span.last)
+        startTime = fitTime(span.first)
+        totalElapsedTime = ((span.last - span.first) / 1000).toFloat()
         totalTimerTime = s.timerS.toFloat()
         totalDistance = s.distanceM.toFloat()
         enhancedAvgSpeed = s.avgSpeedMs.toFloat()
@@ -278,11 +299,11 @@ object FitExporter {
         sport = Sport.CYCLING
     }
 
-    private fun session(s: RangeStats, ride: RideExport, lapCount: Int) = SessionMesg().apply {
+    private fun session(s: RangeStats, span: LongRange, ride: RideExport, lapCount: Int) = SessionMesg().apply {
         messageIndex = 0
-        timestamp = fitTime(s.endMs)
-        startTime = fitTime(s.startMs)
-        totalElapsedTime = s.elapsedS.toFloat()
+        timestamp = fitTime(span.last)
+        startTime = fitTime(span.first)
+        totalElapsedTime = ((span.last - span.first) / 1000).toFloat()
         totalTimerTime = s.timerS.toFloat()
         totalDistance = s.distanceM.toFloat()
         enhancedAvgSpeed = s.avgSpeedMs.toFloat()

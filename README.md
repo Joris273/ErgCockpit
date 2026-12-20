@@ -124,7 +124,8 @@ bleiben beide Kopien erhalten.
    in die App zurück.
 3. „Nach der Fahrt automatisch hochladen“ einschalten. Die Basis-URL der API ist einstellbar.
 
-Strava zeigt die Entwicklerfelder nicht an; sie stehen in der FIT-Datei und werden von Intervals.icu
+Die Datei beginnt mit einem Record genau bei der Startzeit und endet genau nach der Fahrzeit (60 min = 3601
+Records); Strava zeigt deshalb die volle Dauer (vorher 59:59). Strava zeigt die Entwicklerfelder nicht an; sie stehen in der FIT-Datei und werden von Intervals.icu
 ausgewertet: `Alpha1` (finaler robuster Wert, leer bei „ungültig“), `Alpha1Quality` (0 = ungültig,
 1 = eingeschränkt, 2 = gut) und `RespRate`. Die Marken stehen als FIT-Ereignisse `user_marker` mit dem
 Markencode im Feld `data` (1 Seufzer, 2 Atem anhalten, 3 Trinken, 4 Metronom an, 5 Metronom aus).
