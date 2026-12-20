@@ -589,10 +589,10 @@ private fun TopBar(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth().height(if (tight) 30.dp else 36.dp), verticalAlignment = Alignment.CenterVertically) {
                 MenuButton(onMenu, small = true)
-                Text(
+                FitText(
                     workout.name + (player?.let { " · ${it.stepIndex + 1}/${it.stepCount}" } ?: ""),
-                    Modifier.weight(1f).padding(horizontal = 10.dp), color = Palette.TextDim,
-                    style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    MaterialTheme.typography.bodyLarge.copy(color = Palette.TextDim),
+                    Modifier.weight(1f).padding(horizontal = 10.dp),
                 )
                 badges(!tight)
                 SystemStatus(Modifier.padding(start = 12.dp, end = 4.dp))
@@ -613,7 +613,7 @@ private fun TopBar(
         MenuButton(onMenu, small = false)
         // Linker Block nimmt den ganzen freien Platz, damit Geräte, Akku und Uhrzeit bündig am rechten Rand stehen
         Row(Modifier.weight(1f).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(workout.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            FitText(workout.name, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = Palette.Text), Modifier.weight(1f, fill = false))
             if (player != null) {
                 // Mit den Knöpfen des Simulators wird es eng: dann entfallen die Striche, der Name hat Vorrang
                 if (!devices.isSimulated) {
@@ -845,10 +845,10 @@ private fun RowScope.Tile(
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
-        Text(label, color = tint, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        FitText(label, MaterialTheme.typography.titleSmall.copy(color = tint, fontWeight = FontWeight.Bold))
         // auf farbiger Kachel folgt die Erklärung der Schriftfarbe der Kachel, sonst wäre sie kaum lesbar
         val hintColor = if (!enabled) tint else if (background == Palette.SurfaceHigh) Palette.TextDim else content.copy(alpha = 0.8f)
-        Text(hint, color = hintColor, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        FitText(hint, MaterialTheme.typography.bodySmall.copy(color = hintColor))
     }
 }
 

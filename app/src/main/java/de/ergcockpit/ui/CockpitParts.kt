@@ -508,7 +508,7 @@ private fun lineStyle(size: TextUnit, weight: FontWeight = FontWeight.Medium) = 
 
 @Composable
 internal fun LineText(line: Line, size: TextUnit, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start) {
-    Text(
+    FitText(
         buildAnnotatedString {
             withStyle(SpanStyle(color = line.color)) { append(line.label) }
             if (line.value.isNotEmpty()) {
@@ -516,7 +516,7 @@ internal fun LineText(line: Line, size: TextUnit, modifier: Modifier = Modifier,
                 withStyle(SpanStyle(color = line.valueColor, fontWeight = FontWeight.SemiBold)) { append(line.value) }
             }
         },
-        modifier, style = lineStyle(size), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = align,
+        lineStyle(size), modifier, align,
     )
 }
 
@@ -565,10 +565,7 @@ private fun CardHeader(view: MetricView, swappable: Boolean, noteMark: Boolean, 
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Icon(view.icon, contentDescription = null, tint = view.tint, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(7.dp))
-            Text(
-                view.title, Modifier.weight(1f, fill = false), color = Palette.TextDim, style = lineStyle(size, FontWeight.SemiBold),
-                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-            )
+            FitText(view.title, lineStyle(size, FontWeight.SemiBold).copy(color = Palette.TextDim), Modifier.weight(1f, fill = false))
             // kleines Zeichen: Diese Karte lässt sich antippen (Wert in den Ring holen bzw. Bemerkung zeigen)
             if (swappable || noteMark) {
                 Spacer(Modifier.width(6.dp))
@@ -731,7 +728,7 @@ internal fun DetailList(values: List<DetailValue>, modifier: Modifier = Modifier
     Column(modifier.clip(RoundedCornerShape(Radius.Card)).background(Palette.Surface).padding(horizontal = 16.dp, vertical = if (dense) 2.dp else 6.dp)) {
         values.forEachIndexed { index, item ->
             Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(item.label, Modifier.weight(1f), color = Palette.TextDim, style = lineStyle(size), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                FitText(item.label, lineStyle(size).copy(color = Palette.TextDim), Modifier.weight(1f))
                 Row {
                     Text(item.value, Modifier.alignByBaseline(), style = numberStyle(size * 1.14f, FontWeight.Bold), maxLines = 1, softWrap = false)
                     if (item.unit.isNotEmpty()) {
@@ -775,7 +772,7 @@ internal fun DockButton(
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
-        Text(label, color = tint, style = lineStyle(13.sp, FontWeight.Bold), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        FitText(label, lineStyle(13.sp, FontWeight.Bold).copy(color = tint))
     }
 }
 
@@ -851,13 +848,13 @@ internal fun Stepper(
                 ),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                title, color = if (centerActive) lerp(accent, Palette.Text, 0.5f) else Palette.TextDim, style = lineStyle(13.sp, FontWeight.SemiBold),
-                maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+            FitText(
+                title, lineStyle(13.sp, FontWeight.SemiBold).copy(color = if (centerActive) lerp(accent, Palette.Text, 0.5f) else Palette.TextDim),
+                Modifier.padding(horizontal = 2.dp), TextAlign.Center,
             )
-            Text(
-                value, style = numberStyle(19.sp, FontWeight.Bold, if (valueDim) Palette.TextDim else Palette.Text),
-                maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+            FitText(
+                value, numberStyle(19.sp, FontWeight.Bold, if (valueDim) Palette.TextDim else Palette.Text),
+                Modifier.padding(horizontal = 2.dp), TextAlign.Center,
             )
         }
         Box(Modifier.width(stepWidth).fillMaxHeight().clip(inner).background(Palette.SurfaceTop).clickable(onClick = onPlus), contentAlignment = Alignment.Center) {

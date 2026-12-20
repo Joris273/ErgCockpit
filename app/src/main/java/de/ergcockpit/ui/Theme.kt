@@ -61,6 +61,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.ergcockpit.core.domain.DfaBand
@@ -153,6 +157,33 @@ fun safeTextSize(size: TextUnit): TextUnit =
 
 const val MIN_TEXT_SP = 1f
 
+/**
+ * Einzeilige Beschriftung, die bei Platzmangel (große Systemschrift, große Anzeige, schmales Fenster) zuerst
+ * die Schrift bis auf [MIN_FIT_FRACTION] verkleinert und erst danach mit „…“ kürzt (Befund M15).
+ */
+@Composable
+fun FitText(
+    text: AnnotatedString,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Unspecified,
+) {
+    val max = safeTextSize(style.fontSize.takeIf { it.isSpecified } ?: 14.sp)
+    val min = safeTextSize(max * MIN_FIT_FRACTION)
+    BasicText(
+        text, modifier,
+        style = style.copy(textAlign = textAlign),
+        overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = min, maxFontSize = max, stepSize = 0.5.sp),
+    )
+}
+
+@Composable
+fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, textAlign: TextAlign = TextAlign.Unspecified) =
+    FitText(AnnotatedString(text), style, modifier, textAlign)
+
+/** so weit verkleinert [FitText] die Schrift, bevor gekürzt wird */
+const val MIN_FIT_FRACTION = 0.7f
 private fun TextStyle.app() = copy(fontFamily = AppFont, fontFeatureSettings = TABULAR)
 
 private val AppTypography = Typography().let { base ->
