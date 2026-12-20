@@ -71,6 +71,36 @@ data class EngineConfig(
     /** so lange zeigt das Cockpit die letzte gültige Atemfrequenz, danach „–“ (nur Anzeige, FIT unverändert) */
     val respirationHoldSeconds: Double = 15.0,
     val limits: SafetyLimits = SafetyLimits(),
+    val timing: EngineTiming = EngineTiming(),
+)
+
+/**
+ * Zeiten und Schwellen der Engine an einer Stelle (Befund N10); die Werte sind die bisherigen Festwerte.
+ *
+ * @param staleMs so lange gilt ein Sensorwert als frisch
+ * @param hrvUpdateSeconds Abstand der HRV-Auswertungen
+ * @param commandRefreshSeconds das ERG-Soll wird spätestens nach so vielen Sekunden erneut gesendet
+ * @param filterNoticeSeconds so lange zeigt das Cockpit „gefiltert“ nach einem verworfenen Wert
+ * @param steadyBlockSeconds ab dieser Dauer gilt ein gleichmäßiger Abschnitt als Block für den Entkopplungs-Hinweis
+ * @param accFreshMs so lange nach dem letzten Beschleunigungspaket gilt die Atemfrequenz aus der Bewegung
+ * @param accHoldMs so lange zählt eine gültige Atemschätzung für den angezeigten Median
+ * @param pedalingMinW unter dieser Leistung …
+ * @param pedalingMinFraction … bzw. diesem Anteil des gesendeten Solls gilt: es wird nicht getreten
+ * @param alphaTrendValues Zahl der α1-Werte für die Trendanzeige (30 s bei einem Wert alle 5 s)
+ * @param alphaTrendDelta kleinere Änderungen gelten als „stabil“
+ */
+data class EngineTiming(
+    val staleMs: Long = 3500L,
+    val hrvUpdateSeconds: Int = 5,
+    val commandRefreshSeconds: Int = 10,
+    val filterNoticeSeconds: Int = 8,
+    val steadyBlockSeconds: Int = 1200,
+    val accFreshMs: Long = 5000L,
+    val accHoldMs: Long = 30_000L,
+    val pedalingMinW: Double = 30.0,
+    val pedalingMinFraction: Double = 0.5,
+    val alphaTrendValues: Int = 7,
+    val alphaTrendDelta: Double = 0.03,
 )
 
 /**
@@ -679,7 +709,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         val step = workout.steps.getOrNull(stepIndex) ?: return
         if (!isSteadyEndurance(step)) return
         val block = _samples.subList(lap.startSampleIndex, _samples.size)
-        if (block.size < STEADY_BLOCK_SECONDS) return
+        if (block.size < config.timing.steadyBlockSeconds) return
         val percent = Decoupling.percent(
             DoubleArray(block.size) { block[it].powerW?.toDouble() ?: 0.0 },
             DoubleArray(block.size) { block[it].heartRate?.toDouble() ?: 0.0 },
@@ -719,7 +749,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         // DFA α1 läuft auf genau den aufgezeichneten Schlägen – dieselbe Folge wie in der FIT-Datei
         for (b in recordedBeats) dfa.add(b.rrMs, b.timeMs)
         val artifacts = newBeats.count { it.isArtifact }
-        val heartFresh = nowMs - lastHeartMs <= STALE_MS
+        val heartFresh = nowMs - lastHeartMs <= config.timing.staleMs
         if (rawBpm == null && heartFresh) rawBpm = lastBpm
         if (!heartFresh) rawBpm = null
         lastBpm = rawBpm
@@ -731,7 +761,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         // Ohne frische Gurtdaten kein Wert: Der Filter hält für die Regelung noch einige Sekunden, die Anzeige
         // stand dadurch bis zu 12 s nach dem Ausfall (Befund M6).
         val shownBpm = filtered.bpm?.takeIf { heartFresh }?.roundToInt()
-        val trainerNow = trainer?.takeIf { nowMs - it.timeMs <= STALE_MS }
+        val trainerNow = trainer?.takeIf { nowMs - it.timeMs <= config.timing.staleMs }
         if (artifacts > 0) {
             filteredAgo = 0
             pendingEvents += RideEvent.ArtifactsFiltered(artifacts)
@@ -748,13 +778,13 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         val provisional = dfa.provisional?.takeIf {
             heartFresh && nowMs - it.wallEndMs <= (config.robustDfa.holdSeconds * 1000).toLong()
         }?.window
-        if (tickCount % HRV_UPDATE_SECONDS == 0) {
+        if (tickCount % config.timing.hrvUpdateSeconds == 0) {
             provisional?.exportedAlpha1?.let {
                 alphaHistory.addLast(it)
-                while (alphaHistory.size > ALPHA_TREND_VALUES) alphaHistory.removeFirst()
+                while (alphaHistory.size > config.timing.alphaTrendValues) alphaHistory.removeFirst()
             }
         }
-        if (tickCount % HRV_UPDATE_SECONDS == 0 && hrv.totalBeats > 0) {
+        if (tickCount % config.timing.hrvUpdateSeconds == 0 && hrv.totalBeats > 0) {
             val snap = hrv.compute(nowMs)
             hrvSnapshot = if (heartFresh) snap else null
         }
@@ -765,11 +795,11 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         // Früher schaltete schon der bloße Beschleunigungsstrom die R-R-Schätzung ab; beim Treten verwirft die
         // Bewegungsschätzung aber praktisch jedes Fenster, und die Atmung fehlte in Anzeige und FIT ganz
         // (Fahrt 19.12.: 0 von 3660 Werten). Die Anzeige hält den letzten gültigen Wert [EngineConfig.respirationHoldSeconds].
-        val accFresh = nowMs - accRespiration.lastDataMs <= ACC_FRESH_MS
-        if (tickCount % HRV_UPDATE_SECONDS == 0) {
+        val accFresh = nowMs - accRespiration.lastDataMs <= config.timing.accFreshMs
+        if (tickCount % config.timing.hrvUpdateSeconds == 0) {
             val est = if (accFresh) accRespiration.estimate(nowMs, trainerNow?.cadenceRpm) else null
             if (est != null) accEstimates.addLast(nowMs to est)
-            while (accEstimates.isNotEmpty() && nowMs - accEstimates.first().first > ACC_HOLD_MS) accEstimates.removeFirst()
+            while (accEstimates.isNotEmpty() && nowMs - accEstimates.first().first > config.timing.accHoldMs) accEstimates.removeFirst()
             accRespirationRate = if (accFresh && accEstimates.isNotEmpty()) median(accEstimates.map { it.second }) else null
         }
         val motionRate = accRespirationRate?.takeIf { accFresh }
@@ -845,7 +875,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         var smoothed: Double? = null
         if (player.status == PlayerStatus.RUNNING) {
             // Wird nicht oder weit unter Soll getreten, hebt HR+ nicht an (sinkender Puls im Stand)
-            val pedaling = (power3s.mean ?: 0.0) >= max(PEDALING_MIN_W, PEDALING_MIN_FRACTION * (lastCommandW ?: 0))
+            val pedaling = (power3s.mean ?: 0.0) >= max(config.timing.pedalingMinW, config.timing.pedalingMinFraction * (lastCommandW ?: 0))
             val hrOut = hrPlus.update(base, filtered.bpm, hrActive, pedaling)
             hrState = hrOut.state
             hrReduction = hrOut.reductionW
@@ -870,7 +900,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                 }
                 secondsSinceCommand++
                 // Senden bei Änderung, sonst alle zehn Sekunden zur Auffrischung
-                if (rounded != lastCommandW || secondsSinceCommand >= COMMAND_REFRESH_SECONDS) {
+                if (rounded != lastCommandW || secondsSinceCommand >= config.timing.commandRefreshSeconds) {
                     command = rounded
                     lastCommandW = rounded
                     secondsSinceCommand = 0
@@ -938,7 +968,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             alpha1Trend = alphaTrend(),
             metronomeOn = metronomeOn,
             markerCount = _markers.size,
-            filteredRecently = filteredAgo <= FILTER_NOTICE_SECONDS,
+            filteredRecently = filteredAgo <= config.timing.filterNoticeSeconds,
             respirationRate = respirationDisplay,
             respirationFromMotion = respirationFromMotion,
             speedKmh = speedModel.speed * 3.6,
@@ -956,7 +986,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             softStartActive = softStart.active,
             trainerFresh = trainerNow != null,
             heartFresh = heartFresh,
-            ecgFresh = nowMs - lastEcgMs <= STALE_MS,
+            ecgFresh = nowMs - lastEcgMs <= config.timing.staleMs,
             sampleCount = _samples.size,
         )
 
@@ -1024,11 +1054,11 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     }
 
     private fun alphaTrend(): Int {
-        if (alphaHistory.size < ALPHA_TREND_VALUES) return 0
+        if (alphaHistory.size < config.timing.alphaTrendValues) return 0
         val delta = alphaHistory.last() - alphaHistory.first()
         return when {
-            delta > ALPHA_TREND_DELTA -> 1
-            delta < -ALPHA_TREND_DELTA -> -1
+            delta > config.timing.alphaTrendDelta -> 1
+            delta < -config.timing.alphaTrendDelta -> -1
             else -> 0
         }
     }
@@ -1055,12 +1085,6 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         )
 
     companion object {
-        const val STALE_MS = 3500L
-        const val HRV_UPDATE_SECONDS = 5
-        const val COMMAND_REFRESH_SECONDS = 10
-        const val FILTER_NOTICE_SECONDS = 8
-        const val STEADY_BLOCK_SECONDS = 1200
-
         /** so viele Sekunden vor dem Wechsel wird der nächste Abschnitt angesagt */
         const val ANNOUNCE_SECONDS = 10
 
@@ -1076,12 +1100,6 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         /** ab diesem Anteil der FTP gilt ein Abschnitt als hart */
         const val HARD_FRACTION = 0.88
 
-        /** so lange nach dem letzten Beschleunigungspaket gilt die Atemfrequenz aus der Bewegung */
-        const val ACC_FRESH_MS = 5000L
-
-        /** so lange zählt eine gültige Atemschätzung für den angezeigten Median */
-        const val ACC_HOLD_MS = 30_000L
-
         private fun median(values: List<Double>): Double {
             val s = values.sorted()
             return if (s.size % 2 == 1) s[s.size / 2] else 0.5 * (s[s.size / 2 - 1] + s[s.size / 2])
@@ -1093,13 +1111,8 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         const val HR_LIMIT_MAX = 220
         const val HR_OFFSET_MAX = 20
 
-        /** unter dieser Leistung bzw. diesem Anteil des gesendeten Solls gilt: es wird nicht getreten */
-        const val PEDALING_MIN_W = 30.0
-        const val PEDALING_MIN_FRACTION = 0.5
         /** unplausible Trainerwerte werden höchstens so oft gemeldet */
         const val IMPLAUSIBLE_REPORT_SECONDS = 60
-        private const val ALPHA_TREND_VALUES = 7 // 30 s bei einem Wert alle 5 s
-        private const val ALPHA_TREND_DELTA = 0.03
     }
 }
 

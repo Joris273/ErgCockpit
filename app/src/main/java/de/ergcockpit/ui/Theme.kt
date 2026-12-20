@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.ergcockpit.core.domain.DfaBand
@@ -82,7 +83,7 @@ object Palette {
     val Outline = Color(0xFF2B323C)
     val Text = Color(0xFFF5F7FA)
     val TextDim = Color(0xFFAAB4C5)
-    val TextFaint = Color(0xFF6F7A8C)
+    val TextFaint = Color(0xFF8691A3) // ≥ 4,5 : 1 auf Hintergrund und Karten (Befund N9)
 
     val Accent = Color(0xFF4CD08A)
     val Power = Color(0xFFFFC857)
@@ -138,8 +139,19 @@ val AppFont = FontFamily(
     figtree(FontWeight.Bold), figtree(FontWeight.ExtraBold),
 )
 
-fun numberStyle(size: TextUnit, weight: FontWeight = FontWeight.SemiBold, color: Color = Palette.Text) =
-    TextStyle(fontFamily = AppFont, fontSize = size, fontWeight = weight, color = color, fontFeatureSettings = TABULAR, lineHeight = size * 1.05f)
+fun numberStyle(size: TextUnit, weight: FontWeight = FontWeight.SemiBold, color: Color = Palette.Text): TextStyle {
+    val safe = safeTextSize(size)
+    return TextStyle(fontFamily = AppFont, fontSize = safe, fontWeight = weight, color = color, fontFeatureSettings = TABULAR, lineHeight = safe * 1.05f)
+}
+
+/**
+ * Schriftgröße aus Layoutmaßen nie kleiner als [MIN_TEXT_SP]: In sehr schmalen Fenstern (Splitscreen, Schwebefenster)
+ * werden berechnete Größen sonst null oder negativ, und Compose bricht mit „lineHeight can't be negative“ ab (Befund H1).
+ */
+fun safeTextSize(size: TextUnit): TextUnit =
+    if (size.isSpecified && (size.value.isNaN() || size.value < MIN_TEXT_SP)) MIN_TEXT_SP.sp else size
+
+const val MIN_TEXT_SP = 1f
 
 private fun TextStyle.app() = copy(fontFamily = AppFont, fontFeatureSettings = TABULAR)
 
@@ -215,7 +227,7 @@ fun ErgCockpitTheme(content: @Composable () -> Unit) {
 fun formatDuration(seconds: Int?): String {
     if (seconds == null) return "–:––"
     val s = seconds.coerceAtLeast(0)
-    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    return if (s >= 3600) "%d:%02d:%02d".format(Locale.GERMANY, s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(Locale.GERMANY, s / 60, s % 60)
 }
 
 fun formatNumber(value: Double?, decimals: Int = 0, fallback: String = "–"): String =
@@ -412,4 +424,10 @@ fun Stat(label: String, value: String, modifier: Modifier = Modifier, unit: Stri
             if (unit != null) Text(" $unit", style = MaterialTheme.typography.labelMedium, color = Palette.TextDim, modifier = Modifier.padding(bottom = 3.dp))
         }
     }
+}
+
+/** Wertebereich der α1-Achse in allen Diagrammen und in der Cockpit-Leiste (Befund N10). */
+object AlphaAxis {
+    const val MIN = 0.2f
+    const val MAX = 1.6f
 }

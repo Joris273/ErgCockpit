@@ -32,6 +32,9 @@ import de.ergcockpit.core.engine.RideMarker
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideSummary
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Date
 import kotlin.math.roundToInt
 
@@ -97,8 +100,24 @@ object FitExporter {
 
     private const val HRV_VALUES_PER_MESSAGE = 5
 
+    /**
+     * Schreibt die Datei atomar (Befund M12): erst in eine Nachbardatei `….tmp`, dann auf die Platte gezwungen und
+     * umbenannt. Fällt der Strom mitten im Schreiben aus, bleibt am Zielort entweder nichts oder die alte Datei,
+     * nie eine leere oder halbe.
+     */
     fun write(file: File, ride: RideExport) {
         require(ride.samples.isNotEmpty()) { "Einheit ohne Samples" }
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        try {
+            encode(tmp, ride)
+            FileOutputStream(tmp, true).use { it.fd.sync() }
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private fun encode(file: File, ride: RideExport) {
         val samples = ride.samples
         val session = RideSummary.of(samples, ftpW = ride.ftpW)!!
         val time = FitTimeline(samples)

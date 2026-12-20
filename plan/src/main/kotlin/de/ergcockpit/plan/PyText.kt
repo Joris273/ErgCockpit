@@ -177,5 +177,5 @@ internal object PyText {
     }
 
     /** `f"{n:02d}"`. */
-    fun pad2(n: Long): String = String.format("%02d", n)
+    fun pad2(n: Long): String = String.format(java.util.Locale.ROOT, "%02d", n)
 }

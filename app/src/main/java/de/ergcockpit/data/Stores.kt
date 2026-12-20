@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import de.ergcockpit.data.db.EventLogDao
 import de.ergcockpit.data.db.EventLogEntity
 import de.ergcockpit.remote.Secrets
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,7 +24,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.IOException
 import java.security.KeyStore
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -31,20 +35,76 @@ import javax.crypto.spec.GCMParameterSpec
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-/** Einstellungen als ein JSON-Dokument im DataStore. */
+/**
+ * Einstellungen als ein JSON-Dokument im DataStore.
+ *
+ * Lässt sich das Dokument nicht lesen (Befund H6), gelten Standardwerte, der Rohtext wird zuerst als Datei
+ * gesichert und [readError] meldet es der Oberfläche. Überschrieben wird das unlesbare Dokument erst, wenn diese
+ * Sicherung gelungen ist – sonst bleibt jede Änderung aus, damit FTP, Zonen und HR+-Grenzen nicht verloren gehen.
+ */
 class SettingsStore(context: Context, scope: CoroutineScope, private val json: Json) {
     private val store = context.applicationContext.settingsDataStore
     private val key = stringPreferencesKey("settings_json")
+    private val dir = context.applicationContext.filesDir
+    private val unreadable = MutableStateFlow<String?>(null)
+    private var backedUp: String? = null
 
-    private fun decode(prefs: Preferences): AppSettings =
-        prefs[key]?.let { text -> runCatching { json.decodeFromString<AppSettings>(text) }.getOrNull() } ?: AppSettings()
+    /** Hinweis, wenn die gespeicherten Einstellungen nicht lesbar waren; `null` = alles in Ordnung */
+    val readError: StateFlow<String?> get() = unreadable
+
+    /** Der Nutzer hat den Hinweis gelesen. Bleibt das Dokument unlesbar und ungesichert, bleibt er stehen. */
+    fun acknowledgeReadError() {
+        if (backedUp != null) unreadable.value = null
+    }
+
+    private fun decode(prefs: Preferences): AppSettings {
+        val text = prefs[key] ?: return AppSettings()
+        return try {
+            json.decodeFromString<AppSettings>(text)
+        } catch (e: IllegalArgumentException) { // SerializationException ist eine IllegalArgumentException
+            onUnreadable(text, e)
+            AppSettings()
+        }
+    }
+
+    @Synchronized
+    private fun onUnreadable(text: String, e: Exception) {
+        if (backedUp == text) return
+        val file = File(dir, "einstellungen_unlesbar_${System.currentTimeMillis()}.json")
+        val saved = try {
+            file.writeText(text)
+            true
+        } catch (io: IOException) {
+            Log.w(TAG, "Sicherung der unlesbaren Einstellungen fehlgeschlagen: ${io.message}")
+            false
+        }
+        if (saved) backedUp = text
+        Log.w(TAG, "Einstellungen nicht lesbar (${e.javaClass.simpleName}): ${e.message}")
+        unreadable.value = if (saved) {
+            "Gespeicherte Einstellungen waren nicht lesbar – es gelten Standardwerte. FTP, Zonen und HR+-Grenzen " +
+                "bitte prüfen. Kopie: ${file.name}"
+        } else {
+            "Gespeicherte Einstellungen sind nicht lesbar und konnten nicht gesichert werden – Änderungen werden " +
+                "nicht gespeichert."
+        }
+    }
 
     /** aktueller Stand; der erste Wert wird einmalig synchron gelesen, damit die App nie mit Standardwerten startet */
     val settings: StateFlow<AppSettings> = store.data.map(::decode)
         .stateIn(scope, SharingStarted.Eagerly, runBlocking { decode(store.data.first()) })
 
     suspend fun update(transform: (AppSettings) -> AppSettings) {
-        store.edit { prefs -> prefs[key] = json.encodeToString(AppSettings.serializer(), transform(decode(prefs))) }
+        store.edit { prefs ->
+            val current = decode(prefs)
+            val text = prefs[key]
+            // unlesbar und nicht gesichert: nichts überschreiben
+            if (text != null && unreadable.value != null && backedUp != text) return@edit
+            prefs[key] = json.encodeToString(AppSettings.serializer(), transform(current))
+        }
+    }
+
+    private companion object {
+        const val TAG = "Einstellungen"
     }
 }
 
@@ -121,7 +181,7 @@ class AppLog(private val dao: EventLogDao, private val scope: CoroutineScope) {
     /** laufende Aufzeichnung, der neue Einträge zugeordnet werden */
     @Volatile
     var sessionId: Long? = null
-    private var written = 0
+    private val written = AtomicInteger()
 
     fun info(tag: String, message: String) = write("I", tag, message)
 
@@ -131,8 +191,15 @@ class AppLog(private val dao: EventLogDao, private val scope: CoroutineScope) {
         if (level == "W") Log.w(tag, message) else Log.i(tag, message)
         val row = EventLogEntity(sessionId = sessionId, timeMs = System.currentTimeMillis(), level = level, tag = tag, message = message)
         scope.launch {
-            dao.insert(row)
-            if (++written % 200 == 0) dao.prune(KEEP)
+            // Das Protokoll darf nie selbst einen Fehler auslösen (Befund N5): voller Speicher o. Ä. nur in Logcat
+            try {
+                dao.insert(row)
+                if (written.incrementAndGet() % 200 == 0) dao.prune(KEEP)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("AppLog", "Protokolleintrag nicht gespeichert: ${e.message}")
+            }
         }
     }
 

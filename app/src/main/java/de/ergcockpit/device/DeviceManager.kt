@@ -17,6 +17,7 @@ import de.ergcockpit.core.link.GattTransport
 import de.ergcockpit.core.sim.SimArtifact
 import de.ergcockpit.core.sim.SimulatedDevices
 import de.ergcockpit.data.AppLog
+import de.ergcockpit.ride.RideClock
 import de.ergcockpit.data.AppSettings
 import de.ergcockpit.data.SettingsStore
 import de.ergcockpit.data.TrainerTransport
@@ -113,7 +114,7 @@ class DeviceManager(
         heartLink.value?.disconnect()
         simulated = null
         if (selection.simulator) {
-            val sim = SimulatedDevices(scope, ftpW = selection.ftpW)
+            val sim = SimulatedDevices(scope, ftpW = selection.ftpW, clock = RideClock::now)
             simulated = sim
             trainerLink.value = sim.trainer
             heartLink.value = sim.heart
@@ -127,6 +128,7 @@ class DeviceManager(
                     transportFactory = { DirconTransport(scope, selection.dirconHost, selection.dirconPort) },
                     log = { log.info("$TAG/Trainer", it) },
                     silenceTimeoutMs = SILENCE_TIMEOUT_MS,
+                    clock = RideClock::now,
                 )
                 selection.trainerTransport == TrainerTransport.BLE && selection.trainerAddress.isNotBlank() -> FtmsTrainerLink(
                     scope = scope,
@@ -135,6 +137,7 @@ class DeviceManager(
                     transportFactory = bleFactory(selection.trainerAddress),
                     log = { log.info("$TAG/Trainer", it) },
                     silenceTimeoutMs = SILENCE_TIMEOUT_MS,
+                    clock = RideClock::now,
                 )
                 else -> null
             }
@@ -147,6 +150,7 @@ class DeviceManager(
                     transportFactory = bleFactory(selection.heartAddress),
                     log = { log.info("$TAG/Gurt", it) },
                     silenceTimeoutMs = SILENCE_TIMEOUT_MS,
+                    clock = RideClock::now,
                 )
             }
         }

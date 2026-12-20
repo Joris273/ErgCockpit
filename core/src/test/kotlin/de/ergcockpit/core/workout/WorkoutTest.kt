@@ -293,6 +293,43 @@ class WorkoutSourcesTest {
     }
 
     @Test
+    fun `unplausible Werte werden abgelehnt, Abschnitte ohne Dauer gemeldet (Befund M10)`() {
+        fun zwo(body: String) = "<workout_file><name>x</name><workout>$body</workout></workout_file>"
+        val erg = { data: String -> "[COURSE HEADER]\nMINUTES WATTS\n[END COURSE HEADER]\n[COURSE DATA]\n$data\n[END COURSE DATA]" }
+        val rejected = mapOf(
+            "nan.zwo" to zwo("""<SteadyState Duration="600" Power="NaN"/>"""),
+            "negativ.zwo" to zwo("""<SteadyState Duration="600" Power="-0.5"/>"""),
+            "watt.zwo" to zwo("""<SteadyState Duration="600" Power="250"/>"""),
+            "ohne_leistung.zwo" to zwo("""<SteadyState Duration="600"/>"""),
+            "wiederholungen.zwo" to zwo("""<IntervalsT Repeat="1000000" OnDuration="30" OffDuration="30" OnPower="1.2" OffPower="0.5"/>"""),
+            "dauer.zwo" to zwo("""<SteadyState Duration="99999999999" Power="0.8"/>"""),
+            "zu_lang.zwo" to zwo("""<SteadyState Duration="30000" Power="0.8"/>"""),
+            "unsortiert.erg" to erg("0 100\n10 100\n5 200\n15 200"),
+            "negativ.erg" to erg("0 -100\n10 -100"),
+            "zu_hoch.erg" to erg("0 5000\n10 5000"),
+            "text.erg" to erg("0 100\nzehn 100"),
+        )
+        for ((name, content) in rejected) {
+            try {
+                WorkoutFileImporter.parse(name, content)
+                fail("$name hätte scheitern müssen")
+            } catch (e: WorkoutParseException) {
+                assertFalse(name, e.message.isNullOrBlank())
+            }
+        }
+        val skipped = ArrayList<String>()
+        val w = WorkoutFileImporter.parse(
+            "teile.zwo",
+            zwo("""<SteadyState Duration="0" Power="0.8"/><Unbekannt Duration="60"/><SteadyState Duration="600" Power="0.8"/>"""),
+            skipped,
+        )
+        assertEquals(1, w.steps.size)
+        assertEquals(2, skipped.size)
+        // Sprung (zwei Punkte zur selben Minute) bleibt erlaubt
+        assertEquals(900, WorkoutFileImporter.parse("ok.erg", erg("0 100\n5 100\n5 200\n15 200")).totalDurationS)
+    }
+
+    @Test
     fun `Intervals-Kalendereintrag mit Wiederholungen, Rampe, Zonen und HF-Ziel`() {
         val json = """
         {

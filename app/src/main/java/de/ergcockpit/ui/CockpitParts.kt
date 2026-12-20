@@ -64,6 +64,7 @@ import de.ergcockpit.core.dsp.robust.Alpha1Quality
 import de.ergcockpit.core.engine.RideState
 import de.ergcockpit.core.workout.PlayerStatus
 import de.ergcockpit.data.AppSettings
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -187,8 +188,8 @@ internal fun biasText(state: RideState): String? {
     val player = state.player ?: return null
     if (player.biasPercent == 0.0 && player.biasWatts == 0.0) return null
     return listOfNotNull(
-        player.biasPercent.takeIf { it != 0.0 }?.let { "%+.0f %%".format(it) },
-        player.biasWatts.takeIf { it != 0.0 }?.let { "%+.0f W".format(it) },
+        player.biasPercent.takeIf { it != 0.0 }?.let { "%+.0f %%".format(Locale.GERMANY, it) },
+        player.biasWatts.takeIf { it != 0.0 }?.let { "%+.0f W".format(Locale.GERMANY, it) },
     ).joinToString(" ")
 }
 
@@ -264,13 +265,20 @@ internal fun heartView(state: RideState, athlete: AthleteProfile): MetricView {
     val enabled = state.hrPlusEnabled
     val hasLimit = enabled && (source == HrLimitSource.ZONE || source == HrLimitSource.WORKOUT || source == HrLimitSource.MANUAL)
     val throttling = state.hrReductionW != 0
+    // Befund M8: Ohne Puls friert HR+ die Drosselung ein (vorsichtige Richtung); das soll sichtbar sein
+    val frozen = state.hrPlusActive && state.hrPlusState == LimiterState.FROZEN
     val status = when {
+        frozen && state.hrReductionW > 0 -> "kein Puls · hält −${state.hrReductionW} W"
         state.hrPlusActive -> limiterText(state.hrPlusState)
         source == HrLimitSource.NO_LIMIT -> "keine Grenze"
         source == HrLimitSource.RECOVERY -> "Zone 1: ERG"
         else -> "Schritt: aus"
     }
-    val statusColor = if (throttling) Palette.HeartRate else Palette.Text
+    val statusColor = when {
+        frozen -> Palette.Warn
+        throttling -> Palette.HeartRate
+        else -> Palette.Text
+    }
     val average = when {
         state.smoothedHr != null && state.filteredRecently -> Line("Ø 8 s", "${formatNumber(state.smoothedHr)} · gefiltert", valueColor = Palette.Warn)
         state.smoothedHr != null -> Line("Ø 8 s", formatNumber(state.smoothedHr))
@@ -362,9 +370,9 @@ internal fun cadenceView(state: RideState): MetricView {
     )
 }
 
-/** Anzeigebereich der α1-Leiste; die Grenzen der Bänder sind die von [DfaBand]. */
-private const val ALPHA_MIN = 0.25f
-private const val ALPHA_MAX = 1.5f
+/** Anzeigebereich der α1-Leiste (wie die Diagramme, Befund N10); die Grenzen der Bänder sind die von [DfaBand]. */
+private const val ALPHA_MIN = AlphaAxis.MIN
+private const val ALPHA_MAX = AlphaAxis.MAX
 
 internal fun alphaView(state: RideState): MetricView {
     val trend = when {
@@ -389,7 +397,8 @@ internal fun alphaView(state: RideState): MetricView {
     }
     val valueColor = when (quality) {
         Alpha1Quality.GOOD -> Palette.dfa(state.alpha1)
-        Alpha1Quality.LIMITED -> Palette.dfa(state.alpha1).copy(alpha = 0.5f)
+        // gedämpft, aber lesbar: ≥ 3,4 : 1 für alle Bandfarben (Großschrift, Befund N9)
+        Alpha1Quality.LIMITED -> Palette.dfa(state.alpha1).copy(alpha = 0.72f)
         else -> Palette.TextDim
     }
     val shown = state.alpha1?.takeIf { quality != Alpha1Quality.INVALID }
@@ -495,7 +504,7 @@ internal fun detailValues(state: RideState): Pair<List<DetailValue>, List<Detail
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Schriftstil der Nebenzeilen: Tabellenziffern, etwas Luft zwischen den Zeilen. */
-private fun lineStyle(size: TextUnit, weight: FontWeight = FontWeight.Medium) = numberStyle(size, weight).copy(lineHeight = size * 1.36f)
+private fun lineStyle(size: TextUnit, weight: FontWeight = FontWeight.Medium) = numberStyle(size, weight).copy(lineHeight = safeTextSize(size) * 1.36f)
 
 @Composable
 internal fun LineText(line: Line, size: TextUnit, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start) {

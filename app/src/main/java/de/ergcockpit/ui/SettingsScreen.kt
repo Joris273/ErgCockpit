@@ -139,8 +139,9 @@ fun SettingsScreen(notify: (String) -> Unit) {
                         scope.launch {
                             busy = true
                             try {
-                                val p = cloud.syncProfile()
-                                notify("Verbunden: ${p.name.ifBlank { p.athleteId }} · FTP ${p.indoorFtpW ?: p.ftpW ?: "–"} W übernommen")
+                                val result = cloud.syncProfile()
+                                val p = result.profile
+                                notify("Verbunden: ${p.name.ifBlank { p.athleteId }} · FTP ${p.indoorFtpW ?: p.ftpW ?: "–"} W${result.notice}")
                             } catch (e: Exception) {
                                 notify("Intervals.icu: ${e.message}")
                             }

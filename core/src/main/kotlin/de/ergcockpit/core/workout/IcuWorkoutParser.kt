@@ -136,7 +136,7 @@ object IcuWorkoutParser {
         val out = walk.out
         val children = step["steps"] as? JsonArray
         if (children != null && children.isNotEmpty()) {
-            val reps = max(1, step.number("reps")?.roundToInt() ?: 1)
+            val reps = (step.number("reps")?.takeIf { it.isFinite() }?.roundToInt() ?: 1).coerceIn(1, ImportLimits.MAX_REPEAT)
             val blockSection = step.string("text")?.replace(REPS_SUFFIX, "")?.trim()?.takeIf { it.isNotEmpty() } ?: section
             val firstLeaf = walk.nextLeaf
             for (r in 1..reps) {

@@ -50,6 +50,7 @@ import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutSource
 import de.ergcockpit.core.workout.RampTestConfig
 import de.ergcockpit.core.workout.RampTestGenerator
+import de.ergcockpit.data.AppLog
 import de.ergcockpit.data.SessionRepository
 import de.ergcockpit.data.SettingsStore
 import de.ergcockpit.data.StoredWorkout
@@ -98,6 +99,8 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
     val cloud: CloudSync = koinInject()
     val intervals: IntervalsApi = koinInject()
     val uploads: UploadCoordinator = koinInject()
+    val log: AppLog = koinInject()
+    val settingsError by settingsStore.readError.collectAsStateWithLifecycle()
 
     val settings by settingsStore.settings.collectAsStateWithLifecycle()
     val stored by workouts.observeAll().collectAsStateWithLifecycle(emptyList())
@@ -127,8 +130,12 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
             scope.launch {
                 try {
                     val (name, text) = withContext(Dispatchers.IO) { readDocument(context, uri) }
-                    selected = workouts.importFile(name, text)
-                    notify("„${selected?.name}“ importiert")
+                    val skipped = ArrayList<String>()
+                    selected = workouts.importFile(name, text, skipped)
+                    notify(
+                        if (skipped.isEmpty()) "„${selected?.name}“ importiert"
+                        else "„${selected?.name}“ importiert – übersprungen: ${skipped.joinToString("; ")}",
+                    )
                 } catch (e: Exception) {
                     notify("Import fehlgeschlagen: ${e.message}")
                 }
@@ -140,9 +147,9 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
         scope.launch {
             syncing = true
             try {
-                cloud.syncProfile()
+                val profile = cloud.syncProfile()
                 val count = cloud.syncCalendar()
-                notify("Profil übernommen, $count geplante Workouts geladen")
+                notify("Profil übernommen, $count geplante Workouts geladen${profile.notice}")
             } catch (e: Exception) {
                 notify("Abgleich fehlgeschlagen: ${e.message}")
             }
@@ -152,6 +159,7 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // ---------- Hinweise ----------
+        settingsError?.let { Banner(it, Palette.Warn, "Verstanden", settingsStore::acknowledgeReadError) }
         if (loaded != null) {
             Banner(
                 if (recording) "Aufzeichnung läuft: ${loaded?.name}" else "Im Cockpit geladen: ${loaded?.name}",
@@ -170,9 +178,14 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
                     }) { Text("Verwerfen") }
                     OutlinedButton(onClick = {
                         scope.launch {
-                            val done = runCatching { sessions.finalize(session.id, recovered = true) }.getOrNull()
+                            val attempt = runCatching { sessions.finalize(session.id, recovered = true) }
+                            val done = attempt.getOrNull()
                             unfinished = sessions.unfinished()
-                            if (done != null) {
+                            val failure = attempt.exceptionOrNull()
+                            if (failure != null) {
+                                log.warn("Wiederherstellen", "Sitzung ${session.id}: ${failure.message}")
+                                notify("Wiederherstellen fehlgeschlagen: ${failure.message ?: failure.javaClass.simpleName}")
+                            } else if (done != null) {
                                 uploads.backup(done)
                                 notify("Wiederhergestellt und als FIT gespeichert")
                                 openSession(done.id)
@@ -187,7 +200,12 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
                         onClick = {
                             scope.launch {
                                 val ride = sessions.load(session.id)
-                                runCatching { sessions.finalize(session.id, recovered = true) }.getOrNull()?.let(uploads::backup)
+                                runCatching { sessions.finalize(session.id, recovered = true) }
+                                    .onSuccess { it?.let(uploads::backup) }
+                                    .onFailure {
+                                        log.warn("Wiederherstellen", "Sitzung ${session.id}: ${it.message}")
+                                        notify("Bisheriger Teil nicht gesichert: ${it.message ?: it.javaClass.simpleName}")
+                                    }
                                 unfinished = sessions.unfinished()
                                 val workout = ride?.workout
                                 if (workout != null) {

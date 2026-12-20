@@ -527,7 +527,7 @@ class DriveSync(
         while (true) {
             val bytes = ByteArray(12)
             random.nextBytes(bytes)
-            val candidate = "ergcockpit-" + bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            val candidate = "ergcockpit-" + bytes.joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 0xff) }
             if (avoid.none { it.contains(candidate) }) return candidate
         }
     }

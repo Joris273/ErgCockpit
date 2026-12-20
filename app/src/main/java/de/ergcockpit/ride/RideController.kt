@@ -25,6 +25,8 @@ import de.ergcockpit.data.SessionRepository
 import de.ergcockpit.data.SettingsStore
 import de.ergcockpit.device.DeviceManager
 import de.ergcockpit.remote.UploadCoordinator
+import de.ergcockpit.core.engine.TrainerLink
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +41,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -186,7 +190,15 @@ class RideController(
     private var persistedMarkers = 0
     private var sinceFlush = 0
     private var freeRide = false
+    private var tickFailures = 0
+
+    // nur unter der Sperre von load/unload getauscht (Befund N5)
+    @Volatile
     private var rideJob: Job? = null
+
+    /** zuletzt an den Trainer gegebenes Kommando, damit ein neu gewählter Trainer es sofort bekommt (Befund M14) */
+    @Volatile
+    private var lastCommand: Command? = null
 
     private val loaded = MutableStateFlow<Workout?>(null)
     val workout: StateFlow<Workout?> get() = loaded
@@ -212,6 +224,10 @@ class RideController(
 
     /** ob der Trainer das letzte Sollwert-Kommando bestätigt hat; `null`, solange keines gesendet wurde */
     val trainerAccepted: StateFlow<Boolean?> get() = accepted
+    private val saveFailing = MutableStateFlow(false)
+
+    /** `true`, solange das Zwischenspeichern in die Datenbank fehlschlägt (Befund H5); die Blöcke warten im Speicher */
+    val storageProblem: StateFlow<Boolean> get() = saveFailing
 
     private val commands = Channel<Command>(Channel.CONFLATED)
     private val writes = Channel<WriteJob>(Channel.UNLIMITED)
@@ -225,38 +241,117 @@ class RideController(
 
     init {
         scope.launch(Dispatchers.IO) {
+            // Befund H5: Ein Block, der nicht gespeichert werden konnte, bleibt in der Warteschlange und wird vor
+            // dem nächsten erneut versucht (eine Transaktion mit REPLACE je Block, Wiederholen ist also sicher).
+            val pending = ArrayDeque<WriteJob.Append>()
             for (job in writes) {
                 when (job) {
-                    is WriteJob.Append -> try {
-                        sessions.append(job.sessionId, job.chunk)
-                    } catch (e: Exception) {
-                        log.warn(TAG, "Zwischenspeichern fehlgeschlagen: ${e.message}")
+                    is WriteJob.Append -> {
+                        pending.addLast(job)
+                        writePending(pending)
                     }
-                    is WriteJob.Barrier -> job.done.complete(Unit)
+                    is WriteJob.Barrier -> {
+                        var attempt = 0
+                        while (!writePending(pending) && ++attempt < FINAL_WRITE_ATTEMPTS) delay(FINAL_WRITE_PAUSE_MS)
+                        if (pending.isNotEmpty()) {
+                            log.warn(TAG, "${pending.size} Blöcke ließen sich nicht speichern")
+                            pending.clear()
+                        }
+                        job.done.complete(Unit)
+                    }
                 }
             }
         }
         scope.launch {
             for (command in commands) {
+                lastCommand = command
                 val link = devices.trainer.value ?: continue
-                accepted.value = when (command) {
-                    is Command.Erg -> link.setTargetPower(command.watts)
-                    Command.FreeRide -> {
-                        val s = settings.settings.value
-                        link.setSimulation(gradePct = 0.0, crr = s.crr, cwKgM = 0.5 * s.rho * s.cdA)
-                    }
+                accepted.value = send(link, command)
+            }
+        }
+        // Befund M14: Wird während der Fahrt der Trainer gewechselt, bekommt der neue sofort das letzte Kommando
+        // (die Verbindung schickt es nach dem Aufbau selbst), nicht erst mit der nächsten Auffrischung.
+        scope.launch {
+            var previous: TrainerLink? = null
+            devices.trainer.collect { link ->
+                val command = lastCommand
+                if (link != null && previous != null && link !== previous && isRecording.value && command != null) {
+                    log.info(TAG, "Trainer gewechselt – letztes Kommando erneut gesendet")
+                    commands.trySend(command)
                 }
+                previous = link
             }
         }
     }
 
+    private suspend fun send(link: TrainerLink, command: Command): Boolean = when (command) {
+        is Command.Erg -> link.setTargetPower(command.watts)
+        Command.FreeRide -> {
+            val s = settings.settings.value
+            link.setSimulation(gradePct = 0.0, crr = s.crr, cwKgM = 0.5 * s.rho * s.cdA)
+        }
+    }
+
+    /** Schreibt die wartenden Blöcke der Reihe nach; `false`, wenn einer scheitert (er bleibt dann vorn stehen). */
+    private suspend fun writePending(pending: ArrayDeque<WriteJob.Append>): Boolean {
+        while (pending.isNotEmpty()) {
+            val job = pending.first()
+            try {
+                sessions.append(job.sessionId, job.chunk)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!saveFailing.value) {
+                    saveFailing.value = true
+                    log.warn(TAG, "Zwischenspeichern fehlgeschlagen, wird wiederholt: ${e.message}")
+                    notices.tryEmit("Speichern fehlgeschlagen – die Fahrt läuft weiter, neuer Versuch in 5 s")
+                }
+                return false
+            }
+            pending.removeFirst()
+        }
+        if (saveFailing.value) {
+            saveFailing.value = false
+            log.info(TAG, "Zwischenspeichern wieder in Ordnung")
+            notices.tryEmit("Speichern wieder in Ordnung – nichts verloren")
+        }
+        return true
+    }
+
+    /**
+     * Gibt den Trainer frei, ohne auf die Engine zu warten (Befund H4): bei einem Absturz der App oder wenn das
+     * System den Aufzeichnungsdienst beendet. Blockiert höchstens [RELEASE_TIMEOUT_MS]. Ob der Trainer ohne
+     * Verbindung selbst freigibt, entscheidet er allein; hier wird nur versucht, solange die Verbindung steht.
+     */
+    fun emergencyRelease(reason: String) {
+        if (!isRecording.value) return
+        val link = devices.trainer.value ?: return
+        log.warn(TAG, "Notfreigabe des Trainers: $reason")
+        runBlocking {
+            withTimeoutOrNull(RELEASE_TIMEOUT_MS) { runCatching { send(link, Command.FreeRide) } }
+        }
+    }
+
+    /** Führt eine Bedienung auf dem Engine-Strang aus; ein Fehler darin beendet weder Fahrt noch App (Befund H3). */
     private fun onEngine(block: suspend (RideEngine) -> Unit) {
-        scope.launch(engineDispatcher) { engine?.let { block(it) } }
+        scope.launch(engineDispatcher) {
+            val e = engine ?: return@launch
+            try {
+                block(e)
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                log.warn(TAG, "Bedienung fehlgeschlagen: ${ex.javaClass.simpleName}: ${ex.message}")
+                notices.tryEmit("Aktion fehlgeschlagen: ${ex.message ?: ex.javaClass.simpleName}")
+            }
+        }
     }
 
     /** Lädt ein Workout ins Cockpit. Die Aufzeichnung beginnt erst mit [start]. */
+    @Synchronized
     fun load(workout: Workout, resumeAtStep: Int = 0) {
         if (isRecording.value) return
+        RideClock.reanchor()
         val previous = rideJob
         rideJob = scope.launch(engineDispatcher) {
             previous?.cancel()
@@ -266,6 +361,8 @@ class RideController(
             sessionId = null
             resumeStep = resumeAtStep
             freeRide = false
+            tickFailures = 0
+            lastCommand = null
             accepted.value = null
             loaded.value = workout
             chartData.value = ChartData.EMPTY
@@ -286,6 +383,7 @@ class RideController(
     }
 
     /** Verwirft ein geladenes, noch nicht gestartetes Workout. */
+    @Synchronized
     fun unload() {
         if (isRecording.value) return
         val job = rideJob
@@ -309,15 +407,38 @@ class RideController(
             // Nach einer Unterbrechung (Standby) nicht nachholen: jede Sekunde wird genau einmal aufgezeichnet.
             if (SystemClock.elapsedRealtime() - next > 3 * TICK_MS) next = SystemClock.elapsedRealtime() + TICK_MS
 
-            val result = e.tick(System.currentTimeMillis())
+            // Befund H3: Ein Fehler im Takt darf die Fahrt nicht beenden. Er wird protokolliert, der Trainer wird
+            // freigegeben, die Aufzeichnung läuft weiter; erst nach mehreren Fehlern in Folge wird gespeichert und beendet.
+            val result = try {
+                e.tick(RideClock.now())
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                tickFailures++
+                log.warn(TAG, "Fehler im Sekundentakt ($tickFailures. in Folge): ${ex.javaClass.simpleName}: ${ex.message}")
+                if (tickFailures == 1) {
+                    freeRide = true
+                    commands.trySend(Command.FreeRide)
+                    notices.tryEmit("Interner Fehler im Fahrtakt – Trainer freigegeben, Aufzeichnung läuft weiter")
+                }
+                if (tickFailures >= MAX_TICK_FAILURES) {
+                    notices.tryEmit("Fahrt nach wiederholten Fehlern beendet und gespeichert")
+                    finish(e)
+                    return
+                }
+                continue
+            }
+            tickFailures = 0
             rideState.value = result.state
             result.events.forEach(::onEvent)
 
             val target = result.targetCommandW
+            val status = result.state.status
             if (target != null) {
                 freeRide = false
                 commands.trySend(Command.Erg(target))
-            } else if (result.state.status == PlayerStatus.RUNNING && result.state.targetW == null && !freeRide) {
+            } else if (!freeRide && (status == PlayerStatus.PAUSED || (status == PlayerStatus.RUNNING && result.state.targetW == null))) {
+                // Befund M9: in der Pause bleibt kein ERG-Soll am Trainer stehen
                 freeRide = true
                 commands.trySend(Command.FreeRide)
             }
@@ -340,7 +461,7 @@ class RideController(
      */
     fun mark(kind: MarkerKind) = onEngine { e ->
         val actual = if (kind == MarkerKind.METRONOME_ON || kind == MarkerKind.METRONOME_OFF) e.metronomeToggle else kind
-        val marker = e.mark(actual, System.currentTimeMillis()) ?: return@onEngine
+        val marker = e.mark(actual, RideClock.now()) ?: return@onEngine
         log.info(TAG, "Marke: ${marker.kind.label}")
         rideState.value = e.currentState()
         chartData.value = liveChart(e)
@@ -382,6 +503,12 @@ class RideController(
                 notices.tryEmit(text)
             }
             RideEvent.Finished -> cue(CueSounds.finished())
+            is RideEvent.TargetCapped -> {
+                val text = "Sollleistung auf ${event.cappedW} W begrenzt (Workout verlangt ${event.requestedW} W)"
+                log.warn(TAG, text)
+                notices.tryEmit(text)
+            }
+            is RideEvent.ImplausibleTrainerData -> log.warn(TAG, "${event.count} unplausible Trainerwerte verworfen")
             else -> Unit
         }
     }
@@ -509,7 +636,7 @@ class RideController(
     fun start() = onEngine { e ->
         if (e.status != PlayerStatus.READY || sessionId != null) return@onEngine
         val s = settings.settings.value
-        val id = sessions.create(e.workout, System.currentTimeMillis(), s.ftpW, s.stravaVirtualRide)
+        val id = sessions.create(e.workout, RideClock.now(), s.ftpW, s.stravaVirtualRide)
         sessionId = id
         log.sessionId = id
         persistedSamples = 0
@@ -562,7 +689,7 @@ class RideController(
     fun lap() = onEngine { it.lap() }
 
     /** Speichert einen EKG-Ausschnitt um den jetzigen Zeitpunkt. */
-    fun markEcg() = onEngine { it.markEcg(System.currentTimeMillis()) }
+    fun markEcg() = onEngine { it.markEcg(RideClock.now()) }
 
     fun toggleHrPlus() {
         scope.launch { settings.update { it.copy(hrPlusEnabled = !it.hrPlusEnabled) } }
@@ -607,6 +734,16 @@ class RideController(
         const val TAG = "Fahrt"
         const val TICK_MS = 1000L
         const val FLUSH_EVERY_S = 5
+
+        /** so viele Taktfehler in Folge beenden die Fahrt (gespeichert wird, was aufgezeichnet ist) */
+        const val MAX_TICK_FAILURES = 10
+
+        /** Abschluss: so oft wird ein nicht gespeicherter Block noch versucht */
+        const val FINAL_WRITE_ATTEMPTS = 3
+        const val FINAL_WRITE_PAUSE_MS = 500L
+
+        /** Notfreigabe: länger darf das Beenden nicht blockiert werden */
+        const val RELEASE_TIMEOUT_MS = 800L
 
         /** die Stimme setzt nach dem Anschlag von Glocke/Gong ein */
         const val VOICE_AFTER_SIGNAL_MS = 450L

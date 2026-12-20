@@ -13,6 +13,66 @@ import kotlin.math.roundToInt
 
 class WorkoutParseException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/**
+ * Grenzen für importierte Workouts (Befund M10). Werte darüber sind Tipp- oder Formatfehler (etwa Watt statt
+ * FTP-Anteil in einer ZWO-Datei) und führen zur Ablehnung der Datei mit einer verständlichen Meldung.
+ */
+object ImportLimits {
+    /** längster einzelner Abschnitt */
+    const val MAX_STEP_S = 6 * 3600
+
+    /** längstes Workout */
+    const val MAX_TOTAL_S = 12 * 3600
+
+    /** meiste Wiederholungen eines Intervallblocks */
+    const val MAX_REPEAT = 100
+
+    /** meiste Abschnitte nach dem Ausrollen der Wiederholungen */
+    const val MAX_STEPS = 2000
+
+    /** höchste Leistung in Prozent der FTP */
+    const val MAX_PERCENT_FTP = 500.0
+
+    /** höchste Leistung in Watt */
+    const val MAX_WATTS = 2000.0
+
+    /** Prüft alle Abschnitte; wirft [WorkoutParseException] mit Angabe des Abschnitts. */
+    fun check(workout: Workout): Workout {
+        if (workout.steps.size > MAX_STEPS) {
+            throw WorkoutParseException("Zu viele Abschnitte (${workout.steps.size}, höchstens $MAX_STEPS)")
+        }
+        var total = 0L
+        workout.steps.forEachIndexed { i, s ->
+            val where = "Abschnitt ${i + 1} („${s.name}“)"
+            if (!s.openEnded && s.durationS !in 1..MAX_STEP_S) {
+                throw WorkoutParseException("$where: Dauer ${s.durationS} s liegt außerhalb von 1 s bis ${MAX_STEP_S / 3600} h")
+            }
+            for (p in listOfNotNull(s.start, s.end)) checkPower(p, where)
+            total += s.durationS
+        }
+        if (total > MAX_TOTAL_S) throw WorkoutParseException("Workout dauert länger als ${MAX_TOTAL_S / 3600} h")
+        return workout
+    }
+
+    private fun checkPower(p: PowerSpec, where: String) {
+        val (value, max, unit) = when (p) {
+            is PowerSpec.Watts -> Triple(p.w, MAX_WATTS, "W")
+            is PowerSpec.PercentFtp -> Triple(p.pct, MAX_PERCENT_FTP, "% FTP")
+        }
+        if (!value.isFinite() || value < 0.0 || value > max) {
+            throw WorkoutParseException("$where: Leistung $value $unit liegt außerhalb von 0 bis ${max.toInt()} $unit")
+        }
+    }
+}
+
+/** Liest eine Zahl; `null` bei leerem Text, Ausnahme bei unlesbarem, nicht endlichem oder negativem Wert. */
+private fun number(text: String?, what: String): Double? {
+    val raw = text?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val value = raw.replace(',', '.').toDoubleOrNull()
+    if (value == null || !value.isFinite() || value < 0.0) throw WorkoutParseException("$what: „$raw“ ist kein gültiger Wert")
+    return value
+}
+
 /** Ordnet einen Schritt nach seiner Intensität ein, wenn die Quelle nichts vorgibt. */
 internal fun kindForPercent(pct: Double): StepKind = when {
     pct <= 55.0 -> StepKind.RECOVERY
@@ -23,7 +83,10 @@ internal fun kindForPercent(pct: Double): StepKind = when {
 /** Liest Zwift-Workouts (`.zwo`). Leistungen stehen dort als Anteil der FTP. */
 object ZwoParser {
 
-    fun parse(xml: String, id: String, fallbackName: String = "Workout"): Workout {
+    /**
+     * @param skipped erhält eine Beschreibung jedes übersprungenen Abschnitts (Dauer 0, unbekannter Typ)
+     */
+    fun parse(xml: String, id: String, fallbackName: String = "Workout", skipped: MutableList<String>? = null): Workout {
         val root = try {
             val factory = DocumentBuilderFactory.newInstance()
             // Externe Entitäten sind in Workout-Dateien nie nötig und werden abgeschaltet.
@@ -45,16 +108,18 @@ object ZwoParser {
             ?: throw WorkoutParseException("ZWO-Datei ohne <workout>-Abschnitt")
 
         val steps = ArrayList<WorkoutStep>()
-        for (node in workoutNode.children()) {
-            val duration = node.int("Duration")
+        for ((index, node) in workoutNode.children().withIndex()) {
+            val where = "Abschnitt ${index + 1} (<${node.tagName}>)"
+            val duration = node.int("Duration", where)
             val cadence = node.intOrNull("Cadence")
             val cadLow = node.intOrNull("CadenceLow") ?: cadence
             val cadHigh = node.intOrNull("CadenceHigh") ?: cadence
             val text = node.children("textevent").firstOrNull()?.getAttribute("message")?.takeIf { it.isNotBlank() }
             when (node.tagName.lowercase()) {
                 "warmup", "cooldown", "ramp" -> {
-                    val low = node.pct("PowerLow") ?: node.pct("Power") ?: continue
-                    val high = node.pct("PowerHigh") ?: low
+                    val low = node.pct("PowerLow", where) ?: node.pct("Power", where)
+                        ?: throw WorkoutParseException("$where: keine Leistung angegeben")
+                    val high = node.pct("PowerHigh", where) ?: low
                     val kind = when (node.tagName.lowercase()) {
                         "warmup" -> StepKind.WARMUP
                         "cooldown" -> StepKind.COOLDOWN
@@ -70,25 +135,33 @@ object ZwoParser {
                 }
 
                 "steadystate" -> {
-                    val power = node.pct("Power") ?: node.pct("PowerLow") ?: continue
+                    val power = node.pct("Power", where) ?: node.pct("PowerLow", where)
+                        ?: throw WorkoutParseException("$where: keine Leistung angegeben")
                     steps += WorkoutStep(nameFor(power), duration, PowerSpec.PercentFtp(power), kind = kindForPercent(power),
                         cadenceLow = cadLow, cadenceHigh = cadHigh, text = text)
                 }
 
                 "intervalst" -> {
-                    val repeat = node.intOrNull("Repeat") ?: 1
-                    val onDuration = node.int("OnDuration")
-                    val offDuration = node.int("OffDuration")
-                    val on = node.pct("OnPower") ?: node.pct("PowerOnHigh") ?: node.pct("PowerOnLow") ?: 100.0
-                    val off = node.pct("OffPower") ?: node.pct("PowerOffHigh") ?: node.pct("PowerOffLow") ?: 50.0
+                    val repeat = node.intOrNull("Repeat", where) ?: 1
+                    if (repeat !in 1..ImportLimits.MAX_REPEAT) {
+                        throw WorkoutParseException("$where: $repeat Wiederholungen (erlaubt 1 bis ${ImportLimits.MAX_REPEAT})")
+                    }
+                    val onDuration = node.int("OnDuration", where)
+                    val offDuration = node.int("OffDuration", where)
+                    if (onDuration <= 0 && offDuration <= 0) {
+                        skipped?.add("$where: ohne Dauer")
+                        continue
+                    }
+                    val on = node.pct("OnPower", where) ?: node.pct("PowerOnHigh", where) ?: node.pct("PowerOnLow", where) ?: 100.0
+                    val off = node.pct("OffPower", where) ?: node.pct("PowerOffHigh", where) ?: node.pct("PowerOffLow", where) ?: 50.0
                     for (i in 1..repeat) {
                         if (onDuration > 0) {
                             steps += WorkoutStep("Intervall $i/$repeat", onDuration, PowerSpec.PercentFtp(on), kind = StepKind.WORK,
-                                cadenceLow = node.intOrNull("Cadence"), cadenceHigh = node.intOrNull("Cadence"))
+                                cadenceLow = cadence, cadenceHigh = cadence)
                         }
                         if (offDuration > 0) {
                             steps += WorkoutStep("Erholung $i/$repeat", offDuration, PowerSpec.PercentFtp(off), kind = StepKind.RECOVERY,
-                                cadenceLow = node.intOrNull("CadenceResting"), cadenceHigh = node.intOrNull("CadenceResting"))
+                                cadenceLow = node.intOrNull("CadenceResting", where), cadenceHigh = node.intOrNull("CadenceResting", where))
                         }
                     }
                 }
@@ -97,17 +170,22 @@ object ZwoParser {
                     val name = if (node.tagName.equals("maxeffort", ignoreCase = true)) "Maximalbelastung" else "Freie Fahrt"
                     steps += WorkoutStep(name, duration, start = null, kind = StepKind.FREE, text = text)
                 }
+
+                "textevent" -> Unit // Texte außerhalb eines Abschnitts haben keine Dauer
+                else -> skipped?.add("$where: unbekannter Abschnittstyp")
             }
+            if (steps.size > ImportLimits.MAX_STEPS) throw WorkoutParseException("Zu viele Abschnitte (höchstens ${ImportLimits.MAX_STEPS})")
         }
         val valid = steps.filter { it.durationS > 0 }
+        if (valid.size < steps.size) skipped?.add("${steps.size - valid.size} Abschnitte ohne Dauer")
         if (valid.isEmpty()) throw WorkoutParseException("ZWO-Datei enthält keine Abschnitte")
-        return Workout(
+        return ImportLimits.check(Workout(
             id = id,
             name = root.children("name").firstOrNull()?.textContent?.trim().orEmpty().ifBlank { fallbackName },
             description = root.children("description").firstOrNull()?.textContent?.trim().orEmpty(),
             steps = valid,
             source = WorkoutSource.FILE_ZWO,
-        )
+        ))
     }
 
     private fun nameFor(pct: Double): String = when (kindForPercent(pct)) {
@@ -127,11 +205,25 @@ object ZwoParser {
     }
 
     private fun Element.attr(name: String): String? = getAttribute(name).takeIf { it.isNotBlank() }
-    private fun Element.int(name: String): Int = attr(name)?.replace(',', '.')?.toDoubleOrNull()?.roundToInt() ?: 0
-    private fun Element.intOrNull(name: String): Int? = attr(name)?.replace(',', '.')?.toDoubleOrNull()?.roundToInt()
+    private fun Element.int(name: String, where: String): Int = intOrNull(name, where) ?: 0
 
-    /** Anteil der FTP → Prozent */
-    private fun Element.pct(name: String): Double? = attr(name)?.replace(',', '.')?.toDoubleOrNull()?.let { it * 100.0 }
+    private fun Element.intOrNull(name: String, where: String = tagName): Int? {
+        val value = number(attr(name), "$where $name") ?: return null
+        if (value > Int.MAX_VALUE) throw WorkoutParseException("$where $name: Wert $value ist zu groß")
+        return value.roundToInt()
+    }
+
+    /**
+     * Anteil der FTP → Prozent. Werte ab 10 (= 1000 %) sind fast sicher Watt statt Anteil und werden mit
+     * Hinweis abgelehnt (die Obergrenze selbst prüft [ImportLimits]).
+     */
+    private fun Element.pct(name: String, where: String): Double? {
+        val fraction = number(attr(name), "$where $name") ?: return null
+        if (fraction >= 10.0) {
+            throw WorkoutParseException("$where $name: $fraction sieht nach Watt aus – ZWO erwartet den Anteil der FTP (z. B. 0.85)")
+        }
+        return fraction * 100.0
+    }
 }
 
 /**
@@ -140,7 +232,7 @@ object ZwoParser {
  */
 object ErgMrcParser {
 
-    fun parse(text: String, id: String, fallbackName: String = "Workout"): Workout {
+    fun parse(text: String, id: String, fallbackName: String = "Workout", skipped: MutableList<String>? = null): Workout {
         val lines = text.trimStart('﻿').lines().map { it.trim() }
         var inHeader = false
         var inData = false
@@ -171,9 +263,15 @@ object ErgMrcParser {
                 inData -> {
                     val parts = line.split(Regex("[\\s;]+")).filter { it.isNotEmpty() }
                     if (parts.size >= 2) {
-                        val minute = parts[0].replace(',', '.').toDoubleOrNull()
-                        val value = parts[1].replace(',', '.').toDoubleOrNull()
-                        if (minute != null && value != null) points.add(minute to value)
+                        val where = "Kurszeile ${points.size + 1}"
+                        val minute = number(parts[0], "$where Minute")!!
+                        val value = number(parts[1], "$where Wert")!!
+                        if (points.isNotEmpty() && minute < points.last().first) {
+                            throw WorkoutParseException("$where: Minute ${parts[0]} liegt vor der vorigen – Kursdaten müssen aufsteigend sortiert sein")
+                        }
+                        points.add(minute to value)
+                    } else {
+                        skipped?.add("unlesbare Kurszeile „$line“")
                     }
                 }
             }
@@ -185,8 +283,12 @@ object ErgMrcParser {
         for (i in 1 until points.size) {
             val (t0, v0) = points[i - 1]
             val (t1, v1) = points[i]
-            val duration = ((t1 - t0) * 60.0).roundToInt()
-            if (duration <= 0) continue
+            val seconds = (t1 - t0) * 60.0
+            if (seconds > ImportLimits.MAX_STEP_S) {
+                throw WorkoutParseException("Abschnitt ab Minute $t0 dauert länger als ${ImportLimits.MAX_STEP_S / 3600} h")
+            }
+            val duration = seconds.roundToInt()
+            if (duration <= 0) continue // zwei Punkte zur selben Minute: Sprung, kein Abschnitt
             val start: PowerSpec = if (percent) PowerSpec.PercentFtp(v0) else PowerSpec.Watts(v0)
             val end: PowerSpec = if (percent) PowerSpec.PercentFtp(v1) else PowerSpec.Watts(v1)
             val ramp = v0 != v1
@@ -199,25 +301,26 @@ object ErgMrcParser {
             )
         }
         if (steps.isEmpty()) throw WorkoutParseException("Datei enthält keine Abschnitte")
-        return Workout(
+        return ImportLimits.check(Workout(
             id = id,
             name = fileName.substringBeforeLast('.').ifBlank { description.ifBlank { fallbackName } },
             description = description,
             steps = steps,
             source = if (percent) WorkoutSource.FILE_MRC else WorkoutSource.FILE_ERG,
-        )
+        ))
     }
 }
 
 /** Wählt den Parser nach der Dateiendung. */
 object WorkoutFileImporter {
-    fun parse(fileName: String, content: String): Workout {
+    /** @param skipped erhält eine Beschreibung jedes übersprungenen Abschnitts, damit der Import ihn melden kann */
+    fun parse(fileName: String, content: String, skipped: MutableList<String>? = null): Workout {
         val base = fileName.substringAfterLast('/').substringAfterLast('\\')
         val id = "file-" + base.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
         val name = base.substringBeforeLast('.')
         return when (base.substringAfterLast('.', "").lowercase()) {
-            "zwo" -> ZwoParser.parse(content, id, name)
-            "erg", "mrc" -> ErgMrcParser.parse(content, id, name)
+            "zwo" -> ZwoParser.parse(content, id, name, skipped)
+            "erg", "mrc" -> ErgMrcParser.parse(content, id, name, skipped)
             else -> throw WorkoutParseException("Nicht unterstütztes Format: $base")
         }
     }

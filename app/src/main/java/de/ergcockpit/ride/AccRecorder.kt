@@ -17,6 +17,7 @@ import java.nio.ByteOrder
 class AccRecorder(private val fileFor: (Long) -> File) {
     private var out: OutputStream? = null
     private var openFor: Long? = null
+    private var flushedAtMs = 0L
 
     fun write(sessionId: Long, packet: AccPacket) {
         if (openFor != sessionId) {
@@ -37,6 +38,11 @@ class AccRecorder(private val fileFor: (Long) -> File) {
             buf.putShort(f.zMg[i].coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
         }
         runCatching { stream.write(buf.array()) }
+        // Befund N3: regelmäßig auf die Platte, damit nach einem Absturz nicht die ganze Datei leer ist
+        if (packet.timeMs - flushedAtMs >= FLUSH_MS || packet.timeMs < flushedAtMs) {
+            runCatching { stream.flush() }
+            flushedAtMs = packet.timeMs
+        }
     }
 
     fun close() {
@@ -49,5 +55,6 @@ class AccRecorder(private val fileFor: (Long) -> File) {
         const val HEADER_BYTES = 12
         const val SAMPLE_BYTES = 6
         const val BUFFER_BYTES = 64 * 1024
+        const val FLUSH_MS = 5_000L
     }
 }

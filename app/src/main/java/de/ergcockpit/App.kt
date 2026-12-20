@@ -20,17 +20,27 @@ import de.ergcockpit.remote.Secrets
 import de.ergcockpit.remote.StravaApi
 import de.ergcockpit.remote.UploadCoordinator
 import de.ergcockpit.ride.RideController
+import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
 
 val appModule = module {
-    single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    single {
+        // Befund H3: Ein Fehler in einer Hintergrundaufgabe wird protokolliert, statt die App zu beenden.
+        val handler = CoroutineExceptionHandler { _, e ->
+            Log.e("App", "Unbehandelter Fehler in einer Hintergrundaufgabe", e)
+            runCatching { GlobalContext.get().get<AppLog>().warn("App", "Fehler in Hintergrundaufgabe: ${e.javaClass.simpleName}: ${e.message}") }
+        }
+        CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+    }
     single { Json { ignoreUnknownKeys = true } }
     single { AppDatabase.create(androidContext()) }
     single { SettingsStore(androidContext(), get(), get()) }
@@ -68,6 +78,13 @@ class App : Application() {
         startKoin {
             androidContext(this@App)
             modules(appModule)
+        }
+        // Befund H4: Stürzt die App ab, wird der Trainer – soweit die Verbindung noch steht – aus dem ERG-Modus
+        // entlassen, bevor der bisherige Handler (Absturzdialog, Prozessende) übernimmt.
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            runCatching { get<RideController>().emergencyRelease("Absturz: ${e.javaClass.simpleName}") }
+            previous?.uncaughtException(thread, e)
         }
         // Geräteverbindungen und liegen gebliebene Uploads sofort wieder aufnehmen
         get<DeviceManager>()

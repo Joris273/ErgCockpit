@@ -52,7 +52,8 @@ class FitArchive(private val context: Context) {
         val slug = name.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').take(40).ifEmpty { "Fahrt" }
         var file = File(dir, "${stamp}_$slug.fit")
         var n = 2
-        while (file.exists()) file = File(dir, "${stamp}_${slug}_${n++}.fit")
+        // eine leere Datei (Rest eines Abbruchs aus älteren Versionen) wird wiederverwendet (Befund M12)
+        while (file.exists() && file.length() > 0) file = File(dir, "${stamp}_${slug}_${n++}.fit")
         return file
     }
 
@@ -310,8 +311,8 @@ class WorkoutRepository(private val db: AppDatabase, private val json: Json) {
      * Liest eine `.zwo`-, `.erg`- oder `.mrc`-Datei ein und legt sie in der Bibliothek ab.
      * @throws de.ergcockpit.core.workout.WorkoutParseException wenn die Datei nicht lesbar ist
      */
-    suspend fun importFile(fileName: String, content: String): Workout {
-        val workout = WorkoutFileImporter.parse(fileName, content)
+    suspend fun importFile(fileName: String, content: String, skipped: MutableList<String>? = null): Workout {
+        val workout = WorkoutFileImporter.parse(fileName, content, skipped)
         db.workouts().upsert(listOf(workout.toEntity(fromCalendar = false)))
         return workout
     }

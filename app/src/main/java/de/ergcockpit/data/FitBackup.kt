@@ -36,8 +36,14 @@ class LocalFitBackup(private val context: Context) {
             },
         ) ?: throw IOException("Der Ordner $DISPLAY_DIR ist nicht beschreibbar.")
         try {
-            val written = resolver.openOutputStream(uri, "wt")?.use { out -> file.inputStream().use { it.copyTo(out) } }
-                ?: throw IOException("$DISPLAY_DIR/${file.name} lässt sich nicht öffnen.")
+            // Befund M12: vor dem Freigeben (IS_PENDING = 0) auf die Platte zwingen
+            val written = resolver.openFileDescriptor(uri, "wt")?.use { pfd ->
+                val out = java.io.FileOutputStream(pfd.fileDescriptor)
+                val n = file.inputStream().use { it.copyTo(out) }
+                out.flush()
+                pfd.fileDescriptor.sync()
+                n
+            } ?: throw IOException("$DISPLAY_DIR/${file.name} lässt sich nicht öffnen.")
             if (written != file.length()) throw IOException("Kopie unvollständig ($written von ${file.length()} Bytes).")
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (e: Exception) {

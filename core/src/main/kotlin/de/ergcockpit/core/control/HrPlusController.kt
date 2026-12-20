@@ -43,6 +43,16 @@ data class HrPlusConfig(
     val sensorTimeoutS: Int = 5,
     val boostCeilingW: Double? = null,
     val boostSettleS: Int = 45,
+    /** Zeitraum für die Steigung der geglätteten HF (Trendprüfung) */
+    val trendSeconds: Int = 15,
+    /** fällt die HF schneller als das (bpm/s), wartet der Regler ab, statt weiter zu drosseln … */
+    val fallingSlopeBpmS: Double = 0.08,
+    /** … sofern sie höchstens so weit über der Grenze liegt */
+    val anticipationBandBpm: Double = 3.0,
+    /** steigt die HF schneller als das (bpm/s), wird nicht angehoben */
+    val risingSlopeBpmS: Double = 0.05,
+    /** ab dieser Änderung des Workout-Solls von einer Sekunde zur nächsten gilt sie als Intervallwechsel */
+    val stepJumpW: Double = 5.0,
 )
 
 enum class LimiterState {
@@ -167,7 +177,7 @@ class HrPlusController(var config: HrPlusConfig = HrPlusConfig()) {
             if (reductionW > 0.0 && baseTargetW <= previous - reductionW + 1e-9 && baseTargetW < previous) reductionW = 0.0
             // Eine Anhebung gilt nur für den Abschnitt, in dem sie entstanden ist: Nach einem Sprung des
             // Workout-Solls (nicht bei Rampen) beginnt der Regler wieder beim Soll.
-            if (abs(baseTargetW - previous) > STEP_JUMP_W) {
+            if (abs(baseTargetW - previous) > config.stepJumpW) {
                 if (reductionW < 0.0) reductionW = 0.0
                 sinceJump = 0
                 stableUnderSeconds = 0
@@ -197,7 +207,7 @@ class HrPlusController(var config: HrPlusConfig = HrPlusConfig()) {
             when {
                 excess > cfg.deadbandBpm -> {
                     stableUnderSeconds = 0
-                    val alreadyFalling = slope < -FALLING_SLOPE && excess < ANTICIPATION_BAND
+                    val alreadyFalling = slope < -config.fallingSlopeBpmS && excess < config.anticipationBandBpm
                     if (reductionW >= maxReduction - 1e-9) {
                         state = LimiterState.AT_FLOOR
                     } else if (sinceStepDown >= cfg.stepDownIntervalS && !alreadyFalling) {
@@ -213,7 +223,7 @@ class HrPlusController(var config: HrPlusConfig = HrPlusConfig()) {
 
                 excess < -cfg.recoverBufferBpm && reductionW > -maxBoost + 1e-9 -> {
                     if (pedaling) stableUnderSeconds++
-                    val rising = slope > RISING_SLOPE
+                    val rising = slope > config.risingSlopeBpmS
                     // Über das Workout-Soll hinaus erst, wenn die HF auf den Abschnitt antworten konnte
                     val settled = reductionW > 0.0 || sinceJump >= cfg.boostSettleS
                     if (stableUnderSeconds >= cfg.recoverStableS && settled &&
@@ -269,23 +279,13 @@ class HrPlusController(var config: HrPlusConfig = HrPlusConfig()) {
         if (window.size < (size + 1) / 2) return null
         val mean = window.sum() / window.size
         trend.addLast(mean)
-        while (trend.size > TREND_SECONDS + 1) trend.removeFirst()
+        while (trend.size > config.trendSeconds + 1) trend.removeFirst()
         return mean
     }
 
-    /** Steigung der geglätteten HF in bpm/s über die letzten [TREND_SECONDS] Sekunden. */
+    /** Steigung der geglätteten HF in bpm/s über die letzten [HrPlusConfig.trendSeconds] Sekunden. */
     private fun slopePerSecond(): Double {
         if (trend.size < 6) return 0.0
         return (trend.last() - trend.first()) / (trend.size - 1)
-    }
-
-    private companion object {
-        const val TREND_SECONDS = 15
-        const val FALLING_SLOPE = 0.08
-        const val RISING_SLOPE = 0.05
-        const val ANTICIPATION_BAND = 3.0
-
-        /** ab dieser Änderung des Workout-Solls von einer Sekunde zur nächsten gilt sie als Intervallwechsel */
-        const val STEP_JUMP_W = 5.0
     }
 }

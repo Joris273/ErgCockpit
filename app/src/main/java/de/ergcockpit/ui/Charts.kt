@@ -255,8 +255,8 @@ fun AlphaChart(chart: ChartData, modifier: Modifier = Modifier, highlight: IntRa
         if (chart.size == 0) return@Canvas
         val total = max(chart.seconds.last(), 1).toFloat()
         val x = { s: Float -> s / total * size.width }
-        val aMin = 0.2f
-        val aMax = 1.6f
+        val aMin = AlphaAxis.MIN
+        val aMax = AlphaAxis.MAX
         val y = { a: Float -> size.height * (1f - ((a - aMin) / (aMax - aMin)).coerceIn(0f, 1f)) }
         if (highlight != null) {
             drawRect(Palette.Text.copy(alpha = 0.08f), Offset(x(highlight.first.toFloat()), 0f), Size(x(highlight.last.toFloat()) - x(highlight.first.toFloat()), size.height))
@@ -352,8 +352,8 @@ fun DfaScatter(
         val pad = max((xMax - xMin) * 0.06, 1.0)
         xMin -= pad
         xMax += pad
-        val aMin = 0.2f
-        val aMax = 1.6f
+        val aMin = AlphaAxis.MIN
+        val aMax = AlphaAxis.MAX
         val x = { v: Double -> ((v - xMin) / (xMax - xMin)).toFloat() * size.width }
         val y = { a: Float -> size.height * (1f - (a - aMin) / (aMax - aMin)) }
 

@@ -305,6 +305,8 @@ class PostRideCoordinator(
                     lines += "Ordner-ID: ${check.folderId}"
                     FolderState(ok = true, lines = lines)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 FolderState(lines = listOf("Prüfung fehlgeschlagen: ${e.message}"))
             }
@@ -345,6 +347,8 @@ class PostRideCoordinator(
         job = scope.launch(Dispatchers.IO) {
             val finished = try {
                 execute(key)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // Abbruch ist kein Fehler (Befund N5)
             } catch (e: Exception) {
                 log.warn(TAG, "Nach dem Training: ${IcuHttpApi.friendlyError(e)}")
                 PostRideState(summary = "Fehlgeschlagen: ${IcuHttpApi.friendlyError(e)}", error = true)

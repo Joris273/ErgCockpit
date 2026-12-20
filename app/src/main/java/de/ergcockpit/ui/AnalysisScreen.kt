@@ -325,6 +325,7 @@ private fun SessionDetail(
             )
             UmbruchReihe(layout.narrow, abstand = 16.dp, zeilenAbstand = 6.dp) {
                 Legend("DFA α1 robust (0,2–1,6; Lücke = ungültig)", Palette.Alpha)
+                if (a.chart.alpha1Provisional.any { !it.isNaN() }) Legend("vorläufig (noch nicht final)", Palette.Alpha.copy(alpha = 0.4f))
                 Legend("HF-Einbruch ausgeschlossen", Palette.Alpha.copy(alpha = 0.35f))
                 Legend("Extraschlag", Palette.Error)
                 if (a.ride.markers.isNotEmpty()) Legend("Marken (gepunktet): ${a.ride.markers.size}", Palette.Text)

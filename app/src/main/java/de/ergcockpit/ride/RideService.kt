@@ -76,7 +76,7 @@ class RideService : LifecycleService() {
         )
         val elapsed = state.player?.totalElapsedS ?: 0
         val parts = ArrayList<String>()
-        parts += "%d:%02d:%02d".format(elapsed / 3600, elapsed / 60 % 60, elapsed % 60)
+        parts += "%d:%02d:%02d".format(java.util.Locale.GERMANY, elapsed / 3600, elapsed / 60 % 60, elapsed % 60)
         state.powerW?.let { parts += "$it W" }
         state.heartRate?.let { parts += "$it bpm" }
         val adjust = state.hrReductionW + state.dfaReductionW
@@ -94,7 +94,15 @@ class RideService : LifecycleService() {
             .build()
     }
 
+    /** App aus der Übersicht gewischt: Der Vordergrunddienst hält die Aufzeichnung am Leben, sie läuft weiter. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (controller.recording.value) log.info(TAG, "App aus der Übersicht entfernt – Aufzeichnung läuft weiter")
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
+        // Befund H4: endet der Dienst, obwohl noch aufgezeichnet wird (vom System beendet), den Trainer freigeben
+        if (controller.recording.value) controller.emergencyRelease("Aufzeichnungsdienst beendet")
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()

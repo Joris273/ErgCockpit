@@ -334,7 +334,7 @@ private fun ColumnScope.WideBody(ui: CockpitUi) {
     val sizes = ui.sizes
     val gap = sizes.gap
     BoxWithConstraints(if (ui.scrolls) Modifier.fillMaxWidth().height(sizes.stageWhenScrolling(ui.details)) else Modifier.weight(1f).fillMaxWidth()) {
-        val diameter = min(maxHeight, maxWidth * 0.345f)
+        val diameter = min(maxHeight, maxWidth * 0.345f).coerceAtLeast(MIN_RING_DIAMETER)
         // hohe Karten brauchen Platz für Kopf, Wert, Balken und drei Zeilen; sonst die flache Form
         val flat = ui.details || (maxHeight - gap) / 2 < 190.dp
         val (left, right) = detailValues(ui.state)
@@ -386,7 +386,8 @@ private fun ColumnScope.NarrowBody(ui: CockpitUi) {
     val gap = sizes.gap
     val row = Arrangement.spacedBy(gap)
     BoxWithConstraints(if (ui.scrolls) Modifier.fillMaxWidth().height(sizes.stageWhenScrolling(ui.details)) else Modifier.weight(1f).fillMaxWidth()) {
-        val diameter = min(maxHeight, maxWidth - sizes.edge * 2 - gap * 2)
+        // nie negativ: in sehr schmalen Fenstern ist der Platz neben den Randflächen kleiner als null (Befund H1)
+        val diameter = min(maxHeight, maxWidth - sizes.edge * 2 - gap * 2).coerceAtLeast(MIN_RING_DIAMETER)
         RingGlow(ui, diameter, Modifier.align(Alignment.Center))
         Row(Modifier.fillMaxSize(), horizontalArrangement = row) {
             EdgeButton(false, Modifier.width(sizes.edge).fillMaxHeight()) { ui.controller.adjustBiasPercent(-1.0) }
@@ -663,6 +664,9 @@ private fun StepPips(index: Int, count: Int) {
 }
 
 private const val MAX_PIPS = 40
+
+/** kleinster Ringdurchmesser; darunter ragt der Ring über seinen Platz hinaus, statt das Layout zu sprengen */
+private val MIN_RING_DIAMETER = 96.dp
 
 @Composable
 private fun SimButton(text: String, onClick: () -> Unit) {

@@ -275,10 +275,10 @@ fun SensorsScreen(notify: (String) -> Unit) {
             }
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CommitField(
-                    "IP-Adresse des Trainers", settings.dirconHost, { v -> update { it.copy(dirconHost = v.trim(), dirconName = "") } },
+                    "IP-Adresse des Trainers", settings.dirconHost, { v -> if (!recording) update { it.copy(dirconHost = v.trim(), dirconName = "") } else notify(TRAINER_LOCKED) },
                     Modifier.weight(1f), keyboard = KeyboardType.Uri,
                 )
-                IntField("Port", settings.dirconPort, 1..65535, { v -> update { it.copy(dirconPort = v) } }, Modifier.width(130.dp))
+                IntField("Port", settings.dirconPort, 1..65535, { v -> if (!recording) update { it.copy(dirconPort = v) } else notify(TRAINER_LOCKED) }, Modifier.width(130.dp))
             }
             Hint("Tablet und Trainer müssen im selben WLAN sein. Ohne Fund per Suche die IP-Adresse von Hand eintragen.", Modifier.padding(top = 4.dp))
         }
@@ -301,3 +301,6 @@ fun SensorsScreen(notify: (String) -> Unit) {
         }
     }
 }
+
+/** Befund M14: während einer Aufzeichnung bleibt der Trainer fest */
+private const val TRAINER_LOCKED = "Trainer lässt sich während der Aufzeichnung nicht wechseln"
