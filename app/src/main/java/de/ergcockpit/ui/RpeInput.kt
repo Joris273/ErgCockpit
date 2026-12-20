@@ -1,18 +1,18 @@
 package de.ergcockpit.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,25 +41,45 @@ private fun rpeColor(rpe: Int): Color {
     return if (f < 0.5f) lerp(Palette.Ok, Palette.Warn, f * 2f) else lerp(Palette.Warn, Palette.Error, (f - 0.5f) * 2f)
 }
 
-/** Zehn Felder 1–10 von grün nach rot; die gewählte Stufe ist gefüllt, ihre Bedeutung steht darunter. */
-@OptIn(ExperimentalLayoutApi::class)
+private val RpeGap = 6.dp
+private val RpeFieldHeight = 48.dp
+
+/** Schmalstes Feld, mit dem noch alle zehn in eine Reihe gehen; darunter zwei Reihen zu je fünf. */
+private val RpeFieldMinWidth = 40.dp
+
+/** Breiter werden die Felder nicht, auch wenn die Tafel mehr Platz hat. */
+private val RpeFieldMaxWidth = 60.dp
+
+/**
+ * Zehn Felder 1–10 von grün nach rot; die gewählte Stufe ist gefüllt, ihre Bedeutung steht darunter.
+ * Die Felder teilen sich die Breite gleichmäßig: alle zehn in einer Reihe oder – wenn es dafür zu eng ist –
+ * zwei gleich lange Reihen. Ein einzelnes Feld in einer Restzeile gibt es nicht.
+ */
 @Composable
 fun RpeSelector(selected: Int?, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (rpe in 1..10) {
-                val color = rpeColor(rpe)
-                val active = rpe == selected
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) color else Palette.SurfaceHigh)
-                        .border(2.dp, color, RoundedCornerShape(10.dp))
-                        .clickable { onSelect(rpe) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("$rpe", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = if (active) Palette.Background else Palette.Text)
+        BoxWithConstraints(Modifier.widthIn(max = RpeFieldMaxWidth * 10 + RpeGap * 9).fillMaxWidth()) {
+            val perRow = if (maxWidth >= RpeFieldMinWidth * 10 + RpeGap * 9) 10 else 5
+            Column(verticalArrangement = Arrangement.spacedBy(RpeGap)) {
+                for (row in (1..10).chunked(perRow)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(RpeGap)) {
+                        for (rpe in row) {
+                            val color = rpeColor(rpe)
+                            val active = rpe == selected
+                            // wie die Marken im Cockpit: zart in der Stufenfarbe getönt, die gewählte Stufe voll gefüllt – ohne Rahmen
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(RpeFieldHeight)
+                                    .clip(RoundedCornerShape(Radius.Inner))
+                                    .background(if (active) color else Palette.tinted(color, 0.2f))
+                                    .clickable { onSelect(rpe) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("$rpe", style = numberStyle(19.sp, FontWeight.Bold, if (active) Palette.Background else color))
+                            }
+                        }
+                    }
                 }
             }
         }

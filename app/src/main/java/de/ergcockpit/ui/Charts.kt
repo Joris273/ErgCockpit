@@ -110,6 +110,80 @@ fun WorkoutProfile(workout: Workout, athlete: AthleteProfile, modifier: Modifier
 
 private fun Float.orZero() = if (isNaN()) 0f else this
 
+/** Anzeigebreite eines Schritts ohne festes Ende (freies ERG) in Sekunden */
+private const val OPEN_STEP_SECONDS = 600
+
+/**
+ * Plan-Zeitleiste des Cockpits: der ganze Plan als Blöcke in Zonenfarbe, der laufende Schritt hervorgehoben,
+ * dazu eine Marke an der aktuellen Stelle. Bewusst ohne Messkurven – die zeigt die Analyse nach der Fahrt.
+ *
+ * Die Marke rechnet in Planzeit (Schrittanfang + Anteil des laufenden Schritts). So bleibt sie auch nach
+ * „± 1 min“ und nach Sprüngen im richtigen Block, obwohl die gefahrene Zeit dann vom Plan abweicht.
+ *
+ * @param stepDurationS tatsächliche Dauer des laufenden Schritts (nach ± 1 min)
+ * @param started `false` vor dem Start: keine Marke, alle Blöcke gleich hell
+ */
+@Composable
+fun PlanTimeline(
+    workout: Workout,
+    athlete: AthleteProfile,
+    stepIndex: Int,
+    elapsedInStepS: Int,
+    stepDurationS: Int?,
+    started: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // ein Segment je Schritt (auch für Schritte ohne Dauer), damit der Index dem Schrittindex entspricht
+    val segments = remember(workout, athlete) {
+        var t = 0
+        workout.steps.map { step ->
+            val duration = if (step.openEnded || step.durationS <= 0) OPEN_STEP_SECONDS else step.durationS
+            val from = step.targetW(0.0, athlete.ftpW, duration)
+            val to = step.targetW(duration.toDouble(), athlete.ftpW, duration)
+            val mean = if (from != null && to != null) (from + to) / 2 else null
+            PlanSegment(t, t + duration, from?.toFloat() ?: Float.NaN, to?.toFloat() ?: Float.NaN, mean?.let(athlete::powerZone)).also { t += duration }
+        }
+    }
+    Canvas(modifier) {
+        if (segments.isEmpty()) return@Canvas
+        val total = segments.last().toS.toFloat()
+        val top = max(athlete.ftpW * 1.2f, segments.maxOf { max(it.fromW.orZero(), it.toW.orZero()) } * 1.08f)
+        val floor = size.height * 0.14f
+        val x = { s: Float -> s / total * size.width }
+        val y = { w: Float -> min(size.height - floor, size.height * (1f - w / top)) }
+        val gap = 2.dp.toPx()
+        for ((i, s) in segments.withIndex()) {
+            val left = x(s.fromS.toFloat())
+            val right = x(s.toS.toFloat()).let { if (it - left > 3 * gap) it - gap else it }
+            val free = s.fromW.isNaN() || s.toW.isNaN()
+            val alpha = when {
+                !started -> 0.6f
+                i < stepIndex -> 0.42f
+                i == stepIndex -> 1f
+                else -> 0.3f
+            }
+            val color = (if (free) Palette.TextFaint else Palette.zone(s.zone)).copy(alpha = alpha)
+            val path = Path().apply {
+                moveTo(left, size.height)
+                lineTo(left, if (free) size.height * 0.62f else y(s.fromW))
+                lineTo(right, if (free) size.height * 0.62f else y(s.toW))
+                lineTo(right, size.height)
+                close()
+            }
+            drawPath(path, color)
+        }
+        if (started) {
+            val current = segments[stepIndex.coerceIn(0, segments.lastIndex)]
+            val planned = (current.toS - current.fromS).toFloat()
+            val actual = (stepDurationS?.takeIf { it > 0 } ?: planned.toInt()).toFloat()
+            val fraction = (elapsedInStepS / actual).coerceIn(0f, 1f)
+            val px = x(current.fromS + fraction * planned).coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
+            drawLine(Palette.Text, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+            drawCircle(Palette.Text, radius = 4.dp.toPx(), center = Offset(px, 4.dp.toPx()))
+        }
+    }
+}
+
 private fun DrawScope.series(seconds: IntArray, values: FloatArray, x: (Float) -> Float, y: (Float) -> Float, color: Color, width: Float) {
     val path = Path()
     var open = false
@@ -128,7 +202,7 @@ private fun DrawScope.series(seconds: IntArray, values: FloatArray, x: (Float) -
 }
 
 private fun DrawScope.label(measurer: TextMeasurer, text: String, at: Offset, color: Color, alignRight: Boolean = false) {
-    val layout = measurer.measure(text, TextStyle(color = color, fontSize = 11.sp, fontFeatureSettings = "tnum"))
+    val layout = measurer.measure(text, TextStyle(color = color, fontFamily = AppFont, fontSize = 11.sp, fontFeatureSettings = "tnum"))
     val x = if (alignRight) at.x - layout.size.width else at.x
     drawText(layout, topLeft = Offset(x.coerceIn(0f, max(0f, size.width - layout.size.width)), at.y.coerceIn(0f, max(0f, size.height - layout.size.height))))
 }
@@ -171,99 +245,6 @@ private fun DrawScope.alphaOverlay(
 }
 
 /**
- * Hauptdiagramm des Cockpits: links von der Jetzt-Linie der gefahrene Verlauf (Soll, Leistung,
- * Herzfrequenz, DFA a1 – final, am Ende vorläufig gedimmt), rechts davon der Rest des Plans.
- */
-@Composable
-fun RideChart(
-    chart: ChartData,
-    plan: List<PlanSegment>,
-    elapsedS: Int,
-    athlete: AthleteProfile,
-    hrLimitBpm: Int?,
-    modifier: Modifier = Modifier,
-) {
-    val measurer = rememberTextMeasurer()
-    Canvas(modifier) {
-        val totalS = max(max(plan.lastOrNull()?.toS ?: 0, elapsedS), 300).toFloat()
-        var maxW = athlete.ftpW * 1.25f
-        for (s in plan) maxW = max(maxW, max(s.fromW.orZero(), s.toW.orZero()) * 1.1f)
-        for (v in chart.power) if (!v.isNaN()) maxW = max(maxW, v * 1.05f)
-        val hrMin = 60f
-        val hrMax = max(athlete.maxHr.toFloat(), 150f) + 5f
-        val x = { s: Float -> s / totalS * size.width }
-        val yPower = { w: Float -> size.height * (1f - w / maxW) }
-        val yHr = { bpm: Float -> size.height * (1f - (bpm - hrMin) / (hrMax - hrMin)).coerceIn(0f, 1f) }
-        val yAlpha = { a: Float -> size.height * (1f - (a / 1.5f).coerceIn(0f, 1f)) }
-
-        // Raster: FTP-Linie und Zeitmarken
-        val ftpY = yPower(athlete.ftpW.toFloat())
-        drawLine(Palette.TextDim.copy(alpha = 0.45f), Offset(0f, ftpY), Offset(size.width, ftpY), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
-        label(measurer, "FTP ${athlete.ftpW}", Offset(4f, ftpY - 16.dp.toPx()), Palette.TextDim)
-        val tick = when {
-            totalS > 3 * 3600 -> 1800
-            totalS > 5400 -> 900
-            totalS > 1800 -> 600
-            else -> 300
-        }
-        var t = tick
-        while (t < totalS) {
-            drawLine(Palette.Outline, Offset(x(t.toFloat()), 0f), Offset(x(t.toFloat()), size.height))
-            label(measurer, formatDuration(t), Offset(x(t.toFloat()) + 4f, size.height - 14.dp.toPx()), Palette.TextDim)
-            t += tick
-        }
-
-        planArea(plan, x, yPower, alpha = 0.38f)
-        alphaOverlay(chart, x, yAlpha, measurer)
-
-        // Gefahrener Teil: Soll als Fläche, darüber die Messwerte
-        if (chart.size > 0) {
-            val area = Path()
-            var open = false
-            var lastX = 0f
-            for (i in 0 until chart.size) {
-                val v = chart.target[i]
-                val px = x(chart.seconds[i].toFloat())
-                if (v.isNaN()) {
-                    if (open) {
-                        area.lineTo(lastX, yPower(0f))
-                        area.close()
-                        open = false
-                    }
-                    continue
-                }
-                if (!open) {
-                    area.moveTo(px, yPower(0f))
-                    open = true
-                }
-                area.lineTo(px, yPower(v))
-                lastX = px
-            }
-            if (open) {
-                area.lineTo(lastX, yPower(0f))
-                area.close()
-            }
-            drawPath(area, Palette.Target.copy(alpha = 0.28f))
-            series(chart.seconds, chart.target, x, yPower, Palette.Target, 1.5.dp.toPx())
-            series(chart.seconds, chart.power, x, yPower, Palette.Power, 2.dp.toPx())
-            series(chart.seconds, chart.heartRate, x, yHr, Palette.HeartRate, 2.dp.toPx())
-            series(chart.seconds, chart.alpha1, x, yAlpha, Palette.Alpha, 1.5.dp.toPx())
-            series(chart.seconds, chart.alpha1Provisional, x, yAlpha, Palette.Alpha.copy(alpha = 0.4f), 1.5.dp.toPx())
-        }
-
-        if (hrLimitBpm != null) {
-            val ly = yHr(hrLimitBpm.toFloat())
-            drawLine(Palette.HeartRate.copy(alpha = 0.7f), Offset(0f, ly), Offset(size.width, ly), strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
-            label(measurer, "HR+ $hrLimitBpm", Offset(size.width - 4f, ly - 16.dp.toPx()), Palette.HeartRate, alignRight = true)
-        }
-
-        val nowX = x(elapsedS.toFloat())
-        drawLine(Palette.Text, Offset(nowX, 0f), Offset(nowX, size.height), strokeWidth = 1.5.dp.toPx())
-    }
-}
-
-/**
  * DFA-α1-Verlauf der Analyse: eine Linie mit den finalen Werten (bei „ungültig“ Lücke), Hilfslinien bei
  * 0,75 und 0,5, ausgeschlossene Einbrüche schattiert, Extraschläge als Striche, Ereignismarken.
  */
@@ -302,7 +283,7 @@ fun AlphaChart(chart: ChartData, modifier: Modifier = Modifier, highlight: IntRa
 private fun DrawScope.thresholdLabelsLeft(measurer: TextMeasurer, yAlpha: (Float) -> Float) {
     val pad = 3.dp.toPx()
     for ((a, name, c) in listOf(Triple(0.75f, "0,75", Palette.Ok), Triple(0.5f, "0,50", Palette.Warn))) {
-        val layout = measurer.measure("α1 $name", TextStyle(color = c, fontSize = 11.sp, fontFeatureSettings = "tnum"))
+        val layout = measurer.measure("α1 $name", TextStyle(color = c, fontFamily = AppFont, fontSize = 11.sp, fontFeatureSettings = "tnum"))
         val top = (yAlpha(a) - layout.size.height - pad).coerceIn(0f, max(0f, size.height - layout.size.height))
         drawRoundRect(
             Palette.Background.copy(alpha = 0.85f), Offset(0f, top - 1f),

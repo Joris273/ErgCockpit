@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -205,7 +202,7 @@ fun DriveSettingsPanel(notify: (String) -> Unit, modifier: Modifier = Modifier) 
         if (folder.lines.isNotEmpty()) {
             Column(
                 Modifier.fillMaxWidth().padding(top = 6.dp)
-                    .valueSurface(if (folder.ok) Palette.Ok else Palette.Warn, strength = 0.08f, shape = RoundedCornerShape(10.dp))
+                    .valueSurface(if (folder.ok) Palette.Ok else Palette.Warn, strength = 0.08f, shape = RoundedCornerShape(Radius.Inner))
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

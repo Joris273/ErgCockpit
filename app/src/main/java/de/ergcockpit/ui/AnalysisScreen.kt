@@ -23,12 +23,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -163,7 +160,7 @@ private fun SessionRow(session: SessionEntity, uploads: List<UploadEntity>, sele
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radius.Inner))
             .background(if (selected) Palette.SurfaceHigh else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -231,7 +228,9 @@ private fun SessionDetail(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(session.workoutName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Hint("${formatDateTime(session.startMs)} · FTP ${session.ftpW} W" + (session.fitFile?.let { " · $it" } ?: ""))
+                    // Dateiname in eigener Zeile: sonst bleibt beim Umbruch ein Trennpunkt allein am Zeilenende stehen
+                    Hint("${formatDateTime(session.startMs)} · FTP ${session.ftpW} W")
+                    session.fitFile?.let { Hint(it) }
                 }
                 TextButton(onClick = { confirmDelete = true }) { Text("Löschen", color = Palette.Error) }
             }
@@ -284,8 +283,8 @@ private fun SessionDetail(
 
             // ---------- Kennzahlen ----------
             val total = a.total
-            // Umbruch statt waagerechtem Scrollen: sonst bleiben die hinteren Kennzahlen unentdeckt
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Raster statt waagerechtem Scrollen: sonst bleiben die hinteren Kennzahlen unentdeckt; Zeilen gleich voll
+            StatGrid(Modifier.fillMaxWidth()) {
                 Stat("Dauer", formatDuration(session.durationS))
                 Stat("Distanz", formatNumber(session.distanceM / 1000.0, 1), unit = "km")
                 Stat("Ø Leistung", formatNumber(total?.avgPowerW), unit = "W", color = Palette.Power)
@@ -309,7 +308,7 @@ private fun SessionDetail(
                     Series(a.chart.power, Palette.Power, 0f, a.maxPower * 1.05f + 1f),
                     Series(a.chart.heartRate, Palette.HeartRate, 50f, a.maxHr + 5f),
                 ),
-                Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Background),
+                Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(Radius.Inner)).background(Palette.Background),
                 highlight,
             )
             UmbruchReihe(layout.narrow, abstand = 16.dp, zeilenAbstand = 6.dp) {
@@ -321,7 +320,7 @@ private fun SessionDetail(
             // ---------- DFA α1 ----------
             AlphaChart(
                 a.chart,
-                Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Background),
+                Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(Radius.Inner)).background(Palette.Background),
                 highlight,
             )
             UmbruchReihe(layout.narrow, abstand = 16.dp, zeilenAbstand = 6.dp) {
@@ -340,7 +339,7 @@ private fun SessionDetail(
                 a.laps.forEachIndexed { i, (mark, s) ->
                     Row(
                         Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(Radius.Chip))
                             .background(if (i == highlightLap) Palette.SurfaceHigh else Color.Transparent)
                             .clickable { highlightLap = if (highlightLap == i) -1 else i }
                             .padding(vertical = 5.dp),
@@ -375,12 +374,12 @@ private fun SessionDetail(
                 }
                 if (layout.narrow) {
                     // schmal: die beiden Streudiagramme untereinander, je volle Breite
-                    val boxSchmal = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Background)
+                    val boxSchmal = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(Radius.Inner)).background(Palette.Background)
                     DfaScatter(a.dfaPoints, t.hrLine, { it.hr }, "bpm", Palette.HeartRate, boxSchmal)
                     DfaScatter(a.dfaPoints, t.powerLine, { it.powerW }, "W", Palette.Power, boxSchmal)
                 } else {
                     Row(Modifier.fillMaxWidth().height(210.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val box = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Palette.Background)
+                        val box = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(Radius.Inner)).background(Palette.Background)
                         DfaScatter(a.dfaPoints, t.hrLine, { it.hr }, "bpm", Palette.HeartRate, box)
                         DfaScatter(a.dfaPoints, t.powerLine, { it.powerW }, "W", Palette.Power, box)
                     }
@@ -401,7 +400,7 @@ private fun SessionDetail(
                         FilterChip(i == index, onClick = { snapshotIndex = i }, label = { Text("${TIME_FORMAT.format(Instant.ofEpochMilli(s.eventTimeMs))} · ${reasonText(s.reason)}") })
                     }
                 }
-                EcgView(snapshot, Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Background))
+                EcgView(snapshot, Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(Radius.Inner)).background(Palette.Background))
                 UmbruchReihe(layout.narrow, vertikal = Alignment.CenterVertically, abstand = 18.dp, zeilenAbstand = 6.dp) {
                     Hint("Zwei Finger: Zoom · ein Finger: verschieben")
                     Hint("HF ${formatInt(snapshot.heartRate)} bpm · ${formatInt(snapshot.powerW)} W", color = Palette.Text)

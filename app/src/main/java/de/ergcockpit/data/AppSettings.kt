@@ -89,6 +89,8 @@ data class AppSettings(
     val softStartS: Int = 5,
     val rampStepMinutes: Int = 6,
     val rampStepWatts: Int = 20,
+    /** Cockpit: Nebenwerte (Distanz, NP, TSS …) eingeblendet – Zustand der Taste „Werte“ */
+    val cockpitDetails: Boolean = false,
 
     // Intervals.icu
     val intervalsBaseUrl: String = "https://intervals.icu",

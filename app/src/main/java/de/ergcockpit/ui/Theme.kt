@@ -25,9 +25,16 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import de.ergcockpit.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
@@ -60,28 +66,42 @@ import de.ergcockpit.core.domain.DfaBand
 import de.ergcockpit.core.engine.LinkState
 import java.util.Locale
 
-/** Farben der App: dunkler Grund, kräftige Signalfarben nur für Messwerte und Zustände. */
+/**
+ * Farben der App: ruhiger, dunkler Grund ohne Rahmen; Flächen heben sich nur durch Helligkeit ab. Farbe tragen
+ * allein Messwerte, Zustände und die eine Haupttaste – alles andere bleibt neutral.
+ */
 object Palette {
-    val Background = Color(0xFF0B0E13)
-    val Surface = Color(0xFF141A22)
-    val SurfaceHigh = Color(0xFF1C2430)
-    val Outline = Color(0xFF2A3442)
-    val Text = Color(0xFFF2F5F8)
-    val TextDim = Color(0xFF9AA7B5)
+    val Background = Color(0xFF0B0F15)
+    /** Karten */
+    val Surface = Color(0xFF191E26)
+    /** Tasten und hervorgehobene Flächen */
+    val SurfaceHigh = Color(0xFF232932)
+    /** Tasten auf Tasten (± in einer Stufentaste) */
+    val SurfaceTop = Color(0xFF313843)
+    /** Trennlinien und leere Spuren von Balken */
+    val Outline = Color(0xFF2B323C)
+    val Text = Color(0xFFF5F7FA)
+    val TextDim = Color(0xFFAAB4C5)
+    val TextFaint = Color(0xFF6F7A8C)
 
-    val Accent = Color(0xFF2DD4BF)
-    val Power = Color(0xFFFFC53D)
-    val HeartRate = Color(0xFFFF5D6C)
-    val Target = Color(0xFF7FA6D9)
+    val Accent = Color(0xFF4CD08A)
+    val Power = Color(0xFFFFC857)
+    val HeartRate = Color(0xFFFF7A85)
+    val Target = Color(0xFF8FB0E0)
     val Cadence = Color(0xFF7CC4FF)
-    val Alpha = Color(0xFF2DD4BF)
-    val Ok = Color(0xFF41D17A)
-    val Warn = Color(0xFFFF8A3D)
-    val Error = Color(0xFFFF5252)
+    val Alpha = Color(0xFF45D9C4)
+    val Ok = Color(0xFF4CD08A)
+    val Warn = Color(0xFFFF9F45)
+    val Error = Color(0xFFFF6B6B)
+    val Transition = Color(0xFFFFD257)
+
+    /** Schrift auf den kräftigen Tasten (Start, Pause) */
+    val OnOk = Color(0xFF04210F)
+    val OnPower = Color(0xFF2A1F00)
 
     private val Zones = listOf(
-        Color(0xFF7D8793), Color(0xFF4C9BFF), Color(0xFF41D17A), Color(0xFFFFD23D),
-        Color(0xFFFF8A3D), Color(0xFFFF5252), Color(0xFFC56BFF),
+        Color(0xFF7F8CA3), Color(0xFF58A6FF), Color(0xFF4CD08A), Color(0xFFFFD257),
+        Color(0xFFFF9F45), Color(0xFFFF6B6B), Color(0xFFC58BFF),
     )
 
     /** Farbe einer Leistungs- oder HF-Zone (1-basiert) */
@@ -89,11 +109,14 @@ object Palette {
 
     fun dfa(alpha1: Double?): Color = when (alpha1?.let { DfaBand.of(it) }) {
         DfaBand.AEROBIC -> Ok
-        DfaBand.TRANSITION -> Color(0xFFFFD23D)
+        DfaBand.TRANSITION -> Transition
         DfaBand.THRESHOLD -> Warn
         DfaBand.SEVERE -> Error
         null -> TextDim
     }
+
+    /** Fläche in einer Signalfarbe getönt (aktive Taste, Zonenmarke) */
+    fun tinted(color: Color, strength: Float = 0.24f, base: Color = SurfaceHigh): Color = lerp(base, color, strength)
 
     fun link(state: LinkState): Color = when (state) {
         LinkState.CONNECTED -> Ok
@@ -105,32 +128,62 @@ object Palette {
 /** Tabellenziffern: alle Ziffern gleich breit, damit Messwerte beim Wechsel nicht springen. */
 private const val TABULAR = "tnum"
 
+/** Schrift der App: Figtree (SIL OFL 1.1, siehe licenses/Figtree-OFL.txt) als variable Schrift in fünf Stärken. */
+@OptIn(ExperimentalTextApi::class)
+private fun figtree(weight: FontWeight) =
+    Font(R.font.figtree, weight = weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+
+val AppFont = FontFamily(
+    figtree(FontWeight.Normal), figtree(FontWeight.Medium), figtree(FontWeight.SemiBold),
+    figtree(FontWeight.Bold), figtree(FontWeight.ExtraBold),
+)
+
 fun numberStyle(size: TextUnit, weight: FontWeight = FontWeight.SemiBold, color: Color = Palette.Text) =
-    TextStyle(fontSize = size, fontWeight = weight, color = color, fontFeatureSettings = TABULAR, lineHeight = size * 1.05f)
+    TextStyle(fontFamily = AppFont, fontSize = size, fontWeight = weight, color = color, fontFeatureSettings = TABULAR, lineHeight = size * 1.05f)
+
+private fun TextStyle.app() = copy(fontFamily = AppFont, fontFeatureSettings = TABULAR)
 
 private val AppTypography = Typography().let { base ->
-    base.copy(
-        bodyLarge = base.bodyLarge.copy(fontFeatureSettings = TABULAR),
-        bodyMedium = base.bodyMedium.copy(fontFeatureSettings = TABULAR),
-        bodySmall = base.bodySmall.copy(fontFeatureSettings = TABULAR),
-        labelLarge = base.labelLarge.copy(fontFeatureSettings = TABULAR),
-        labelMedium = base.labelMedium.copy(fontFeatureSettings = TABULAR),
-        labelSmall = base.labelSmall.copy(fontFeatureSettings = TABULAR),
-        titleMedium = base.titleMedium.copy(fontFeatureSettings = TABULAR),
-        titleLarge = base.titleLarge.copy(fontFeatureSettings = TABULAR),
+    Typography(
+        displayLarge = base.displayLarge.app(), displayMedium = base.displayMedium.app(), displaySmall = base.displaySmall.app(),
+        headlineLarge = base.headlineLarge.app(), headlineMedium = base.headlineMedium.app(), headlineSmall = base.headlineSmall.app(),
+        titleLarge = base.titleLarge.app().copy(fontWeight = FontWeight.Bold),
+        titleMedium = base.titleMedium.app().copy(fontWeight = FontWeight.SemiBold),
+        titleSmall = base.titleSmall.app().copy(fontWeight = FontWeight.SemiBold),
+        bodyLarge = base.bodyLarge.app(), bodyMedium = base.bodyMedium.app(), bodySmall = base.bodySmall.app(),
+        labelLarge = base.labelLarge.app().copy(fontWeight = FontWeight.SemiBold),
+        labelMedium = base.labelMedium.app().copy(fontWeight = FontWeight.SemiBold),
+        labelSmall = base.labelSmall.app().copy(fontWeight = FontWeight.SemiBold),
     )
 }
+
+/** Rundungen der App: Karten [Radius.Card], Tasten [Radius.Button], kleine Marken [Radius.Chip]. */
+object Radius {
+    val Card = 22.dp
+    val Button = 18.dp
+    val Inner = 14.dp
+    val Chip = 9.dp
+}
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
 
 @Composable
 fun ErgCockpitTheme(content: @Composable () -> Unit) {
     MaterialTheme(
+        shapes = AppShapes,
         colorScheme = darkColorScheme(
             primary = Palette.Accent,
-            onPrimary = Color(0xFF00201C),
-            primaryContainer = Color(0xFF12453F),
-            onPrimaryContainer = Color(0xFFB9F5EC),
+            onPrimary = Palette.OnOk,
+            primaryContainer = Color(0xFF1C4A34),
+            onPrimaryContainer = Color(0xFFC9F5DD),
             secondary = Palette.Power,
-            onSecondary = Color(0xFF2A1F00),
+            onSecondary = Palette.OnPower,
             secondaryContainer = Palette.SurfaceHigh,
             onSecondaryContainer = Palette.Text,
             tertiary = Palette.HeartRate,
@@ -142,8 +195,10 @@ fun ErgCockpitTheme(content: @Composable () -> Unit) {
             onSurfaceVariant = Palette.TextDim,
             surfaceContainer = Palette.Surface,
             surfaceContainerHigh = Palette.SurfaceHigh,
-            surfaceContainerHighest = Palette.SurfaceHigh,
+            surfaceContainerHighest = Palette.SurfaceTop,
             surfaceContainerLow = Palette.Surface,
+            surfaceContainerLowest = Palette.Background,
+            surfaceTint = Color.Transparent,
             outline = Palette.Outline,
             outlineVariant = Palette.Outline,
             error = Palette.Error,
@@ -193,29 +248,27 @@ val LocalWindowLayout = compositionLocalOf { WindowLayout(1100.dp, 680.dp) }
 // ---------- Bausteine ----------
 
 /**
- * Hinterlegung eines Wertes: ein weicher Verlauf in der Farbe des Wertes von oben nach unten und ein
- * dezenter Rand in derselben Farbe. [strength] ist die Deckkraft oben; [border] ersetzt den Rand
- * (z. B. eine Warnfarbe) und wird dann kräftiger gezeichnet.
+ * Hinterlegung eines Wertes: eine ruhige Fläche, zart in der Farbe des Wertes getönt ([strength] = Anteil der
+ * Farbe). Einen Rand gibt es nur als Warnung über [border].
  */
-fun Modifier.valueSurface(tint: Color, strength: Float = 0.12f, shape: Shape = RoundedCornerShape(14.dp), border: Color? = null): Modifier =
+fun Modifier.valueSurface(tint: Color, strength: Float = 0.12f, shape: Shape = RoundedCornerShape(Radius.Card), border: Color? = null): Modifier =
     this
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(lerp(Palette.Surface, tint, strength), Palette.Surface)))
-        .border(if (border != null) 2.dp else 1.dp, border ?: lerp(Palette.Outline, tint, 0.28f), shape)
+        .background(lerp(Palette.Surface, tint, strength))
+        .then(if (border != null) Modifier.border(2.dp, border, shape) else Modifier)
 
+/** Karte: ruhige Fläche ohne Rahmen, großzügig gerundet. Der Grundbaustein aller Bildschirme. */
 @Composable
 fun Panel(
     modifier: Modifier = Modifier,
-    padding: Dp = 14.dp,
+    padding: Dp = 16.dp,
     color: Color = Palette.Surface,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(14.dp))
-            // ein Hauch Licht von oben nimmt den Flächen das Flache
-            .background(Brush.verticalGradient(listOf(lerp(color, Palette.SurfaceHigh, 0.55f), color)))
-            .border(1.dp, Palette.Outline, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(Radius.Card))
+            .background(color)
             .padding(padding),
         content = content,
     )
@@ -257,7 +310,13 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modi
             if (hint != null) Hint(hint)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked, onCheckedChange = null)
+        Switch(
+            checked, onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = Palette.Accent, checkedThumbColor = Palette.OnOk,
+                uncheckedTrackColor = Palette.SurfaceTop, uncheckedThumbColor = Palette.TextDim, uncheckedBorderColor = Color.Transparent,
+            ),
+        )
     }
 }
 

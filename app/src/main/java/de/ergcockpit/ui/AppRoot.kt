@@ -178,28 +178,37 @@ fun AppRoot(externalMessages: Flow<String>) {
                 // schmal: Navigation unten, damit die ganze Breite für den Inhalt bleibt
                 layout.narrow -> Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-                    NavigationBar(containerColor = Palette.Surface, windowInsets = WindowInsets(0, 0, 0, 0)) {
+                    // Navigation auf dem Grund statt auf einer eigenen Fläche; der gewählte Eintrag ist grün getönt
+                    // wie eine aktive Taste im Cockpit
+                    NavigationBar(containerColor = Palette.Background, windowInsets = WindowInsets(0, 0, 0, 0)) {
                         for (item in Screen.entries) {
                             NavigationBarItem(
                                 selected = screen == item,
                                 onClick = { screen = item },
                                 icon = { Icon(item.icon, contentDescription = null) },
                                 label = { Text(item.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
-                                colors = NavigationBarItemDefaults.colors(indicatorColor = Palette.SurfaceHigh),
+                                colors = NavigationBarItemDefaults.colors(
+                                    indicatorColor = Palette.tinted(Palette.Accent, 0.26f), selectedIconColor = Palette.Accent, selectedTextColor = Palette.Text,
+                                    unselectedIconColor = Palette.TextDim, unselectedTextColor = Palette.TextDim,
+                                ),
                             )
                         }
                     }
                 }
 
                 else -> Row(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    NavigationRail(containerColor = Palette.Surface) {
+                    NavigationRail(containerColor = Palette.Background) {
                         for (item in Screen.entries) {
                             NavigationRailItem(
                                 selected = screen == item,
                                 onClick = { screen = item },
                                 icon = { Icon(item.icon, contentDescription = null) },
-                                label = { Text(item.label) },
-                                colors = NavigationRailItemDefaults.colors(indicatorColor = Palette.SurfaceHigh),
+                                // kleiner Stil wie in der unteren Leiste: „Einstellungen“ stieß sonst an beide Ränder der Schiene
+                                label = { Text(item.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    indicatorColor = Palette.tinted(Palette.Accent, 0.26f), selectedIconColor = Palette.Accent, selectedTextColor = Palette.Text,
+                                    unselectedIconColor = Palette.TextDim, unselectedTextColor = Palette.TextDim,
+                                ),
                             )
                         }
                     }

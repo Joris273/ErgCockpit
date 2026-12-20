@@ -27,13 +27,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -329,7 +325,7 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    WorkoutProfile(workout, athlete, Modifier.fillMaxWidth().height(if (layout.narrow && layout.short) 90.dp else 130.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Background))
+                    WorkoutProfile(workout, athlete, Modifier.fillMaxWidth().height(if (layout.narrow && layout.short) 90.dp else 130.dp).clip(RoundedCornerShape(Radius.Inner)).background(Palette.Background))
                     Spacer(Modifier.height(10.dp))
                     val kennzahlen: @Composable () -> Unit = {
                         Stat("Dauer", if (workout.totalDurationS == null) "offen" else formatDuration(stats.durationS))
@@ -339,11 +335,11 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
                         Stat("TSS", formatNumber(stats.tss))
                         Stat("Arbeit", formatNumber(stats.workKj), unit = "kJ")
                     }
-                    // schmal: Kennzahlen brechen um statt abgeschnitten zu werden
+                    // breit: eine Zeile über die ganze Breite des Profils; schmal: Raster mit gleich vollen Zeilen
                     if (layout.narrow) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { kennzahlen() }
+                        StatGrid(Modifier.fillMaxWidth()) { kennzahlen() }
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) { kennzahlen() }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { kennzahlen() }
                     }
                     if (workout.description.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
@@ -387,7 +383,7 @@ private fun sourceName(source: WorkoutSource): String = when (source) {
 @Composable
 private fun Banner(text: String, color: androidx.compose.ui.graphics.Color, action: String, onAction: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 14.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Button)).background(color.copy(alpha = 0.14f)).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StatusDot(color)
@@ -404,7 +400,7 @@ private fun WorkoutRow(item: StoredWorkout, ftpW: Int, selected: Boolean, onClic
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radius.Inner))
             .background(if (selected) Palette.SurfaceHigh else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),

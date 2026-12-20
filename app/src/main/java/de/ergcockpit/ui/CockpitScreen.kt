@@ -6,22 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -30,48 +20,69 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.LocalDrink
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MonitorHeart
-import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MusicOff
+import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import de.ergcockpit.core.control.HrLimitSource
-import de.ergcockpit.core.control.LimiterState
-import de.ergcockpit.core.dsp.robust.Alpha1Quality
+import de.ergcockpit.core.domain.AthleteProfile
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutStep
 import de.ergcockpit.core.engine.LinkState
@@ -84,9 +95,14 @@ import de.ergcockpit.data.AppSettings
 import de.ergcockpit.data.SettingsStore
 import de.ergcockpit.device.DeviceManager
 import de.ergcockpit.ride.RideController
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
-/** Live-Cockpit: alles Wichtige ohne Scrollen, große Ziffern, große Tasten. */
+/**
+ * Live-Cockpit. In der Mitte ein Ring mit dem wichtigsten Messwert (Leistung, auf Wunsch Puls, Kadenz oder α1),
+ * links und rechts Karten, an den Rändern große Flächen für Leistung ±, unten Plan-Zeitleiste und Tastenleiste.
+ * Die Bausteine stehen in CockpitParts.kt.
+ */
 @Composable
 fun CockpitScreen(onMenu: () -> Unit) {
     val controller: RideController = koinInject()
@@ -94,7 +110,6 @@ fun CockpitScreen(onMenu: () -> Unit) {
     val settingsStore: SettingsStore = koinInject()
     val workout by controller.workout.collectAsStateWithLifecycle()
     val state by controller.state.collectAsStateWithLifecycle()
-    val chart by controller.chart.collectAsStateWithLifecycle()
     val settings by settingsStore.settings.collectAsStateWithLifecycle()
     val trainerState by devices.trainerState.collectAsStateWithLifecycle()
     val heartState by devices.heartState.collectAsStateWithLifecycle()
@@ -132,32 +147,66 @@ fun CockpitScreen(onMenu: () -> Unit) {
         }
     }
 
-    var confirmStop by remember { mutableStateOf(false) }
-    var confirmDiscard by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var sheet by remember { mutableStateOf(Sheet.NONE) }
+    // Der Ring zeigt zu Beginn immer die Leistung; die Wahl gilt nur für diese Fahrt und wird nicht gespeichert
+    var ringMetric by remember(current) { mutableStateOf(Metric.POWER) }
+    val details = settings.cockpitDetails
     val athlete = remember(settings) { settings.athlete() }
     val player = state.player
-    val elapsed = player?.totalElapsedS ?: 0
-    val plan = remember(current, athlete, player?.stepIndex, player?.stepDurationS, elapsed / 5) {
-        planFrom(current, athlete, elapsed, player?.stepIndex ?: 0, player?.elapsedInStepS ?: 0, player?.stepDurationS)
-    }
 
     // Anordnung nach Fenstergröße: breit (Querformat), schmal (Hochformat) und schmal + niedrig (halbe Breite
     // im Splitscreen). Reicht die Höhe für die festen Teile nicht, wird die Seite scrollbar statt abgeschnitten.
     val layout = LocalWindowLayout.current
     val narrow = layout.narrow
     val tight = narrow && layout.short
-    val scrolls = layout.height < (if (narrow) SCROLL_BELOW_NARROW else SCROLL_BELOW_WIDE)
-    val gap = if (tight) 6.dp else 8.dp
+    val sizes = remember(narrow, tight) { Sizes(narrow, tight) }
+    val scrolls = layout.height < sizes.neededHeight(details)
 
     // Bemerkung zum Abschnitt: erscheint von selbst zu Beginn und kurz vor dem Wechsel; ein Druck auf die
-    // Intervallanzeige hält sie fest, ein Druck auf die Bemerkung blendet sie für diesen Abschnitt aus.
+    // Zeitkarte hält sie fest, ein Druck auf die Bemerkung blendet sie für diesen Abschnitt aus.
     var notePinned by remember { mutableStateOf(false) }
     var noteDismissedAt by remember { mutableStateOf(-1) }
     val note = cockpitNote(current, state, settings, notePinned, noteDismissedAt)
 
-    // Tasten 1–4 einer angeschlossenen (Bluetooth-)Tastatur setzen Marken wie das Menü der Taste „Marke“
+    val power = powerView(state)
+    val heart = heartView(state, athlete)
+    val cadence = cadenceView(state)
+    val alpha = alphaView(state)
+    val byMetric = { metric: Metric ->
+        when (metric) {
+            Metric.POWER -> power
+            Metric.HEART -> heart
+            Metric.CADENCE -> cadence
+            Metric.ALPHA -> alpha
+        }
+    }
+    val duration = player?.stepDurationS
+    val ui = CockpitUi(
+        workout = current, state = state, settings = settings, athlete = athlete, controller = controller, sizes = sizes,
+        ring = byMetric(ringMetric),
+        time = timeView(state, settings),
+        // Wer im Ring steht, gibt seinen Platz an die Leistung ab; alle anderen Karten bleiben, wo sie sind
+        slot = { home -> if (ringMetric == home) power else byMetric(home) },
+        onSwap = { home -> ringMetric = if (ringMetric == home) Metric.POWER else home },
+        onRing = { ringMetric = Metric.POWER },
+        ringProgress = if (player != null && duration != null && duration > 0) (player.elapsedInStepS.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+        hasNote = stepHasNote(player?.step) || current.description.isNotBlank(),
+        onNote = {
+            notePinned = !notePinned
+            noteDismissedAt = -1
+        },
+        details = details,
+        onDetails = { scope.launch { settingsStore.update { it.copy(cockpitDetails = !it.cockpitDetails) } } },
+        onMore = { sheet = Sheet.MORE },
+        onMarker = { sheet = Sheet.MARKER },
+        onStop = { if (state.status == PlayerStatus.READY) controller.stop() else sheet = Sheet.STOP },
+        scrolls = scrolls, tight = tight,
+    )
+
+    // Tasten 1–4 einer angeschlossenen (Bluetooth-)Tastatur setzen Marken wie die Auswahl der Taste „Marke“
     val keyFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
+    LaunchedEffect(sheet) { if (sheet == Sheet.NONE) runCatching { keyFocus.requestFocus() } }
     Box(
         Modifier
             .fillMaxSize()
@@ -181,83 +230,325 @@ fun CockpitScreen(onMenu: () -> Unit) {
             Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = if (narrow) 8.dp else 12.dp, vertical = gap)
+                .padding(horizontal = sizes.pad, vertical = sizes.gap)
                 .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-            verticalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(sizes.gap),
         ) {
-            TopBar(current, state, trainerState, heartState, ecgActive, accepted == false && trainerInfo?.supportsErg != false, devices, narrow, onMenu)
-            Box(if (scrolls) Modifier.fillMaxWidth().height(CHART_HEIGHT_SCROLLING) else Modifier.weight(1f).fillMaxWidth()) {
-                Panel(Modifier.fillMaxSize(), padding = 6.dp) {
-                    RideChart(chart, plan, elapsed, athlete, if (state.hrPlusActive) state.hrLimitBpm else null, Modifier.fillMaxSize())
-                }
-                if (note != null) {
-                    NoteBanner(note, tight, Modifier.align(Alignment.TopCenter)) {
-                        notePinned = false
-                        noteDismissedAt = player?.stepIndex ?: -1
-                    }
-                }
+            TopBar(current, state, trainerState, heartState, ecgActive, accepted == false && trainerInfo?.supportsErg != false, devices, narrow, tight, onMenu)
+            if (narrow) NarrowBody(ui) else WideBody(ui)
+        }
+        if (note != null) {
+            // liegt über der Zeitleiste und wächst nach oben; die Tasten darunter bleiben frei
+            NoteBanner(note, tight, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = sizes.pad, end = sizes.pad, bottom = sizes.noteBottom)) {
+                notePinned = false
+                noteDismissedAt = player?.stepIndex ?: -1
             }
-            IntervalHud(state, settings, narrow, tight, hasNote = stepHasNote(player?.step) || current.description.isNotBlank()) {
-                notePinned = !notePinned
-                noteDismissedAt = -1
-            }
-            if (narrow) {
-                // zwei Reihen mit je zwei Kacheln: gleiche Kachelbreite wie im Querformat
-                val tileHeight = if (tight) 84.dp else 118.dp
-                val valueSize = if (tight) 44.sp else 58.sp
-                Row(Modifier.fillMaxWidth().height(tileHeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    PowerTile(state, valueSize)
-                    HeartTile(state, valueSize)
-                }
-                Row(Modifier.fillMaxWidth().height(tileHeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    CadenceTile(state, valueSize)
-                    DfaTile(state, valueSize)
-                }
-            } else {
-                Row(Modifier.fillMaxWidth().height(128.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PowerTile(state, 60.sp)
-                    HeartTile(state, 60.sp)
-                    CadenceTile(state, 60.sp)
-                    DfaTile(state, 60.sp)
-                }
-            }
-            SecondaryStrip(state, narrow, tight)
-            ControlBar(state, settings, controller, narrow, tight, onStop = { if (state.status == PlayerStatus.READY) controller.stop() else confirmStop = true })
         }
         if (flash.value > 0f) Box(Modifier.fillMaxSize().background(flashColor.copy(alpha = flash.value)))
     }
 
-    if (confirmStop) {
-        AlertDialog(
-            onDismissRequest = { confirmStop = false },
-            title = { Text("Fahrt beenden?") },
-            text = { Text("Beenden schließt die Aufzeichnung ab und speichert sie als FIT-Datei. Verwerfen löscht sie, ohne etwas zu speichern oder hochzuladen.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmStop = false
-                    controller.stop()
-                }) { Text("Beenden und speichern") }
-            },
-            dismissButton = {
-                Row {
-                    // Verwerfen braucht zwei Drücke, damit keine echte Einheit versehentlich verloren geht
-                    TextButton(onClick = {
-                        if (confirmDiscard) {
-                            confirmDiscard = false
-                            confirmStop = false
-                            controller.discard()
-                        } else {
-                            confirmDiscard = true
-                        }
-                    }) { Text(if (confirmDiscard) "Wirklich verwerfen" else "Verwerfen", color = Palette.Error) }
-                    TextButton(onClick = { confirmStop = false }) { Text("Weiterfahren") }
-                }
-            },
-        )
-    } else if (confirmDiscard) {
-        confirmDiscard = false
+    when (sheet) {
+        Sheet.MORE -> MoreSheet(state, settings, controller) { sheet = Sheet.NONE }
+        Sheet.MARKER -> MarkerSheet(state, controller) { sheet = Sheet.NONE }
+        Sheet.STOP -> StopSheet(controller) { sheet = Sheet.NONE }
+        Sheet.NONE -> Unit
     }
 }
+
+private enum class Sheet { NONE, MORE, MARKER, STOP }
+
+/** Maße der drei Anordnungen an einer Stelle, damit Abstände und Tastenhöhen überall zusammenpassen. */
+private class Sizes(val narrow: Boolean, val tight: Boolean) {
+    val pad = if (narrow) 8.dp else 12.dp
+    val gap = if (tight) 8.dp else 10.dp
+    val top = if (!narrow) 40.dp else if (tight) 30.dp else 36.dp
+    val edge = if (!narrow) 92.dp else if (tight) 100.dp else 112.dp
+    val card = if (tight) 82.dp else 104.dp
+    val flatCard = 92.dp
+    val timeline = if (tight) 44.dp else 56.dp
+    val stepper = if (tight) 64.dp else 72.dp
+    val dock = if (!narrow) 76.dp else if (tight) 58.dp else 66.dp
+    val miniRow = 44.dp
+    val listRow = 30.dp
+
+    /** Höhe der zwei Wertelisten im Hochformat (sieben Zeilen) */
+    val lists: Dp get() = listRow * 7 + 12.dp
+
+    /** Abstand der Bemerkung vom unteren Rand: knapp über den Tasten, auf der Zeitleiste */
+    val noteBottom: Dp get() = if (narrow) gap * 3 + dock + stepper else gap * 2 + dock
+
+    /** Höhe der Bühne (Ring und Karten), wenn die Seite scrollt */
+    fun stageWhenScrolling(details: Boolean): Dp = if (narrow) 230.dp else if (details) 400.dp else 300.dp
+
+    /** Fensterhöhe, ab der alles ohne Scrollen passt */
+    fun neededHeight(details: Boolean): Dp = when {
+        !narrow -> top + timeline + dock + gap * 5 + if (details) 380.dp else 280.dp
+        tight -> top + card * 2 + timeline + stepper + dock + gap * 8 + 160.dp
+        else -> top + card * 2 + timeline + stepper + dock + gap * 8 + 200.dp + if (details) lists + gap else 0.dp
+    }
+}
+
+/** Alles, was die Anordnungen zum Zeichnen brauchen: Zustand, fertige Kartenbeschreibungen und die Aktionen. */
+private class CockpitUi(
+    val workout: Workout,
+    val state: RideState,
+    val settings: AppSettings,
+    val athlete: AthleteProfile,
+    val controller: RideController,
+    val sizes: Sizes,
+    val ring: MetricView,
+    val time: MetricView,
+    val slot: (Metric) -> MetricView,
+    val onSwap: (Metric) -> Unit,
+    val onRing: () -> Unit,
+    val ringProgress: Float,
+    val hasNote: Boolean,
+    val onNote: () -> Unit,
+    val details: Boolean,
+    val onDetails: () -> Unit,
+    val onMore: () -> Unit,
+    val onMarker: () -> Unit,
+    val onStop: () -> Unit,
+    val scrolls: Boolean,
+    val tight: Boolean,
+) {
+    val started: Boolean get() = state.status != PlayerStatus.READY
+    val canMark: Boolean get() = state.status == PlayerStatus.RUNNING || state.status == PlayerStatus.PAUSED
+
+    /** Farbe des Fortschrittsbogens: kurz vor dem Wechsel warnend, in der Pause wie die Pausentaste */
+    val arcColor: Color
+        get() = when {
+            state.status == PlayerStatus.PAUSED -> Palette.Power
+            state.status == PlayerStatus.RUNNING && (state.player?.remainingInStepS ?: 99) <= 5 -> Palette.Warn
+            else -> Palette.Accent
+        }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Anordnungen
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Querformat: Randfläche · zwei Karten · Ring · zwei Karten · Randfläche, darunter Zeitleiste und Tastenleiste. */
+@Composable
+private fun ColumnScope.WideBody(ui: CockpitUi) {
+    val sizes = ui.sizes
+    val gap = sizes.gap
+    BoxWithConstraints(if (ui.scrolls) Modifier.fillMaxWidth().height(sizes.stageWhenScrolling(ui.details)) else Modifier.weight(1f).fillMaxWidth()) {
+        val diameter = min(maxHeight, maxWidth * 0.345f)
+        // hohe Karten brauchen Platz für Kopf, Wert, Balken und drei Zeilen; sonst die flache Form
+        val flat = ui.details || (maxHeight - gap) / 2 < 190.dp
+        val (left, right) = detailValues(ui.state)
+        RingGlow(ui, diameter, Modifier.align(Alignment.Center))
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            EdgeButton(false, Modifier.width(sizes.edge).fillMaxHeight()) { ui.controller.adjustBiasPercent(-1.0) }
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                val card = if (ui.details) Modifier.fillMaxWidth().height(sizes.flatCard) else Modifier.fillMaxWidth().weight(1f)
+                SlotCard(ui, Metric.HEART, flat, card)
+                SlotCard(ui, Metric.ALPHA, flat, card)
+                if (ui.details) DetailList(left, Modifier.fillMaxWidth().weight(1f))
+            }
+            Box(Modifier.width(diameter).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                MetricRing(ui.ring, ui.ringProgress, ui.arcColor, diameter, onClick = ui.onRing.takeIf { ui.ring.metric != Metric.POWER })
+            }
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                val card = if (ui.details) Modifier.fillMaxWidth().height(sizes.flatCard) else Modifier.fillMaxWidth().weight(1f)
+                TimeCard(ui, flat, card)
+                SlotCard(ui, Metric.CADENCE, flat, card)
+                if (ui.details) DetailList(right, Modifier.fillMaxWidth().weight(1f))
+            }
+            EdgeButton(true, Modifier.width(sizes.edge).fillMaxHeight()) { ui.controller.adjustBiasPercent(1.0) }
+        }
+    }
+    TimelineBar(ui)
+    // Leiste spiegelbildlich: links und rechts je eine gleich breite Tastengruppe, dazwischen zwei gleich breite Stufentasten
+    Row(Modifier.fillMaxWidth().height(sizes.dock), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Main(ui, Modifier.weight(2f).fillMaxHeight())
+            NextButton(ui, Modifier.weight(1f).fillMaxHeight())
+        }
+        DurationStepper(ui, Modifier.weight(1.1f).fillMaxHeight(), 72.dp)
+        HrStepper(ui, Modifier.weight(1.1f).fillMaxHeight(), 72.dp)
+        Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            MarkerButton(ui, Modifier.weight(1f).fillMaxHeight())
+            DetailsButton(ui, Modifier.weight(1f).fillMaxHeight())
+            MoreButton(ui, Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/**
+ * Hochformat und halbes Querformat (Splitscreen neben einem Video): Ring zwischen den Randflächen, darunter
+ * vier flache Karten in zwei Reihen, Zeitleiste, die zwei Stufentasten und die Tastenleiste.
+ */
+@Composable
+private fun ColumnScope.NarrowBody(ui: CockpitUi) {
+    val sizes = ui.sizes
+    val gap = sizes.gap
+    val row = Arrangement.spacedBy(gap)
+    BoxWithConstraints(if (ui.scrolls) Modifier.fillMaxWidth().height(sizes.stageWhenScrolling(ui.details)) else Modifier.weight(1f).fillMaxWidth()) {
+        val diameter = min(maxHeight, maxWidth - sizes.edge * 2 - gap * 2)
+        RingGlow(ui, diameter, Modifier.align(Alignment.Center))
+        Row(Modifier.fillMaxSize(), horizontalArrangement = row) {
+            EdgeButton(false, Modifier.width(sizes.edge).fillMaxHeight()) { ui.controller.adjustBiasPercent(-1.0) }
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                MetricRing(ui.ring, ui.ringProgress, ui.arcColor, diameter, onClick = ui.onRing.takeIf { ui.ring.metric != Metric.POWER })
+            }
+            EdgeButton(true, Modifier.width(sizes.edge).fillMaxHeight()) { ui.controller.adjustBiasPercent(1.0) }
+        }
+    }
+    val (left, right) = detailValues(ui.state)
+    if (ui.details && ui.tight) {
+        // halbe Breite: Die Höhe reicht nicht für Karten und Listen. „Werte“ tauscht deshalb Karten und Zeitleiste
+        // gegen eine Zeile mit den vier Hauptwerten und die zwei Listen – auf derselben Fläche.
+        Row(Modifier.fillMaxWidth().height(sizes.miniRow), horizontalArrangement = row) {
+            MiniValue(ui.time, Modifier.weight(1f).fillMaxHeight(), onClick = ui.onNote.takeIf { ui.hasNote })
+            for (home in listOf(Metric.HEART, Metric.CADENCE, Metric.ALPHA)) {
+                MiniValue(ui.slot(home), Modifier.weight(1f).fillMaxHeight()) { ui.onSwap(home) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(sizes.card * 2 + sizes.timeline + gap - sizes.miniRow), horizontalArrangement = row) {
+            DetailList(left, Modifier.weight(1f).fillMaxHeight(), dense = true)
+            DetailList(right, Modifier.weight(1f).fillMaxHeight(), dense = true)
+        }
+    } else {
+        val card = Modifier.weight(1f).fillMaxHeight()
+        Row(Modifier.fillMaxWidth().height(sizes.card), horizontalArrangement = row) {
+            TimeCard(ui, true, card)
+            SlotCard(ui, Metric.HEART, true, card)
+        }
+        Row(Modifier.fillMaxWidth().height(sizes.card), horizontalArrangement = row) {
+            SlotCard(ui, Metric.CADENCE, true, card)
+            SlotCard(ui, Metric.ALPHA, true, card)
+        }
+        if (ui.details) {
+            Row(Modifier.fillMaxWidth().height(sizes.lists), horizontalArrangement = row) {
+                DetailList(left, Modifier.weight(1f).fillMaxHeight())
+                DetailList(right, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+        TimelineBar(ui)
+    }
+    val stepWidth = if (ui.tight) 64.dp else 76.dp
+    Row(Modifier.fillMaxWidth().height(sizes.stepper), horizontalArrangement = row) {
+        DurationStepper(ui, Modifier.weight(1f).fillMaxHeight(), stepWidth)
+        HrStepper(ui, Modifier.weight(1f).fillMaxHeight(), stepWidth)
+    }
+    Row(Modifier.fillMaxWidth().height(sizes.dock), horizontalArrangement = row) {
+        Main(ui, Modifier.weight(1.5f).fillMaxHeight())
+        NextButton(ui, Modifier.weight(1f).fillMaxHeight())
+        MarkerButton(ui, Modifier.weight(1f).fillMaxHeight())
+        DetailsButton(ui, Modifier.weight(1f).fillMaxHeight())
+        MoreButton(ui, Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
+/** Weicher Schein hinter dem Ring in der Farbe der aktuellen Zone bzw. des Messwerts. */
+@Composable
+private fun RingGlow(ui: CockpitUi, diameter: Dp, modifier: Modifier) {
+    val color = ui.ring.chip?.color ?: ui.ring.tint
+    Box(modifier.requiredSize(diameter * 1.45f).background(Brush.radialGradient(listOf(color.copy(alpha = 0.13f), Color.Transparent))))
+}
+
+/** Karte auf dem Platz eines Messwerts. Antippen holt den Wert in den Ring (und die Leistung auf diesen Platz) bzw. zurück. */
+@Composable
+private fun SlotCard(ui: CockpitUi, home: Metric, flat: Boolean, modifier: Modifier) {
+    val lines = if (!flat) 3 else if (ui.sizes.narrow && !ui.tight) 3 else 2
+    MetricCard(
+        ui.slot(home), flat, modifier, lines = lines,
+        valueSize = if (!flat) 64.sp else if (ui.tight) 34.sp else 38.sp,
+        tappable = true, onClick = { ui.onSwap(home) },
+    )
+}
+
+/** Zeitkarte: Antippen hält die Bemerkung des Abschnitts fest bzw. blendet sie wieder aus. */
+@Composable
+private fun TimeCard(ui: CockpitUi, flat: Boolean, modifier: Modifier) {
+    val lines = if (!flat) 3 else if (ui.sizes.narrow && !ui.tight) 3 else 2
+    MetricCard(
+        ui.time, flat, modifier, lines = lines,
+        valueSize = if (!flat) 64.sp else if (ui.tight) 34.sp else 38.sp,
+        tappable = ui.hasNote, onClick = ui.onNote.takeIf { ui.hasNote },
+    )
+}
+
+/** Plan-Zeitleiste zwischen gefahrener Zeit (links) und Restzeit (rechts) – beide Seiten gleich aufgebaut. */
+@Composable
+private fun TimelineBar(ui: CockpitUi) {
+    val player = ui.state.player
+    val small = ui.tight
+    Row(
+        Modifier.fillMaxWidth().height(ui.sizes.timeline).clip(RoundedCornerShape(Radius.Button)).background(Palette.Surface).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TimeCell("gefahren", formatDuration(player?.totalElapsedS ?: 0), small)
+        PlanTimeline(
+            ui.workout, ui.athlete, player?.stepIndex ?: 0, player?.elapsedInStepS ?: 0, player?.stepDurationS, ui.started,
+            Modifier.weight(1f).fillMaxHeight().padding(vertical = if (small) 6.dp else 8.dp).clip(RoundedCornerShape(6.dp)),
+        )
+        TimeCell("noch", formatDuration(player?.totalRemainingS), small)
+    }
+}
+
+@Composable
+private fun TimeCell(label: String, value: String, small: Boolean) {
+    Column(Modifier.width(if (small) 72.dp else 88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = Palette.TextDim, style = numberStyle(if (small) 10.sp else 11.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
+        Text(value, style = numberStyle(if (small) 16.sp else 19.sp, FontWeight.Bold), maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun Main(ui: CockpitUi, modifier: Modifier) {
+    MainButton(ui.state.status, modifier, onStart = { ui.controller.start() }, onPause = { ui.controller.pause() }, onResume = { ui.controller.resume() }, onStop = ui.onStop)
+}
+
+@Composable
+private fun NextButton(ui: CockpitUi, modifier: Modifier) {
+    DockButton(Icons.Rounded.SkipNext, "Nächster", modifier, enabled = ui.started) { ui.controller.skipForward() }
+}
+
+@Composable
+private fun MarkerButton(ui: CockpitUi, modifier: Modifier) {
+    DockButton(Icons.Rounded.BookmarkBorder, "Marke", modifier, enabled = ui.canMark, onClick = ui.onMarker)
+}
+
+@Composable
+private fun DetailsButton(ui: CockpitUi, modifier: Modifier) {
+    DockButton(Icons.AutoMirrored.Rounded.ViewList, "Werte", modifier, active = ui.details, onClick = ui.onDetails)
+}
+
+@Composable
+private fun MoreButton(ui: CockpitUi, modifier: Modifier) {
+    DockButton(Icons.Rounded.MoreHoriz, "Mehr", modifier, onClick = ui.onMore)
+}
+
+/** Dauer des laufenden Abschnitts um eine Minute kürzen oder verlängern; die Mitte zeigt die aktuelle Dauer. */
+@Composable
+private fun DurationStepper(ui: CockpitUi, modifier: Modifier, stepWidth: Dp) {
+    val duration = ui.state.player?.stepDurationS
+    Stepper(
+        "Dauer ± 1 min", if (duration != null) formatDuration(duration) else "offen", modifier, stepWidth,
+        onMinus = { ui.controller.adjustStep(-60) }, onPlus = { ui.controller.adjustStep(60) },
+    )
+}
+
+/**
+ * Puls-Grenze: − und + verstellen die Grenze (bzw. die Korrektur der Automatik), die Mitte schaltet HR+ ein und
+ * aus. Der Umschalter „Zonen-Automatik ↔ feste Grenze“ liegt im Blatt „Mehr“.
+ */
+@Composable
+private fun HrStepper(ui: CockpitUi, modifier: Modifier, stepWidth: Dp) {
+    val on = ui.state.hrPlusEnabled
+    Stepper(
+        if (on) "HR+ an · ${hrLimitOrigin(ui.state)}" else "HR+ aus", hrLimitValue(ui.state, ui.settings), modifier, stepWidth,
+        accent = Palette.HeartRate, centerActive = on, valueDim = !on,
+        onMinus = { ui.controller.adjustHrLimit(-1) }, onPlus = { ui.controller.adjustHrLimit(1) }, onCenter = { ui.controller.toggleHrPlus() },
+    )
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Kopfzeile
+// ---------------------------------------------------------------------------------------------------------------
 
 @Composable
 private fun TopBar(
@@ -269,6 +560,7 @@ private fun TopBar(
     commandRejected: Boolean,
     devices: DeviceManager,
     narrow: Boolean,
+    tight: Boolean,
     onMenu: () -> Unit,
 ) {
     val player = state.player
@@ -282,39 +574,31 @@ private fun TopBar(
             devices.simulatedPedaling = pedaling
         }
     }
-    val badges: @Composable () -> Unit = {
-        DeviceBadge("Trainer", Palette.link(trainer), state.trainerFresh || trainer != LinkState.CONNECTED)
-        DeviceBadge("Gurt", Palette.link(heart), state.heartFresh || heart != LinkState.CONNECTED)
-        DeviceBadge("EKG", if (ecgActive) Palette.Ok else Palette.TextDim, true)
+    val badges: @Composable (Boolean) -> Unit = { labels ->
+        DeviceBadge("Trainer", Palette.link(trainer), state.trainerFresh || trainer != LinkState.CONNECTED, labels)
+        DeviceBadge("Gurt", Palette.link(heart), state.heartFresh || heart != LinkState.CONNECTED, labels)
+        DeviceBadge("EKG", if (ecgActive) Palette.Ok else Palette.TextFaint, true, labels)
+    }
+    val warning: @Composable () -> Unit = {
+        Text("Trainer bestätigt Soll nicht", color = Palette.Warn, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
     }
     if (narrow) {
-        // schmal: Zeit und Gerätestatus haben Vorrang, der Workout-Name füllt den Rest
-        Column {
-            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, contentDescription = "Übersicht") }
-                // Zeit, Schritt und Name teilen sich die Restbreite und kürzen mit „…“; Geräte, Akku und Uhrzeit
-                // bleiben immer ganz sichtbar (im Splitscreen schob die starre Schrittanzeige sie sonst über den Rand)
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    if (player != null) {
-                        Text(formatDuration(player.totalElapsedS), style = numberStyle(20.sp), maxLines = 1, softWrap = false)
-                        Text(
-                            "  ${player.stepIndex + 1}/${player.stepCount}" + (player.totalRemainingS?.let { " · noch ${formatDuration(it)}" } ?: ""),
-                            color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        workout.name, Modifier.weight(1f).padding(start = 10.dp), color = Palette.TextDim,
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                badges()
-                SystemStatus(Modifier.padding(start = 10.dp, end = 4.dp))
+        // schmal: Gerätestatus, Akku und Uhrzeit bleiben immer ganz sichtbar; Name und Schritt kürzen mit „…“
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().height(if (tight) 30.dp else 36.dp), verticalAlignment = Alignment.CenterVertically) {
+                MenuButton(onMenu, small = true)
+                Text(
+                    workout.name + (player?.let { " · ${it.stepIndex + 1}/${it.stepCount}" } ?: ""),
+                    Modifier.weight(1f).padding(horizontal = 10.dp), color = Palette.TextDim,
+                    style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                badges(!tight)
+                SystemStatus(Modifier.padding(start = 12.dp, end = 4.dp))
             }
             if (devices.isSimulated || commandRejected) {
-                Row(Modifier.fillMaxWidth().height(36.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(34.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     if (commandRejected) {
-                        Text("Trainer bestätigt Soll nicht", color = Palette.Warn, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        warning()
                         Spacer(Modifier.width(12.dp))
                     }
                     if (devices.isSimulated) simButtons()
@@ -324,17 +608,17 @@ private fun TopBar(
         return
     }
     Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, contentDescription = "Übersicht") }
+        MenuButton(onMenu, small = false)
         // Linker Block nimmt den ganzen freien Platz, damit Geräte, Akku und Uhrzeit bündig am rechten Rand stehen
-        // (vorher weight(3f, fill = false) + Spacer weight(1f): der ungenutzte Anteil blieb leer, Status rutschte zur Mitte)
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(workout.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(16.dp))
+        Row(Modifier.weight(1f).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(workout.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (player != null) {
-                Text("Schritt ${player.stepIndex + 1}/${player.stepCount}", color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
-                Spacer(Modifier.width(16.dp))
-                Text(formatDuration(player.totalElapsedS), style = numberStyle(20.sp), maxLines = 1, softWrap = false)
-                player.totalRemainingS?.let { Text("  noch ${formatDuration(it)}", color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false) }
+                // Mit den Knöpfen des Simulators wird es eng: dann entfallen die Striche, der Name hat Vorrang
+                if (!devices.isSimulated) {
+                    Spacer(Modifier.width(14.dp))
+                    StepPips(player.stepIndex, player.stepCount)
+                }
+                Text("Schritt ${player.stepIndex + 1} von ${player.stepCount}", Modifier.padding(start = 14.dp), color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -343,16 +627,78 @@ private fun TopBar(
             Spacer(Modifier.width(8.dp))
         }
         if (commandRejected) {
-            Text("Trainer bestätigt Soll nicht", color = Palette.Warn, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            Spacer(Modifier.width(12.dp))
+            warning()
+            Spacer(Modifier.width(4.dp))
         }
-        badges()
+        badges(true)
         // Das Cockpit läuft im Vollbild ohne Statusleiste: Uhrzeit und Akkustand dezent ganz rechts
-        SystemStatus(Modifier.padding(start = 14.dp, end = 6.dp))
+        SystemStatus(Modifier.padding(start = 14.dp, end = 4.dp))
     }
 }
 
-/** Bemerkung, die über dem Diagramm eingeblendet wird. */
+@Composable
+private fun MenuButton(onMenu: () -> Unit, small: Boolean) {
+    Box(
+        Modifier.size(width = if (small) 44.dp else 52.dp, height = if (small) 30.dp else 40.dp).clip(RoundedCornerShape(12.dp)).background(Palette.SurfaceHigh).clickable(onClick = onMenu),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.Menu, contentDescription = "Übersicht", tint = Palette.Text, modifier = Modifier.size(if (small) 20.dp else 24.dp))
+    }
+}
+
+/** Die Schritte des Workouts als kurze Striche: erledigt, laufend, offen. Bei sehr vielen Schritten entfällt die Reihe. */
+@Composable
+private fun StepPips(index: Int, count: Int) {
+    if (count !in 2..MAX_PIPS) return
+    Row(Modifier.width((count * 26).coerceAtMost(230).dp), horizontalArrangement = Arrangement.spacedBy(if (count > 14) 2.dp else 4.dp)) {
+        repeat(count) { i ->
+            val color = when {
+                i < index -> Palette.TextDim.copy(alpha = 0.75f)
+                i == index -> Palette.Accent
+                else -> Palette.Outline
+            }
+            Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(color))
+        }
+    }
+}
+
+private const val MAX_PIPS = 40
+
+@Composable
+private fun SimButton(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        Modifier
+            .padding(horizontal = 3.dp)
+            .clip(RoundedCornerShape(Radius.Chip))
+            .background(Palette.SurfaceHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = Palette.Text, maxLines = 1, softWrap = false,
+    )
+}
+
+/**
+ * @param fresh `false`: verbunden, aber es kommen gerade keine Werte
+ * @param labels `false`: nur der Punkt (halbe Breite)
+ */
+@Composable
+private fun DeviceBadge(label: String, color: Color, fresh: Boolean, labels: Boolean) {
+    Row(Modifier.padding(start = if (labels) 12.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        StatusDot(if (fresh) color else Palette.Warn)
+        if (labels) {
+            Spacer(Modifier.width(5.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.TextDim, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Bemerkungen
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Bemerkung, die über der Zeitleiste eingeblendet wird. */
 private data class CockpitNote(val title: String, val text: String, val detail: String? = null)
 
 /** Sekunden, die eine Bemerkung zu Beginn eines Abschnitts von selbst sichtbar bleibt */
@@ -360,10 +706,6 @@ private const val NOTE_SECONDS = 15
 
 /** so viele Sekunden vor dem Wechsel wird die Bemerkung des nächsten Abschnitts angekündigt */
 private const val NOTE_PREVIEW_SECONDS = 10
-
-private val SCROLL_BELOW_NARROW = 600.dp
-private val SCROLL_BELOW_WIDE = 470.dp
-private val CHART_HEIGHT_SCROLLING = 130.dp
 
 private fun stepHasNote(step: WorkoutStep?): Boolean = step != null && (!step.text.isNullOrBlank() || !step.section.isNullOrBlank())
 
@@ -400,558 +742,195 @@ private fun cockpitNote(workout: Workout, state: RideState, settings: AppSetting
 
 @Composable
 private fun NoteBanner(note: CockpitNote, tight: Boolean, modifier: Modifier, onDismiss: () -> Unit) {
+    val shape = RoundedCornerShape(Radius.Button)
     Column(
         modifier
-            .padding(8.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Palette.SurfaceHigh.copy(alpha = 0.94f))
-            .border(1.dp, Palette.Accent.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .clip(shape)
+            .background(Palette.tinted(Palette.Accent, 0.16f, Palette.SurfaceTop))
+            .border(1.dp, Palette.Accent.copy(alpha = 0.45f), shape)
             .clickable(onClick = onDismiss)
-            .padding(horizontal = 14.dp, vertical = if (tight) 6.dp else 10.dp),
+            .padding(horizontal = 16.dp, vertical = if (tight) 7.dp else 10.dp),
     ) {
-        Text(note.title.uppercase(), style = MaterialTheme.typography.labelMedium, color = Palette.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            note.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-            maxLines = if (tight) 2 else 3, overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(note.title.uppercase(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = Palette.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Rounded.Close, contentDescription = "ausblenden", tint = Palette.TextDim, modifier = Modifier.size(16.dp))
+        }
+        Text(note.text, style = MaterialTheme.typography.titleMedium, maxLines = if (tight) 2 else 3, overflow = TextOverflow.Ellipsis)
         if (note.detail != null) {
             Text(note.detail, style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim, maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-@Composable
-private fun SimButton(text: String, onClick: () -> Unit) {
-    Text(
-        text,
-        Modifier
-            .padding(horizontal = 3.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Palette.SurfaceHigh)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        style = MaterialTheme.typography.labelMedium,
-        color = Palette.Text,
-    )
-}
+// ---------------------------------------------------------------------------------------------------------------
+// Blätter: Mehr, Marke, Beenden
+// ---------------------------------------------------------------------------------------------------------------
 
-/** @param fresh `false`: verbunden, aber es kommen gerade keine Werte */
-@Composable
-private fun DeviceBadge(label: String, color: Color, fresh: Boolean) {
-    Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        StatusDot(if (fresh) color else Palette.Warn)
-        Spacer(Modifier.width(5.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.TextDim)
-    }
-}
-
-private fun stepTarget(step: WorkoutStep, settings: AppSettings): String {
-    val parts = ArrayList<String>()
-    val from = step.targetW(0.0, settings.ftpW)
-    val to = step.targetW(step.durationS.toDouble(), settings.ftpW)
-    when {
-        from == null -> parts += "freie Fahrt"
-        step.isRamp && to != null -> parts += "${formatNumber(from)} → ${formatNumber(to)} W"
-        else -> parts += "${formatNumber(from)} W"
-    }
-    if (step.cadenceLow != null || step.cadenceHigh != null) {
-        parts += listOfNotNull(step.cadenceLow, step.cadenceHigh).distinct().joinToString("–") + " rpm"
-    }
-    if (step.hrHighBpm != null) parts += "HF bis ${step.hrHighBpm}"
-    return parts.joinToString(" · ")
-}
-
-@Composable
-private fun IntervalHud(state: RideState, settings: AppSettings, narrow: Boolean, tight: Boolean, hasNote: Boolean, onToggleNote: () -> Unit) {
-    val player = state.player
-    val step = player?.step
-    val next = player?.nextStep
-    val title = when (state.status) {
-        PlayerStatus.READY -> "Bereit – ${step?.name ?: ""}"
-        PlayerStatus.PAUSED -> "Pausiert – ${step?.name ?: ""}"
-        PlayerStatus.FINISHED -> "Beendet"
-        PlayerStatus.RUNNING -> step?.name ?: ""
-    }
-    val timeColor = if ((player?.remainingInStepS ?: 99) <= 5 && state.status == PlayerStatus.RUNNING) Palette.Warn else Palette.Text
-    val time = formatDuration(player?.remainingInStepS ?: player?.elapsedInStepS)
-    // Ein Druck auf die Intervallanzeige hält die Bemerkung des Abschnitts fest bzw. blendet sie wieder aus
-    val panel = Modifier.fillMaxWidth().height(if (!narrow) 80.dp else if (tight) 94.dp else 102.dp).clickable(enabled = hasNote, onClick = onToggleNote)
-    Panel(panel, padding = if (narrow) 8.dp else 10.dp) {
-        if (narrow) {
-            // schmal: Name und Ziel links, Restzeit rechts, der nächste Abschnitt in einer eigenen Zeile
-            Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (step != null) Text(stepTarget(step, settings), color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(time, Modifier.padding(start = 10.dp), style = numberStyle(if (tight) 34.sp else 40.sp, FontWeight.Bold, timeColor), maxLines = 1, softWrap = false)
-            }
-            Text(
-                when {
-                    next != null -> "Danach: ${next.name} · ${stepTarget(next, settings)} · ${formatDuration(next.durationS)}"
-                    step != null -> "letzter Schritt"
-                    else -> ""
-                },
-                color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-        } else {
-            Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1.3f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (step != null) Text(stepTarget(step, settings), color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(time, Modifier.weight(1f), textAlign = TextAlign.Center, style = numberStyle(40.sp, FontWeight.Bold, timeColor), maxLines = 1, softWrap = false)
-                Column(Modifier.weight(1.3f), horizontalAlignment = Alignment.End) {
-                    if (next != null) {
-                        Text("Danach: ${next.name}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${stepTarget(next, settings)} · ${formatDuration(next.durationS)}", color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    } else if (step != null) {
-                        Text("letzter Schritt", color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-        }
-        val duration = player?.stepDurationS
-        LinearProgressIndicator(
-            progress = { if (player != null && duration != null && duration > 0) (player.elapsedInStepS.toFloat() / duration).coerceIn(0f, 1f) else 0f },
-            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-            color = Palette.Accent,
-            trackColor = Palette.Outline,
-            drawStopIndicator = {},
-        )
-    }
-}
-
-@Composable
-private fun RowScope.Tile(
-    label: String,
-    value: String,
-    unit: String,
-    valueColor: Color,
-    lines: List<Pair<String, Color>>,
-    valueSize: TextUnit,
-    borderColor: Color = Palette.Outline,
-) {
-    Row(
-        Modifier
-            .weight(1f)
-            .fillMaxHeight()
-            // leicht in der Farbe des Messwerts hinterlegt; eine Warnfarbe am Rand hat Vorrang
-            .valueSurface(valueColor, strength = 0.13f, shape = RoundedCornerShape(14.dp), border = borderColor.takeIf { it != Palette.Outline })
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        // Messwert und Beschriftung behalten ihre Breite; die Zusatzzeilen teilen sich den Rest und werden
-        // notfalls gekürzt, statt den Messwert zu verdrängen.
-        Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
-            // Das kleine α bleibt klein: als Großbuchstabe sähe es wie ein lateinisches A aus
-            Text(label.uppercase().replace('Α', 'α'), style = MaterialTheme.typography.labelMedium, color = Palette.TextDim, maxLines = 1, softWrap = false)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(value, style = numberStyle(valueSize, FontWeight.Bold, valueColor), maxLines = 1, softWrap = false)
-                if (unit.isNotEmpty()) {
-                    Text(
-                        " $unit", style = MaterialTheme.typography.titleMedium, color = Palette.TextDim, maxLines = 1, softWrap = false,
-                        modifier = Modifier.padding(bottom = (valueSize.value / 6).dp),
-                    )
-                }
-            }
-        }
-        Column(
-            Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 2.dp),
-            horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            for ((text, color) in lines) {
-                Text(text, style = numberStyle(15.sp, FontWeight.Medium, color), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
-private fun RowScope.PowerTile(state: RideState, valueSize: TextUnit) {
-    val lines = ArrayList<Pair<String, Color>>()
-    state.targetW?.let { lines += "Soll $it W" to Palette.Target }
-    val reduction = state.hrReductionW + state.dfaReductionW
-    if (reduction > 0) lines += "Drossel −$reduction W" to Palette.HeartRate
-    if (reduction < 0) lines += "Anhebung +${-reduction} W" to Palette.HeartRate
-    val bias = state.player
-    if (bias != null && (bias.biasPercent != 0.0 || bias.biasWatts != 0.0)) {
-        val parts = listOfNotNull(
-            bias.biasPercent.takeIf { it != 0.0 }?.let { "%+.0f %%".format(it) },
-            bias.biasWatts.takeIf { it != 0.0 }?.let { "%+.0f W".format(it) },
-        )
-        lines += "Bias ${parts.joinToString(" ")}" to Palette.TextDim
-    }
-    state.power3sW?.let { lines += "3 s ${formatNumber(it)} W" to Palette.TextDim }
-    if (state.softStartActive) lines += "Sanftanlauf" to Palette.Accent
-    Tile("Leistung", formatInt(state.powerW), "W", Palette.zone(state.powerZone), lines, valueSize)
-}
-
-/** Überschrift der HF-Grenzen-Taste: zeigt, woher die Grenze stammt. */
-private fun hrLimitTitle(state: RideState, short: Boolean = false): String = when (state.hrLimitSource) {
-    HrLimitSource.ZONE -> if (short) "HF Z${state.hrLimitZone ?: "?"}" else "HF Zone ${state.hrLimitZone ?: "?"}"
-    HrLimitSource.WORKOUT -> "HF Plan"
-    HrLimitSource.MANUAL -> "HF fest"
-    HrLimitSource.NO_LIMIT -> "HF Auto"
-    HrLimitSource.RECOVERY -> if (short) "HF Z1" else "HF Zone 1"
-}
-
-private fun hrLimitValue(state: RideState, settings: AppSettings): String = when (state.hrLimitSource) {
-    HrLimitSource.ZONE, HrLimitSource.WORKOUT -> {
-        val offset = settings.hrLimitOffsetBpm
-        if (offset == 0) "${state.hrLimitBpm} bpm" else "${state.hrLimitBpm} (${if (offset > 0) "+" else "−"}${kotlin.math.abs(offset)})"
-    }
-    HrLimitSource.MANUAL -> "${state.hrLimitBpm} bpm"
-    HrLimitSource.NO_LIMIT -> "keine"
-    HrLimitSource.RECOVERY -> "ruht"
-}
-
-private fun limiterText(state: LimiterState): String = when (state) {
-    LimiterState.OFF -> "aus"
-    LimiterState.IDLE -> "bereit"
-    LimiterState.REDUCING -> "drosselt"
-    LimiterState.HOLDING -> "hält"
-    LimiterState.RECOVERING -> "hebt an"
-    LimiterState.BOOSTING -> "hebt an"
-    LimiterState.AT_CEILING -> "am Maximum"
-    LimiterState.AT_FLOOR -> "am Minimum"
-    LimiterState.FROZEN -> "kein Puls"
-}
-
-@Composable
-private fun RowScope.HeartTile(state: RideState, valueSize: TextUnit) {
-    val lines = ArrayList<Pair<String, Color>>()
-    if (state.hrPlusEnabled) {
-        // kurze Texte: Die Kachel ist im Hochformat und im Splitscreen nur gut 250 dp breit
-        lines += when (state.hrLimitSource) {
-            HrLimitSource.ZONE -> "HR+ ${state.hrLimitBpm} · Z${state.hrLimitZone ?: "?"}"
-            HrLimitSource.WORKOUT -> "HR+ ${state.hrLimitBpm} · Plan"
-            HrLimitSource.MANUAL -> "HR+ ${state.hrLimitBpm} fest"
-            HrLimitSource.NO_LIMIT -> "HR+ frei"
-            HrLimitSource.RECOVERY -> "HR+ ruht"
-        } to Palette.HeartRate
-        val status = when {
-            state.hrPlusActive -> limiterText(state.hrPlusState)
-            state.hrLimitSource == HrLimitSource.NO_LIMIT -> "keine Grenze"
-            state.hrLimitSource == HrLimitSource.RECOVERY -> "Zone 1: ERG"
-            else -> "Schritt: aus"
-        }
-        lines += status to (if (state.hrReductionW != 0) Palette.HeartRate else Palette.TextDim)
-    } else {
-        lines += "HR+ aus" to Palette.TextDim
-    }
-    state.smoothedHr?.let { lines += "Ø 8 s ${formatNumber(it)}" to Palette.TextDim }
-    if (state.filteredRecently) lines += "gefiltert" to Palette.Warn
-    Tile(
-        "Herzfrequenz", formatInt(state.heartRate), "bpm", Palette.zone(state.hrZone), lines, valueSize,
-        borderColor = if (state.hrReductionW != 0) Palette.HeartRate else Palette.Outline,
-    )
-}
-
-@Composable
-private fun RowScope.CadenceTile(state: RideState, valueSize: TextUnit) {
-    val lines = ArrayList<Pair<String, Color>>()
-    val step = state.player?.step
-    if (step?.cadenceLow != null || step?.cadenceHigh != null) {
-        lines += ("Ziel " + listOfNotNull(step.cadenceLow, step.cadenceHigh).distinct().joinToString("–")) to Palette.Cadence
-    }
-    // Atmung hat einen festen Platz vor der Geschwindigkeit: bei Kadenzziel wird notfalls km/h gekürzt, nicht die
-    // Atmung. Die Engine hält den letzten gültigen Wert 15 s; danach „–“ statt einer verschwindenden Zeile.
-    lines += "Atmung ${state.respirationRate?.let { "${formatNumber(it)}/min" } ?: "–"}" to Palette.TextDim
-    lines += "${formatNumber(state.speedKmh, 1)} km/h" to Palette.TextDim
-    Tile("Kadenz", formatInt(state.cadenceRpm), "rpm", Palette.Cadence, lines, valueSize)
-}
-
-@Composable
-private fun RowScope.DfaTile(state: RideState, valueSize: TextUnit) {
-    val lines = ArrayList<Pair<String, Color>>()
-    val trend = when {
-        state.alpha1 == null -> ""
-        state.alpha1Trend > 0 -> "↗ steigend"
-        state.alpha1Trend < 0 -> "↘ fallend"
-        else -> "→ stabil"
-    }
-    // Qualität des vorläufigen Fensters: gut = Wert in der Bandfarbe, eingeschränkt = gedimmt, ungültig = „–“.
-    // Die erste Zeile nennt bei gut den Trend, sonst den Grund (Kurzform; die Analyse zeigt den Verlauf).
-    val quality = state.alpha1Quality
-    val reason = state.alpha1Reasons.firstOrNull { it.lowersQuality }
-    when (quality) {
-        null -> if (trend.isNotEmpty()) lines += trend to Palette.TextDim
-        Alpha1Quality.GOOD -> if (trend.isNotEmpty()) lines += trend to Palette.TextDim
-        Alpha1Quality.LIMITED -> lines += (reason?.shortText() ?: quality.label) to Palette.TextDim
-        Alpha1Quality.INVALID -> lines += (reason?.shortText() ?: quality.label) to Palette.Warn
-    }
-    if (state.dfaGuardEnabled) lines += "Wächter ${limiterText(state.dfaGuardState)}" to (if (state.dfaReductionW > 0) Palette.HeartRate else Palette.TextDim)
-    val valueColor = when (quality) {
-        Alpha1Quality.GOOD -> Palette.dfa(state.alpha1)
-        Alpha1Quality.LIMITED -> Palette.dfa(state.alpha1).copy(alpha = 0.5f)
-        else -> Palette.TextDim
-    }
-    Tile("DFA α1", if (quality == Alpha1Quality.INVALID) "–" else formatNumber(state.alpha1, 2), "", valueColor, lines, valueSize)
-}
-
-/**
- * Nebenwerte als Raster gleich breiter Kacheln, damit jeder Wert vollständig sichtbar ist: quer 2 × 6,
- * hoch 3 × 4, auf halber Breite (Splitscreen) 2 × 6 mit der Bezeichnung über dem Wert.
- */
-@Composable
-private fun SecondaryStrip(state: RideState, narrow: Boolean, tight: Boolean) {
-    val all = listOf(
-        "Distanz" to "${formatNumber(state.distanceKm, 2)} km",
-        "Ø Leistung" to "${formatNumber(state.avgPowerW)} W",
-        "NP" to "${formatNumber(state.normalizedPowerW)} W",
-        "IF" to formatNumber(state.intensityFactor, 2),
-        "TSS" to formatNumber(state.tss),
-        "Arbeit" to "${formatNumber(state.workKj)} kJ",
-        "Pw:Hr" to (state.decouplingPct?.let { "${formatNumber(it, 1)} %" } ?: "–"),
-        "Runde ${state.lapIndex + 1}" to formatDuration(state.lapElapsedS),
-        "10 s" to "${formatNumber(state.power10sW)} W",
-        "Fahrzeit" to formatDuration(state.player?.totalElapsedS),
-        "HR+ aktiv" to formatDuration(state.throttledSeconds),
-        "EKG" to "${state.snapshotCount}",
-    )
-    // Eng (Splitscreen): Bezeichnung über dem Wert, damit alle zwölf Werte in zwei Zeilen passen.
-    val columns = if (narrow && !tight) 4 else 6
-    val gap = if (tight) 4.dp else 6.dp
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-        for (row in all.chunked(columns)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                for ((label, value) in row) {
-                    if (tight) StackedStatChip(label, value, Modifier.weight(1f)) else StatChip(label, value, Modifier.weight(1f), compact = false)
-                }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StackedStatChip(label: String, value: String, modifier: Modifier) {
-    Column(
-        modifier
-            .height(40.dp)
-            .valueSurface(Palette.Accent, strength = 0.06f, shape = RoundedCornerShape(10.dp))
-            .padding(horizontal = 6.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(value, style = numberStyle(14.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
-    }
-}
-
-@Composable
-private fun StatChip(label: String, value: String, modifier: Modifier, compact: Boolean) {
-    Row(
-        modifier
-            .height(if (compact) 30.dp else 34.dp)
-            .valueSurface(Palette.Accent, strength = 0.06f, shape = RoundedCornerShape(10.dp))
-            .padding(horizontal = if (compact) 8.dp else 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label, Modifier.weight(1f, fill = false).padding(end = 6.dp), style = MaterialTheme.typography.labelMedium,
-            color = Palette.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.weight(0.001f))
-        Text(value, style = numberStyle(if (compact) 14.sp else 16.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
-    }
-}
-
-@Composable
-private fun ControlBar(state: RideState, settings: AppSettings, controller: RideController, narrow: Boolean, tight: Boolean, onStop: () -> Unit) {
-    val running = state.status == PlayerStatus.RUNNING
-    val started = state.status != PlayerStatus.READY
-    val startStop: @Composable RowScope.() -> Unit = {
-        when (state.status) {
-            PlayerStatus.READY -> BigButton(1.5f, "Start", Icons.Rounded.PlayArrow, Palette.Ok, Color(0xFF04210F)) { controller.start() }
-            PlayerStatus.RUNNING -> BigButton(1.5f, "Pause", Icons.Rounded.Pause, Palette.Power, Color(0xFF2A1F00)) { controller.pause() }
-            else -> BigButton(1.5f, "Weiter", Icons.Rounded.PlayArrow, Palette.Ok, Color(0xFF04210F)) { controller.resume() }
-        }
-        BigButton(1.0f, if (started) "Stopp" else "Zurück", Icons.Rounded.Stop, Palette.SurfaceHigh, Palette.Error, stacked = true, onClick = onStop)
-        BigButton(0.7f, null, Icons.Rounded.SkipPrevious, Palette.SurfaceHigh, Palette.Text, enabled = started) { controller.skipBack() }
-        BigButton(0.7f, null, Icons.Rounded.SkipNext, Palette.SurfaceHigh, Palette.Text, enabled = started) { controller.skipForward() }
-    }
-    val duration: @Composable RowScope.(Float) -> Unit = { weight ->
-        Stepper(weight, "Dauer", "± 1 min", onMinus = { controller.adjustStep(-60) }, onPlus = { controller.adjustStep(60) })
-    }
-    val biasPercent: @Composable RowScope.(Float) -> Unit = { weight ->
-        Stepper(weight, "Bias", "± 1 %", onMinus = { controller.adjustBiasPercent(-1.0) }, onPlus = { controller.adjustBiasPercent(1.0) }, onCenter = { controller.resetBias() })
-    }
-    val biasWatts: @Composable RowScope.(Float) -> Unit = { weight ->
-        Stepper(weight, "Bias", "± 5 W", onMinus = { controller.adjustBiasWatts(-5.0) }, onPlus = { controller.adjustBiasWatts(5.0) }, onCenter = { controller.resetBias() })
-    }
-    // HR+ mit einem Druck ein und aus: an = Herzfrequenz an der Grenze halten, aus = reine ERG-Leistung
-    val hrPlus: @Composable RowScope.() -> Unit = {
-        BigButton(
-            1.1f, if (state.hrPlusEnabled) "HR+ an" else "HR+ aus", Icons.Rounded.Favorite,
-            if (state.hrPlusEnabled) Palette.HeartRate else Palette.SurfaceHigh,
-            if (state.hrPlusEnabled) Color(0xFF2B0508) else Palette.Text, stacked = true,
-        ) { controller.toggleHrPlus() }
-    }
-    // Mitte: zwischen Zonen-Automatik und fester Grenze wechseln; ± verstellt Korrektur bzw. feste Grenze
-    val hrLimit: @Composable RowScope.(Float) -> Unit = { weight ->
-        Stepper(
-            weight, hrLimitTitle(state, short = !narrow || tight), hrLimitValue(state, settings),
-            onMinus = { controller.adjustHrLimit(-1) }, onPlus = { controller.adjustHrLimit(1) },
-            onCenter = { controller.toggleHrLimitMode() },
-            accent = if (state.hrPlusEnabled) Palette.HeartRate else Palette.TextDim,
-        )
-    }
-    val lapAndEcg: @Composable RowScope.() -> Unit = {
-        BigButton(0.9f, "Runde", Icons.Rounded.Flag, Palette.SurfaceHigh, Palette.Text, enabled = running, stacked = true) { controller.lap() }
-        BigButton(0.9f, "EKG", Icons.Rounded.MonitorHeart, Palette.SurfaceHigh, Palette.Text, enabled = state.ecgFresh, stacked = true) { controller.markEcg() }
-        MarkerButton(0.9f, state, controller)
-    }
-
-    if (narrow) {
-        // schmal: drei Reihen, damit jede Taste eine Fingerbreite behält
-        val rowHeight = if (tight) 52.dp else 62.dp
-        val gap = if (tight) 6.dp else 8.dp
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                startStop()
-                hrPlus()
-                lapAndEcg()
-            }
-            if (tight) {
-                // halbe Breite im Querformat: die Höhe ist knapp, deshalb alle vier Stufentasten in einer Reihe –
-                // so bleibt dem Diagramm und den Hinweisen genug Platz
-                Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    duration(1f)
-                    hrLimit(1.15f)
-                    biasPercent(1f)
-                    biasWatts(1f)
-                }
-            } else {
-                Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    duration(1f)
-                    hrLimit(1f)
-                }
-                Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    biasPercent(1f)
-                    biasWatts(1f)
-                }
-            }
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().height(66.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            startStop()
-            // Die HF-Grenze trägt den längsten Text und bekommt deshalb etwas mehr Platz
-            duration(1.45f)
-            biasPercent(1.45f)
-            biasWatts(1.45f)
-            hrPlus()
-            hrLimit(1.8f)
-            lapAndEcg()
-        }
-    }
-}
-
-@Composable
-private fun RowScope.BigButton(
-    weight: Float,
-    label: String?,
-    icon: ImageVector,
-    background: Color,
-    content: Color,
-    enabled: Boolean = true,
-    stacked: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val tint = if (enabled) content else Palette.Outline
-    val shape = Modifier
-        .weight(weight)
-        .fillMaxHeight()
-        .clip(RoundedCornerShape(14.dp))
-        .background(if (enabled) background else Palette.Surface)
-        .clickable(enabled = enabled, onClick = onClick)
-        .padding(horizontal = 6.dp)
-    if (stacked && label != null) {
-        // Schmale Taste: Symbol über der Beschriftung, damit das Wort nicht abgeschnitten wird
-        Column(shape, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(icon, contentDescription = null, tint = tint)
-            Text(label, color = tint, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-        }
-    } else {
-        Row(shape, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = label, tint = tint)
-            if (label != null) {
-                Spacer(Modifier.width(4.dp))
-                Text(label, color = tint, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-        }
-    }
-}
-
-/** Die Marken in der Reihenfolge von Menü und Tasten 1–4; das Metronom zeigt, was ein Druck auslöst. */
+/** Die Marken in der Reihenfolge von Auswahl und Tasten 1–4; das Metronom zeigt, was ein Druck auslöst. */
 private fun markerChoices(state: RideState): List<MarkerKind> = listOf(
     MarkerKind.SIGH, MarkerKind.BREATH_HOLD, MarkerKind.DRINK,
     if (state.metronomeOn) MarkerKind.METRONOME_OFF else MarkerKind.METRONOME_ON,
 )
 
-/** Taste „Marke“: öffnet die Auswahl Seufzer, Atem anhalten, Trinken, Metronom an/aus (auch Tasten 1–4). */
+private fun markerIcon(kind: MarkerKind): ImageVector = when (kind) {
+    MarkerKind.SIGH -> Icons.Rounded.Air
+    MarkerKind.BREATH_HOLD -> Icons.Rounded.PauseCircleOutline
+    MarkerKind.DRINK -> Icons.Rounded.LocalDrink
+    MarkerKind.METRONOME_ON -> Icons.Rounded.MusicNote
+    MarkerKind.METRONOME_OFF -> Icons.Rounded.MusicOff
+}
+
+/** Gemeinsamer Rahmen der Blätter: Titel mittig, darunter große Kacheln, unten „Schließen“ über die ganze Breite. */
 @Composable
-private fun RowScope.MarkerButton(weight: Float, state: RideState, controller: RideController) {
-    val enabled = state.status == PlayerStatus.RUNNING || state.status == PlayerStatus.PAUSED
-    var open by remember { mutableStateOf(false) }
-    val tint = if (enabled) Palette.Text else Palette.Outline
-    Box(Modifier.weight(weight).fillMaxHeight()) {
+private fun CockpitSheet(title: String, onDismiss: () -> Unit, closeLabel: String? = "Schließen", content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val shape = RoundedCornerShape(28.dp)
         Column(
             Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (enabled) Palette.SurfaceHigh else Palette.Surface)
-                .clickable(enabled = enabled) { open = true }
-                .padding(horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                .padding(16.dp)
+                .widthIn(max = 620.dp)
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Palette.Surface)
+                .border(1.dp, Palette.Outline, shape)
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = tint)
-            Text("Marke", color = tint, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (kind in markerChoices(state)) {
-                DropdownMenuItem(
-                    text = { Text("${kind.key}   ${kind.label}", style = MaterialTheme.typography.titleMedium) },
-                    onClick = {
-                        open = false
-                        controller.mark(kind)
-                    },
-                )
+            Text(title, Modifier.fillMaxWidth().padding(bottom = 4.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            content()
+            if (closeLabel != null) {
+                Box(
+                    Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(Radius.Button)).background(Palette.SurfaceHigh).clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(closeLabel, style = MaterialTheme.typography.titleMedium, color = Palette.TextDim)
+                }
             }
         }
     }
 }
 
-/** Zweigeteilte Taste: links −, rechts +, die Mitte zeigt den Wert und kann eine eigene Funktion tragen. */
 @Composable
-private fun RowScope.Stepper(
-    weight: Float,
-    title: String,
-    value: String,
-    onMinus: () -> Unit,
-    onPlus: () -> Unit,
-    onCenter: (() -> Unit)? = null,
-    accent: Color = Palette.Text,
+private fun TileRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().height(92.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
+}
+
+/** Große Kachel eines Blatts: Symbol, Beschriftung und eine erklärende Zeile, alles mittig. */
+@Composable
+private fun RowScope.Tile(
+    icon: ImageVector,
+    label: String,
+    hint: String,
+    enabled: Boolean = true,
+    background: Color = Palette.SurfaceHigh,
+    content: Color = Palette.Text,
+    onClick: () -> Unit,
 ) {
-    Row(
-        Modifier.weight(weight).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Palette.SurfaceHigh),
-        verticalAlignment = Alignment.CenterVertically,
+    val tint = if (enabled) content else Palette.TextFaint.copy(alpha = 0.55f)
+    Column(
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(Radius.Button))
+            .background(if (enabled) background else Palette.Background)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onMinus), contentAlignment = Alignment.Center) {
-            Text("−", style = numberStyle(28.sp, FontWeight.Bold))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
+        Text(label, color = tint, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        // auf farbiger Kachel folgt die Erklärung der Schriftfarbe der Kachel, sonst wäre sie kaum lesbar
+        val hintColor = if (!enabled) tint else if (background == Palette.SurfaceHigh) Palette.TextDim else content.copy(alpha = 0.8f)
+        Text(hint, color = hintColor, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Blatt „Mehr“: alles, was während der Fahrt selten gebraucht wird – nichts davon ist entfallen. */
+@Composable
+private fun MoreSheet(state: RideState, settings: AppSettings, controller: RideController, onDismiss: () -> Unit) {
+    val started = state.status != PlayerStatus.READY
+    val bias = biasText(state)
+    CockpitSheet("Mehr", onDismiss) {
+        TileRow {
+            Tile(Icons.Rounded.SkipPrevious, "Zurück", "vorheriger Schritt", enabled = started) { controller.skipBack() }
+            Tile(Icons.Rounded.Flag, "Runde", "Runde ${state.lapIndex + 1} abschließen", enabled = state.status == PlayerStatus.RUNNING) {
+                controller.lap()
+                onDismiss()
+            }
+            Tile(Icons.Rounded.MonitorHeart, "EKG", if (state.ecgFresh) "Ausschnitt sichern" else "kein EKG-Signal", enabled = state.ecgFresh) {
+                controller.markEcg()
+                onDismiss()
+            }
         }
-        Column(
-            Modifier.weight(2.1f).fillMaxHeight().then(if (onCenter != null) Modifier.clickable(onClick = onCenter) else Modifier),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(title, style = MaterialTheme.typography.labelMedium, color = accent, maxLines = 1, softWrap = false)
-            Text(value, style = numberStyle(15.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
+        Stepper(
+            "Leistung ± 5 W", bias ?: "ohne Korrektur", Modifier.fillMaxWidth().height(76.dp), stepWidth = 120.dp, valueDim = bias == null,
+            container = Palette.SurfaceHigh,
+            onMinus = { controller.adjustBiasWatts(-5.0) }, onPlus = { controller.adjustBiasWatts(5.0) },
+        )
+        TileRow {
+            Tile(Icons.Rounded.RestartAlt, "Korrektur zurücksetzen", if (bias != null) "Leistung wieder nach Plan" else "keine Korrektur aktiv", enabled = bias != null) { controller.resetBias() }
+            // wechselt zwischen Zonen-Automatik und fester Grenze; ± der Puls-Grenze verstellt dann Korrektur bzw. Grenze
+            Tile(
+                Icons.Rounded.Tune, if (settings.hrLimitFromZone) "Puls-Grenze: Automatik" else "Puls-Grenze: fest",
+                if (settings.hrLimitFromZone) "tippen für feste Grenze" else "tippen für Zonen-Automatik",
+            ) { controller.toggleHrLimitMode() }
         }
-        Box(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onPlus), contentAlignment = Alignment.Center) {
-            Text("+", style = numberStyle(28.sp, FontWeight.Bold))
+        if (!started) {
+            TileRow {
+                Tile(Icons.Rounded.Close, "Workout schließen", "zurück zur Übersicht, nichts wird gespeichert") {
+                    onDismiss()
+                    controller.stop()
+                }
+            }
+        }
+    }
+}
+
+/** Blatt „Marke“: Seufzer, Atem anhalten, Trinken, Metronom an/aus – dieselben vier wie die Tasten 1–4. */
+@Composable
+private fun MarkerSheet(state: RideState, controller: RideController, onDismiss: () -> Unit) {
+    CockpitSheet("Marke setzen", onDismiss) {
+        for (pair in markerChoices(state).chunked(2)) {
+            TileRow {
+                for (kind in pair) {
+                    Tile(markerIcon(kind), kind.label, "Taste ${kind.key}") {
+                        controller.mark(kind)
+                        onDismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Blatt „Fahrt beenden?“: Verwerfen braucht zwei Drücke, damit keine echte Einheit versehentlich verloren geht. */
+@Composable
+private fun StopSheet(controller: RideController, onDismiss: () -> Unit) {
+    var confirmDiscard by remember { mutableStateOf(false) }
+    CockpitSheet("Fahrt beenden?", onDismiss, closeLabel = null) {
+        Text(
+            "Beenden schließt die Aufzeichnung ab und speichert sie als FIT-Datei. Verwerfen löscht sie, ohne etwas zu speichern oder hochzuladen.",
+            Modifier.fillMaxWidth().padding(bottom = 4.dp), color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+        )
+        TileRow {
+            Tile(
+                Icons.Rounded.DeleteOutline, if (confirmDiscard) "Wirklich verwerfen" else "Verwerfen", if (confirmDiscard) "nochmal tippen" else "nichts speichern",
+                background = Palette.tinted(Palette.Error, if (confirmDiscard) 0.42f else 0.22f), content = Palette.Error,
+            ) {
+                if (confirmDiscard) {
+                    onDismiss()
+                    controller.discard()
+                } else {
+                    confirmDiscard = true
+                }
+            }
+            Tile(Icons.Rounded.PlayArrow, "Weiterfahren", "zurück zur Fahrt", onClick = onDismiss)
+            Tile(Icons.Rounded.Check, "Beenden", "und speichern", background = Palette.Ok, content = Palette.OnOk) {
+                onDismiss()
+                controller.stop()
+            }
         }
     }
 }
