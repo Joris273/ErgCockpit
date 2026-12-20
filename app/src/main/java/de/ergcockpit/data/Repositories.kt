@@ -65,6 +65,14 @@ class FitArchive(private val context: Context) {
      */
     fun accFile(sessionId: Long): File = File(File(context.filesDir, "acc").apply { mkdirs() }, "session_$sessionId.acc")
 
+    /** Ordner mit dem Diagnoseprotokoll einer Fahrt (siehe `DiagnosticsRecorder`); wird nicht angelegt. */
+    fun diagDir(sessionId: Long): File = File(diagRoot, "session_$sessionId")
+
+    val diagRoot: File get() = File(context.filesDir, "diag")
+
+    /** leere Datei im Export-Zwischenspeicher (über das Teilen-Menü erreichbar) */
+    fun exportFile(fileName: String): File = File(exportDir, fileName).apply { delete() }
+
     /** Schreibt einen Text (CSV) in den Export-Zwischenspeicher. */
     fun exportText(fileName: String, content: String): File = File(exportDir, fileName).apply { writeText(content) }
 
@@ -237,6 +245,7 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
     suspend fun delete(sessionId: Long) = withContext(Dispatchers.IO) {
         db.sessions().byId(sessionId)?.fitFile?.let { archive.file(it).delete() }
         archive.accFile(sessionId).delete()
+        archive.diagDir(sessionId).deleteRecursively()
         db.sessions().delete(sessionId)
     }
 

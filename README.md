@@ -131,6 +131,26 @@ Die Sicherungen laufen vor den Uploads, auch für wiederhergestellte Fahrten. �
 die Kopien für alle gespeicherten Fahrten nach, die noch keine haben. Beim Löschen einer Fahrt in der App
 bleiben beide Kopien erhalten.
 
+### Diagnose (Fehlersuche)
+Unter Einstellungen → Diagnose lässt sich der **Diagnosemodus** einschalten. Dann schreibt die App je Fahrt
+zusätzlich mit (etwa 6 MB je Stunde, privater Speicher `files/diag/session_<id>/`):
+
+- `takt.csv`: jede Sekunde der vollständige Zustand der Regelung – Plan, Soll, gesendetes Kommando und Antwort des
+  Trainers, HR+, vorläufiger DFA α1 mit Kenngrößen, beide Atemschätzungen (Bewegung und R-R), Rohpuls vor dem
+  Störfilter, Alter der Sensordaten, Verbindungen, Akku, Taktverzug,
+- `ereignisse.csv`: Bedienschritte, Kommandos an den Trainer mit Antwortzeit, Verbindungswechsel, geänderte
+  Einstellungen und alle Zeilen des App-Protokolls,
+- `rohpakete.bin`: jedes empfangene Paket von Trainer und Gurt unverändert (damit auch das vollständige Roh-EKG),
+- `fahrt.txt`: Gerät, App-Version, Workout, Einstellungen und Engine-Konfiguration beim Start.
+
+Auf derselben Seite lässt sich für jede der letzten Fahrten ein **Diagnosepaket** (ZIP) bauen und entweder in den
+Drive-Unterordner `ErgCockpit_Diagnose` legen oder über das Teilen-Menü weitergeben. Das Paket enthält auch ohne
+Diagnosemodus die FIT-Datei, Sekundenwerte, R-R-Intervalle, EKG-Ausschnitte, die Rohdaten der
+Brustgurt-Beschleunigung, Einstellungen und das App-Protokoll; alle Formate beschreibt die beiliegende
+`LIESMICH.txt`. Es enthält Messdaten, Gerätenamen und -adressen und die Namen der Konten, aber keine Zugangsdaten.
+Der Schalter wirkt sofort, auch in einer laufenden Fahrt; ein Schreibfehler beendet nur das Protokoll, nie die
+Aufzeichnung. „Protokolle löschen“ entfernt nur die Zusatzprotokolle.
+
 ### Strava
 1. Unter strava.com/settings/api eine eigene API-Anwendung anlegen. Strava verlangt zuerst ein App-Symbol:
    `release\strava_app_symbol.png` (512 × 512) hochladen. Website beliebig (z. B. `https://localhost`),

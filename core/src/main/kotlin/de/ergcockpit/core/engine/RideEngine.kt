@@ -6,6 +6,7 @@ import de.ergcockpit.core.control.HrPlusConfig
 import de.ergcockpit.core.control.HrLimitSource
 import de.ergcockpit.core.control.HrPlusController
 import de.ergcockpit.core.control.HrSpikeFilter
+import de.ergcockpit.core.diag.EngineProbe
 import de.ergcockpit.core.control.LimiterState
 import de.ergcockpit.core.control.SoftStart
 import de.ergcockpit.core.control.ZoneHrLimit
@@ -314,6 +315,8 @@ class TickResult(
     val events: List<RideEvent>,
     val snapshot: EcgSnapshot?,
     val newLap: LapMark?,
+    /** Zwischenwerte nur für das Diagnoseprotokoll */
+    val probe: EngineProbe = EngineProbe(),
 )
 
 /**
@@ -994,7 +997,23 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         pendingEvents.clear()
         val lap = pendingLap
         pendingLap = null
-        return TickResult(state, sample, recordedBeats, command, events, snapshot, lap)
+        val probe = EngineProbe(
+            rawHeartRate = rawBpm,
+            hrRejected = filtered.rejected,
+            heartAgeMs = (nowMs - lastHeartMs).takeIf { lastHeartMs > 0 },
+            trainerAgeMs = trainer?.let { nowMs - it.timeMs },
+            accFresh = accFresh,
+            respirationMotion = accRespirationRate,
+            motionEstimates = accEstimates.size,
+            respirationRr = hrvNow?.respirationRate,
+            rmssdMs = hrvNow?.rmssdMs,
+            meanRrMs = hrvNow?.meanRrMs,
+            fastArtifactPct = hrvNow?.artifactPct,
+            alphaWindow = dfa.provisional?.window,
+            alphaFinalCount = dfa.finals.size,
+            arrivedBeats = newBeats,
+        )
+        return TickResult(state, sample, recordedBeats, command, events, snapshot, lap, probe)
     }
 
     /** Letzter Anzeigezustand (ohne neue Sekunde zu verarbeiten). */

@@ -47,7 +47,8 @@ class FtmsTrainerLink(
     private val responseTimeoutMs: Long = 2500,
     log: (String) -> Unit = {},
     silenceTimeoutMs: Long = 0,
-) : GattLink(scope, transportFactory, retryDelayMs, log, silenceTimeoutMs), TrainerLink {
+    trace: ((characteristic: UUID, value: ByteArray) -> Unit)? = null,
+) : GattLink(scope, transportFactory, retryDelayMs, log, silenceTimeoutMs, trace), TrainerLink {
 
     private enum class Mode { NONE, FTMS, POWER_ONLY }
 

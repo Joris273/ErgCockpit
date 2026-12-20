@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Info
@@ -37,7 +38,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,10 +61,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.net.toUri
 import de.ergcockpit.BuildConfig
 import de.ergcockpit.data.AppSettings
+import de.ergcockpit.data.DiagnosticsBundle
+import de.ergcockpit.data.FitArchive
 import de.ergcockpit.data.LocalFitBackup
 import de.ergcockpit.data.SecretStore
 import de.ergcockpit.data.SettingsStore
 import de.ergcockpit.data.db.AppDatabase
+import de.ergcockpit.postride.DRIVE_DIAG_SUBFOLDER
 import de.ergcockpit.postride.DRIVE_FIT_SUBFOLDER
 import de.ergcockpit.postride.DriveStatus
 import de.ergcockpit.postride.PostRideCoordinator
@@ -68,7 +75,10 @@ import de.ergcockpit.remote.CloudSync
 import de.ergcockpit.remote.StravaApi
 import de.ergcockpit.remote.UploadCoordinator
 import de.ergcockpit.ride.RideController
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.koin.compose.koinInject
 import java.time.Instant
@@ -77,6 +87,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val LOG_TIME = DateTimeFormatter.ofPattern("dd.MM. HH:mm:ss", Locale.GERMANY).withZone(ZoneId.systemDefault())
+private val RIDE_TIME = DateTimeFormatter.ofPattern("dd.MM. HH:mm", Locale.GERMANY).withZone(ZoneId.systemDefault())
 
 /** Untermenüs für alles, was man einmal einrichtet und danach selten anfasst. */
 private enum class SettingsPage(val title: String) {
@@ -86,6 +97,7 @@ private enum class SettingsPage(val title: String) {
     HR_TUNING("HR+ Feinabstimmung"),
     DFA("DFA α1 und Artefakte"),
     PHYSICS("Physikmodell"),
+    DIAGNOSTICS("Diagnose"),
     SYSTEM("System und Protokoll"),
 }
 
@@ -170,6 +182,7 @@ fun SettingsScreen(notify: (String) -> Unit) {
                 SettingsPage.HR_TUNING -> HrTuningPanel(s, layout.narrow, half, ::update)
                 SettingsPage.DFA -> DfaPanel(s, layout.narrow, half, ::update)
                 SettingsPage.PHYSICS -> PhysicsPanel(s, layout.narrow, half, ::update)
+                SettingsPage.DIAGNOSTICS -> DiagnosticsPanel(s, driveStatus == DriveStatus.CONNECTED, recording, layout.narrow, ::update, notify)
                 SettingsPage.SYSTEM -> SystemPanels(batteryExempt, recording, layout.narrow, db)
             }
         }
@@ -219,6 +232,10 @@ fun SettingsScreen(notify: (String) -> Unit) {
                 "Crr ${formatNumber(s.crr, 4)} · CdA ${formatNumber(s.cdA, 2)} m² · " +
                     if (s.useTrainerSpeed) "Tempo vom Trainer" else "Tempo aus dem Modell",
             ) { page = SettingsPage.PHYSICS }
+            MenuCard(
+                Icons.Rounded.BugReport, Palette.Warn, SettingsPage.DIAGNOSTICS.title,
+                (if (s.diagnostics) "Diagnosemodus an" else "Diagnosemodus aus") + " · Paket weitergeben",
+            ) { page = SettingsPage.DIAGNOSTICS }
             MenuCard(
                 Icons.Rounded.Info, Palette.Target, SettingsPage.SYSTEM.title,
                 "Version ${BuildConfig.VERSION_NAME} · Akku-Optimierung " + if (batteryExempt) "aus" else "aktiv",
@@ -573,6 +590,123 @@ private fun BackupPanel(s: AppSettings, driveConnected: Boolean, update: ((AppSe
         Hint("Sichert jede gespeicherte Fahrt, für die an einem eingeschalteten Ziel noch keine Kopie gelungen ist.")
     }
 }
+
+/**
+ * Diagnose: Schalter für das ausführliche Protokoll je Fahrt und die Weitergabe eines Pakets (ZIP) je Fahrt –
+ * in den Drive-Ordner oder über das Teilen-Menü des Systems.
+ */
+@Composable
+private fun DiagnosticsPanel(
+    s: AppSettings,
+    driveConnected: Boolean,
+    recording: Boolean,
+    narrow: Boolean,
+    update: ((AppSettings) -> AppSettings) -> Unit,
+    notify: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val bundle: DiagnosticsBundle = koinInject()
+    val archive: FitArchive = koinInject()
+    val postRide: PostRideCoordinator = koinInject()
+    var rides by remember { mutableStateOf<List<DiagnosticsBundle.RideEntry>>(emptyList()) }
+    var protocolBytes by remember { mutableLongStateOf(0L) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var version by remember { mutableIntStateOf(0) }
+    LaunchedEffect(version, recording) {
+        rides = bundle.rides()
+        protocolBytes = bundle.protocolBytes()
+    }
+
+    /** baut das Paket und gibt es weiter; [toDrive] = in den Drive-Ordner, sonst Teilen-Menü */
+    fun send(sessionId: Long?, toDrive: Boolean) {
+        scope.launch {
+            busy = if (toDrive) "Paket wird gebaut und nach Google Drive geladen …" else "Paket wird gebaut …"
+            try {
+                val file = bundle.build(sessionId)
+                if (toDrive) {
+                    val place = withContext(Dispatchers.IO) { postRide.uploadDiagnostics(file) }
+                    notify("Diagnosepaket in Drive abgelegt: $place/${file.name} (${megabytes(file.length())})")
+                } else {
+                    archive.share(file, "application/zip")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notify("Diagnosepaket fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}")
+            } catch (e: OutOfMemoryError) {
+                notify("Diagnosepaket zu groß für den Upload – bitte „Teilen“ verwenden")
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    Panel(Modifier.fillMaxWidth()) {
+        SectionTitle("Diagnosemodus")
+        SwitchRow(
+            "Fahrten ausführlich protokollieren", s.diagnostics, { v -> update { it.copy(diagnostics = v) } },
+            hint = "Schreibt je Fahrt zusätzlich mit: jede Sekunde den vollständigen Zustand der Regelung (Soll, Kommandos an den " +
+                "Trainer, HR+, vorläufiger DFA α1 mit Kenngrößen, beide Atemschätzungen, Alter der Sensordaten, Verbindungen), " +
+                "alle Ereignisse und Bedienschritte, das App-Protokoll und jedes empfangene Datenpaket von Trainer und Gurt " +
+                "(samt vollständigem Roh-EKG). Etwa 6 MB je Stunde. Wirkt sofort, auch in einer laufenden Fahrt.",
+        )
+        KeyValue("Protokolle auf dem Tablet", megabytes(protocolBytes))
+        OutlinedButton(
+            enabled = busy == null && protocolBytes > 0,
+            onClick = {
+                scope.launch {
+                    val n = bundle.clear(keep = rides.firstOrNull()?.session?.id.takeIf { recording })
+                    version++
+                    notify((if (n == 1) "1 Diagnoseprotokoll" else "$n Diagnoseprotokolle") + " gelöscht – die Fahrten selbst bleiben erhalten")
+                }
+            },
+            modifier = Modifier.padding(top = 4.dp),
+        ) { Text("Protokolle löschen") }
+        Hint("Löscht nur die zusätzlichen Protokolle. Fahrten, FIT-Dateien und Sicherungen bleiben erhalten.")
+    }
+    Panel(Modifier.fillMaxWidth()) {
+        SectionTitle("Diagnosepaket weitergeben")
+        Hint(
+            "Ein Paket ist eine ZIP-Datei je Fahrt: FIT-Datei, Sekundenwerte, R-R-Intervalle, EKG-Ausschnitte, Rohdaten der " +
+                "Brustgurt-Beschleunigung, Gerät, Einstellungen und App-Protokoll – und das ausführliche Protokoll, wenn die Fahrt " +
+                "im Diagnosemodus lief. Es enthält Messdaten, Gerätenamen und -adressen und die Namen der Konten, aber keine " +
+                "Zugangsdaten. „Drive“ legt es im Unterordner " +
+                "„$DRIVE_DIAG_SUBFOLDER“ des Drive-Ordners „${s.driveFolderName}“ ab." +
+                if (driveConnected) "" else " Drive ist nicht verbunden: unter „Konten und Synchronisation“ anmelden.",
+            Modifier.padding(bottom = 4.dp),
+        )
+        busy?.let { Hint(it, color = Palette.Accent) }
+        if (rides.isEmpty()) Hint("Noch keine Fahrt gespeichert.")
+        for (ride in rides) {
+            val session = ride.session
+            UmbruchReihe(narrow, Modifier.fillMaxWidth().padding(vertical = 4.dp), abstand = 8.dp, zeilenAbstand = 4.dp, vertikal = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "${RIDE_TIME.format(Instant.ofEpochMilli(session.startMs))} · ${session.workoutName}",
+                        style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Hint(
+                        (if (ride.hasProtocol) "mit Diagnoseprotokoll" else "ohne Diagnoseprotokoll") +
+                            " · ${session.durationS / 60} min · ${megabytes(ride.bytes)} Rohdaten",
+                        color = if (ride.hasProtocol) Palette.Ok else Palette.TextDim,
+                    )
+                }
+                FilledTonalButton(enabled = busy == null && driveConnected, onClick = { send(session.id, toDrive = true) }) { Text("Drive") }
+                OutlinedButton(enabled = busy == null, onClick = { send(session.id, toDrive = false) }) { Text("Teilen") }
+            }
+        }
+        UmbruchReihe(narrow, Modifier.fillMaxWidth().padding(vertical = 4.dp), abstand = 8.dp, zeilenAbstand = 4.dp, vertikal = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Ohne Fahrt", style = MaterialTheme.typography.bodyLarge)
+                Hint("nur Gerät, Einstellungen und App-Protokoll")
+            }
+            FilledTonalButton(enabled = busy == null && driveConnected, onClick = { send(null, toDrive = true) }) { Text("Drive") }
+            OutlinedButton(enabled = busy == null, onClick = { send(null, toDrive = false) }) { Text("Teilen") }
+        }
+    }
+}
+
+private fun megabytes(bytes: Long): String = String.format(Locale.GERMANY, "%.1f MB", bytes / (1024.0 * 1024.0))
 
 @Composable
 private fun SystemPanels(batteryExempt: Boolean, recording: Boolean, narrow: Boolean, db: AppDatabase) {

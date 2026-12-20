@@ -16,7 +16,9 @@ import de.ergcockpit.core.link.GattHeartLink
 import de.ergcockpit.core.link.GattTransport
 import de.ergcockpit.core.sim.SimArtifact
 import de.ergcockpit.core.sim.SimulatedDevices
+import de.ergcockpit.core.diag.RawPacketLog
 import de.ergcockpit.data.AppLog
+import de.ergcockpit.ride.DiagnosticsRecorder
 import de.ergcockpit.ride.RideClock
 import de.ergcockpit.data.AppSettings
 import de.ergcockpit.data.SettingsStore
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * Hält die Verbindungen zu Trainer und Pulsgurt passend zu den Einstellungen. Ändert sich die
@@ -46,6 +49,7 @@ class DeviceManager(
     private val scope: CoroutineScope,
     private val settings: SettingsStore,
     private val log: AppLog,
+    private val diagnostics: DiagnosticsRecorder,
 ) {
     private data class Selection(
         val simulator: Boolean,
@@ -63,6 +67,11 @@ class DeviceManager(
     private val trainerLink = MutableStateFlow<TrainerLink?>(null)
     private val heartLink = MutableStateFlow<HeartLink?>(null)
     private var simulated: SimulatedDevices? = null
+
+    // Diagnosemodus: jedes empfangene Paket unverändert mitschreiben (ohne laufendes Protokoll ohne Wirkung).
+    // Steht vor dem init-Block, der die Verbindungen aufbaut.
+    private val trainerTrace: (UUID, ByteArray) -> Unit = { uuid, value -> diagnostics.raw(RideClock.now(), RawPacketLog.SOURCE_TRAINER, uuid, value) }
+    private val heartTrace: (UUID, ByteArray) -> Unit = { uuid, value -> diagnostics.raw(RideClock.now(), RawPacketLog.SOURCE_HEART, uuid, value) }
 
     val trainer: StateFlow<TrainerLink?> get() = trainerLink
     val heart: StateFlow<HeartLink?> get() = heartLink
@@ -129,6 +138,7 @@ class DeviceManager(
                     log = { log.info("$TAG/Trainer", it) },
                     silenceTimeoutMs = SILENCE_TIMEOUT_MS,
                     clock = RideClock::now,
+                    trace = trainerTrace,
                 )
                 selection.trainerTransport == TrainerTransport.BLE && selection.trainerAddress.isNotBlank() -> FtmsTrainerLink(
                     scope = scope,
@@ -138,6 +148,7 @@ class DeviceManager(
                     log = { log.info("$TAG/Trainer", it) },
                     silenceTimeoutMs = SILENCE_TIMEOUT_MS,
                     clock = RideClock::now,
+                    trace = trainerTrace,
                 )
                 else -> null
             }
@@ -151,11 +162,20 @@ class DeviceManager(
                     log = { log.info("$TAG/Gurt", it) },
                     silenceTimeoutMs = SILENCE_TIMEOUT_MS,
                     clock = RideClock::now,
+                    trace = heartTrace,
                 )
             }
         }
         heartLink.value?.setEcgEnabled(settings.settings.value.ecgEnabled)
         connectAll()
+    }
+
+    /** Stand der Verbindungen als Text für das Diagnosepaket. */
+    fun describe(): String = buildString {
+        append("Simulator: ").append(if (isSimulated) "ja" else "nein").append('\n')
+        append("Trainer: ").append(trainerState.value).append(" · ").append(trainerInfo.value ?: "nicht gewählt").append('\n')
+        append("Gurt: ").append(heartState.value).append(" · ").append(heartInfo.value ?: "nicht gewählt").append('\n')
+        append("EKG-Strom: ").append(if (ecgActive.value) "läuft" else "aus").append(" · Beschleunigung: ").append(if (accActive.value) "läuft" else "aus").append('\n')
     }
 
     /** Liefert je Verbindungsversuch einen neuen Transport (jeder wird genau einmal geöffnet und geschlossen). */

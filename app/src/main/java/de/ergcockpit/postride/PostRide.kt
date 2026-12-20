@@ -177,7 +177,17 @@ class PostRideCoordinator(
      * Sichert eine FIT-Datei in den Unterordner [FIT_SUBFOLDER] des eingestellten Drive-Ordners. Der
      * Hauptordner wird wie beim Abgleich nie still angelegt; den Unterordner legt die App bei Bedarf an.
      */
-    override fun backupFit(file: File): String {
+    override fun backupFit(file: File): String = uploadToSubfolder(file, FIT_SUBFOLDER, FIT_MIME)
+
+    /**
+     * Legt ein Diagnosepaket (ZIP) im Unterordner [DRIVE_DIAG_SUBFOLDER] des eingestellten Drive-Ordners ab oder
+     * überschreibt das gleichnamige. Blockiert; wirft `DriveException`, wenn es nicht gelingt.
+     *
+     * @return angezeigter Ablageort
+     */
+    fun uploadDiagnostics(file: File): String = uploadToSubfolder(file, DRIVE_DIAG_SUBFOLDER, "application/zip")
+
+    private fun uploadToSubfolder(file: File, subfolder: String, mimeType: String): String {
         val c = client() ?: throw DriveException("Kein Google-OAuth-Client hinterlegt.")
         val sync = DriveSync(store, c)
         val s = settings.settings.value
@@ -186,9 +196,9 @@ class PostRideCoordinator(
         try {
             val parent = s.driveFolderId.trim().ifEmpty { null }
                 ?: sync.getOrCreateFolder(name, logLine, allowCreate = false)
-            val sub = sync.getOrCreateFolder(FIT_SUBFOLDER, logLine, allowCreate = true, parentId = parent)
-            sync.uploadOrUpdateBytes(file.name, file.readBytes(), FIT_MIME, sub, logLine)
-            return "$name/$FIT_SUBFOLDER"
+            val sub = sync.getOrCreateFolder(subfolder, logLine, allowCreate = true, parentId = parent)
+            sync.uploadOrUpdateBytes(file.name, file.readBytes(), mimeType, sub, logLine)
+            return "$name/$subfolder"
         } finally {
             // eine von Google abgelehnte Anmeldung sofort in den Einstellungen sichtbar machen
             refreshDrive()
@@ -467,6 +477,9 @@ class PostRideCoordinator(
         const val FIT_MIME = "application/vnd.ant.fit"
     }
 }
+
+/** Unterordner im Drive-Ordner für Diagnosepakete (Einstellungen → Diagnose). */
+const val DRIVE_DIAG_SUBFOLDER = "ErgCockpit_Diagnose"
 
 /** Unterordner im Drive-Ordner, in den die FIT-Dateien gesichert werden. */
 const val DRIVE_FIT_SUBFOLDER = "ErgCockpit_FIT"

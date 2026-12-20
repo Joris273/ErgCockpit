@@ -65,6 +65,8 @@ abstract class GattLink(
     private val retryDelayMs: Long,
     protected val log: (String) -> Unit,
     private val silenceTimeoutMs: Long = 0,
+    /** bekommt jedes empfangene Paket unverändert (Diagnoseprotokoll); darf nicht blockieren und nichts werfen */
+    private val trace: ((characteristic: UUID, value: ByteArray) -> Unit)? = null,
 ) {
     protected val linkState = MutableStateFlow(LinkState.DISCONNECTED)
     private var job: Job? = null
@@ -102,6 +104,7 @@ abstract class GattLink(
                         val collector = launch(start = CoroutineStart.UNDISPATCHED) {
                             t.notifications.collect { (uuid, value) ->
                                 received++
+                                trace?.let { runCatching { it(uuid, value) } }
                                 onNotification(uuid, value)
                             }
                         }

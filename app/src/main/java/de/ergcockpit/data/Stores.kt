@@ -183,12 +183,17 @@ class AppLog(private val dao: EventLogDao, private val scope: CoroutineScope) {
     var sessionId: Long? = null
     private val written = AtomicInteger()
 
+    /** bekommt jede Zeile zusätzlich (Diagnoseprotokoll der laufenden Fahrt); darf nichts werfen */
+    @Volatile
+    var mirror: ((level: String, tag: String, message: String) -> Unit)? = null
+
     fun info(tag: String, message: String) = write("I", tag, message)
 
     fun warn(tag: String, message: String) = write("W", tag, message)
 
     private fun write(level: String, tag: String, message: String) {
         if (level == "W") Log.w(tag, message) else Log.i(tag, message)
+        mirror?.let { runCatching { it(level, tag, message) } }
         val row = EventLogEntity(sessionId = sessionId, timeMs = System.currentTimeMillis(), level = level, tag = tag, message = message)
         scope.launch {
             // Das Protokoll darf nie selbst einen Fehler auslösen (Befund N5): voller Speicher o. Ä. nur in Logcat

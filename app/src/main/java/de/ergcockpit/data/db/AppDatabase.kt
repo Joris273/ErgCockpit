@@ -28,6 +28,9 @@ interface SessionDao {
     @Query("SELECT * FROM session ORDER BY startMs DESC")
     fun observeAll(): Flow<List<SessionEntity>>
 
+    @Query("SELECT * FROM session ORDER BY startMs DESC LIMIT :limit")
+    suspend fun recent(limit: Int): List<SessionEntity>
+
     @Query("SELECT * FROM session WHERE status = 'RUNNING' ORDER BY startMs DESC")
     suspend fun unfinished(): List<SessionEntity>
 
@@ -116,6 +119,9 @@ interface UploadDao {
     @Query("UPDATE upload SET status = 'PENDING' WHERE status = 'RUNNING'")
     suspend fun resetRunning()
 
+    @Query("SELECT * FROM upload ORDER BY sessionId, target")
+    suspend fun all(): List<UploadEntity>
+
     @Query("SELECT * FROM upload WHERE status = 'PENDING'")
     suspend fun pending(): List<UploadEntity>
 }
@@ -127,6 +133,9 @@ interface EventLogDao {
 
     @Query("SELECT * FROM event_log ORDER BY id DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<EventLogEntity>>
+
+    @Query("SELECT * FROM event_log ORDER BY id")
+    suspend fun all(): List<EventLogEntity>
 
     @Query("DELETE FROM event_log WHERE id < (SELECT MAX(id) FROM event_log) - :keep")
     suspend fun prune(keep: Int)

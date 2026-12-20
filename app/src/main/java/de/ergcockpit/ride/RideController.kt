@@ -1,8 +1,11 @@
 package de.ergcockpit.ride
 
 import android.content.Context
+import android.os.BatteryManager
 import android.os.SystemClock
 import de.ergcockpit.core.control.HrLimitSource
+import de.ergcockpit.core.diag.TickCsv
+import de.ergcockpit.core.diag.TickExtras
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.dsp.robust.AlphaMarks
 import de.ergcockpit.core.dsp.robust.RobustDfaConfig
@@ -14,12 +17,15 @@ import de.ergcockpit.core.engine.RideEvent
 import de.ergcockpit.core.engine.RideMarker
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideState
+import de.ergcockpit.core.engine.TickResult
 import de.ergcockpit.core.engine.WindowLookup
 import de.ergcockpit.core.sound.Announcements
 import de.ergcockpit.core.sound.CueSounds
 import de.ergcockpit.core.sound.Note
 import de.ergcockpit.core.workout.PlayerStatus
 import de.ergcockpit.data.AppLog
+import de.ergcockpit.data.AppSettings
+import de.ergcockpit.data.DiagnosticsInfo
 import de.ergcockpit.data.RecordingChunk
 import de.ergcockpit.data.SessionRepository
 import de.ergcockpit.data.SettingsStore
@@ -41,6 +47,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.ceil
@@ -167,10 +175,18 @@ class RideController(
     private val sessions: SessionRepository,
     private val uploads: UploadCoordinator,
     private val log: AppLog,
+    private val diagnostics: DiagnosticsRecorder,
 ) {
     private sealed interface Command {
-        data class Erg(val watts: Int) : Command
-        data object FreeRide : Command
+        val text: String
+
+        data class Erg(val watts: Int) : Command {
+            override val text get() = "ERG $watts"
+        }
+
+        data object FreeRide : Command {
+            override val text get() = "FREI"
+        }
     }
 
     private sealed interface WriteJob {
@@ -191,6 +207,7 @@ class RideController(
     private var sinceFlush = 0
     private var freeRide = false
     private var tickFailures = 0
+    private var tabletBatteryPct: Int? = null
 
     // nur unter der Sperre von load/unload getauscht (Befund N5)
     @Volatile
@@ -265,10 +282,24 @@ class RideController(
         scope.launch {
             for (command in commands) {
                 lastCommand = command
-                val link = devices.trainer.value ?: continue
-                accepted.value = send(link, command)
+                val link = devices.trainer.value
+                if (link == null) {
+                    diagnostics.event(RideClock.now(), "KOMMANDO", "${command.text} – kein Trainer gewählt")
+                    continue
+                }
+                val began = SystemClock.elapsedRealtime()
+                val ok = send(link, command)
+                accepted.value = ok
+                diagnostics.event(
+                    RideClock.now(), "KOMMANDO",
+                    "${command.text} → ${if (ok) "bestätigt" else "nicht bestätigt"} nach ${SystemClock.elapsedRealtime() - began} ms",
+                )
             }
         }
+        // Diagnosemodus: App-Protokoll und Verbindungswechsel in das Protokoll der laufenden Fahrt
+        log.mirror = { level, tag, message -> diagnostics.event(RideClock.now(), "LOG/$level", "$tag: $message") }
+        scope.launch { devices.trainerState.collect { diagnostics.event(RideClock.now(), "VERBINDUNG", "Trainer $it") } }
+        scope.launch { devices.heartState.collect { diagnostics.event(RideClock.now(), "VERBINDUNG", "Gurt $it") } }
         // Befund M14: Wird während der Fahrt der Trainer gewechselt, bekommt der neue sofort das letzte Kommando
         // (die Verbindung schickt es nach dem Aufbau selbst), nicht erst mit der nächsten Auffrischung.
         scope.launch {
@@ -332,10 +363,14 @@ class RideController(
         }
     }
 
-    /** Führt eine Bedienung auf dem Engine-Strang aus; ein Fehler darin beendet weder Fahrt noch App (Befund H3). */
-    private fun onEngine(block: suspend (RideEngine) -> Unit) {
+    /**
+     * Führt eine Bedienung auf dem Engine-Strang aus; ein Fehler darin beendet weder Fahrt noch App (Befund H3).
+     * @param action Bezeichnung für das Diagnoseprotokoll
+     */
+    private fun onEngine(action: String, block: suspend (RideEngine) -> Unit) {
         scope.launch(engineDispatcher) {
             val e = engine ?: return@launch
+            diagnostics.event(RideClock.now(), "BEDIENUNG", action)
             try {
                 block(e)
             } catch (ex: CancellationException) {
@@ -376,7 +411,14 @@ class RideController(
                     sessionId?.let { id -> if (isRecording.value) accRecorder.write(id, p) }
                 }
             }
-            launch { settings.settings.collect { s -> e.updateConfig { s.engineConfig() } } }
+            launch {
+                var before: AppSettings? = null
+                settings.settings.collect { s ->
+                    e.updateConfig { s.engineConfig() }
+                    before?.let { old -> if (diagnostics.active) diagnostics.event(RideClock.now(), "EINSTELLUNG", settingsDiff(old, s)) }
+                    before = s
+                }
+            }
             tickLoop(e)
             coroutineContext.cancelChildren()
         }
@@ -403,14 +445,16 @@ class RideController(
         var ticks = 0
         while (true) {
             delay(max(0L, next - SystemClock.elapsedRealtime()))
+            val lateMs = SystemClock.elapsedRealtime() - next
             next += TICK_MS
             // Nach einer Unterbrechung (Standby) nicht nachholen: jede Sekunde wird genau einmal aufgezeichnet.
             if (SystemClock.elapsedRealtime() - next > 3 * TICK_MS) next = SystemClock.elapsedRealtime() + TICK_MS
 
             // Befund H3: Ein Fehler im Takt darf die Fahrt nicht beenden. Er wird protokolliert, der Trainer wird
             // freigegeben, die Aufzeichnung läuft weiter; erst nach mehreren Fehlern in Folge wird gespeichert und beendet.
+            val nowMs = RideClock.now()
             val result = try {
-                e.tick(RideClock.now())
+                e.tick(nowMs)
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
@@ -434,14 +478,17 @@ class RideController(
 
             val target = result.targetCommandW
             val status = result.state.status
+            var sent: Command? = null
             if (target != null) {
                 freeRide = false
-                commands.trySend(Command.Erg(target))
+                sent = Command.Erg(target)
             } else if (!freeRide && (status == PlayerStatus.PAUSED || (status == PlayerStatus.RUNNING && result.state.targetW == null))) {
                 // Befund M9: in der Pause bleibt kein ERG-Soll am Trainer stehen
                 freeRide = true
-                commands.trySend(Command.FreeRide)
+                sent = Command.FreeRide
             }
+            sent?.let { commands.trySend(it) }
+            recordDiagnostics(e, nowMs, lateMs, ticks, result, sent)
 
             if (result.sample != null && ++sinceFlush >= FLUSH_EVERY_S) flush(e)
             if (++ticks % 2 == 0 || result.newLap != null) chartData.value = liveChart(e)
@@ -452,6 +499,64 @@ class RideController(
         }
     }
 
+    /**
+     * Diagnosemodus: schaltet das Protokoll passend zur Einstellung ein oder aus (auch mitten in der Fahrt) und
+     * schreibt die Zeile dieses Takts. Ohne Diagnosemodus kostet das einen Vergleich je Sekunde.
+     */
+    private fun recordDiagnostics(e: RideEngine, nowMs: Long, lateMs: Long, tick: Int, result: TickResult, sent: Command?) {
+        val id = sessionId
+        val wanted = id != null && settings.settings.value.diagnostics
+        if (!wanted) {
+            if (diagnostics.active) diagnostics.end()
+            return
+        }
+        if (!diagnostics.isFor(id!!)) beginDiagnostics(id, e)
+        if (!diagnostics.active) return
+        if (tick % BATTERY_EVERY_TICKS == 0 || tabletBatteryPct == null) {
+            tabletBatteryPct = runCatching {
+                context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            }.getOrNull()
+        }
+        val rt = Runtime.getRuntime()
+        val extras = TickExtras(
+            monoMs = SystemClock.elapsedRealtime(),
+            lateMs = lateMs,
+            command = sent?.text ?: "",
+            accepted = accepted.value,
+            trainerLink = devices.trainerState.value,
+            heartLink = devices.heartState.value,
+            trainerRssi = devices.trainerInfo.value?.rssi,
+            heartRssi = devices.heartInfo.value?.rssi,
+            heartBatteryPct = devices.heartInfo.value?.batteryPct,
+            tabletBatteryPct = tabletBatteryPct,
+            heapMb = ((rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)).toInt(),
+            storageProblem = saveFailing.value,
+        )
+        runCatching { diagnostics.tick(nowMs, TickCsv.row(nowMs, result, extras)) }
+    }
+
+    private fun beginDiagnostics(id: Long, e: RideEngine) {
+        diagnostics.begin(id) {
+            buildString {
+                append("Fahrt ").append(id).append(": ").append(e.workout.name).append('\n')
+                append(DiagnosticsInfo.device(context)).append('\n')
+                append(devices.describe()).append('\n')
+                append("Engine-Konfiguration:\n").append(e.config).append("\n\n")
+                append("Einstellungen:\n").append(SETTINGS_JSON.encodeToString(AppSettings.serializer(), settings.settings.value)).append("\n\n")
+                append("Workout:\n").append(SETTINGS_JSON.encodeToString(Workout.serializer(), e.workout)).append('\n')
+            }
+        }
+        // Start läuft vor dem Öffnen des Protokolls, spätes Einschalten mitten in der Fahrt ebenso: der Beginn steht deshalb hier
+        diagnostics.event(RideClock.now(), "FAHRT", "Protokoll beginnt bei Fahrsekunde ${e.samples.size} · Status ${e.status}")
+    }
+
+    /** geänderte Einstellungen als `name: alt → neu` */
+    private fun settingsDiff(old: AppSettings, new: AppSettings): String {
+        val a = COMPACT_JSON.encodeToJsonElement(AppSettings.serializer(), old).jsonObject
+        val b = COMPACT_JSON.encodeToJsonElement(AppSettings.serializer(), new).jsonObject
+        return b.keys.filter { a[it] != b[it] }.joinToString(", ") { "$it: ${a[it]} → ${b[it]}" }.ifEmpty { "unverändert" }
+    }
+
     private fun liveChart(e: RideEngine) =
         ChartData.of(e.samples, AlphaOverlay(e.alphaPending, e.alphaMarks(), e.markers.toList(), e.config.robustDfa))
 
@@ -459,7 +564,7 @@ class RideController(
      * Setzt eine Ereignismarke. Für das Metronom genügt [MarkerKind.METRONOME_ON]: die Engine wechselt
      * selbst zwischen an und aus.
      */
-    fun mark(kind: MarkerKind) = onEngine { e ->
+    fun mark(kind: MarkerKind) = onEngine("Marke ${kind.label}") { e ->
         val actual = if (kind == MarkerKind.METRONOME_ON || kind == MarkerKind.METRONOME_OFF) e.metronomeToggle else kind
         val marker = e.mark(actual, RideClock.now()) ?: return@onEngine
         log.info(TAG, "Marke: ${marker.kind.label}")
@@ -596,6 +701,8 @@ class RideController(
         val id = sessionId
         val throttled = e.hrPlusThrottledSeconds + e.dfaGuardThrottledSeconds
         accRecorder.close()
+        diagnostics.event(RideClock.now(), "FAHRT", if (discardOnFinish) "Ende (verworfen)" else "Ende")
+        diagnostics.end()
         engine = null
         sessionId = null
         log.sessionId = null
@@ -633,12 +740,13 @@ class RideController(
         }
     }
 
-    fun start() = onEngine { e ->
+    fun start() = onEngine("Start") { e ->
         if (e.status != PlayerStatus.READY || sessionId != null) return@onEngine
         val s = settings.settings.value
         val id = sessions.create(e.workout, RideClock.now(), s.ftpW, s.stravaVirtualRide)
         sessionId = id
         log.sessionId = id
+        if (s.diagnostics) beginDiagnostics(id, e)
         persistedSamples = 0
         persistedBeats = 0
         persistedSnapshots = 0
@@ -652,20 +760,20 @@ class RideController(
         RideService.start(context)
     }
 
-    fun pause() = onEngine { e ->
+    fun pause() = onEngine("Pause") { e ->
         e.pause()
         flush(e)
     }
 
-    fun resume() = onEngine { it.resume() }
+    fun resume() = onEngine("Weiter") { it.resume() }
 
     /** Beendet die Fahrt; Abschluss und FIT-Export folgen mit dem nächsten Sekundentakt. */
-    fun stop() = onEngine { e ->
+    fun stop() = onEngine("Beenden") { e ->
         if (e.status == PlayerStatus.READY) unload() else e.stop()
     }
 
     /** Beendet die Fahrt und löscht die Aufzeichnung: keine FIT-Datei, kein Upload (z. B. nach einem Test). */
-    fun discard() = onEngine { e ->
+    fun discard() = onEngine("Verwerfen") { e ->
         if (e.status == PlayerStatus.READY) {
             unload()
         } else {
@@ -674,22 +782,22 @@ class RideController(
         }
     }
 
-    fun skipForward() = onEngine { it.skipForward() }
+    fun skipForward() = onEngine("Nächster Schritt") { it.skipForward() }
 
-    fun skipBack() = onEngine { it.skipBack() }
+    fun skipBack() = onEngine("Schritt zurück") { it.skipBack() }
 
-    fun adjustStep(deltaSeconds: Int) = onEngine { it.adjustStep(deltaSeconds) }
+    fun adjustStep(deltaSeconds: Int) = onEngine("Schrittdauer $deltaSeconds s") { it.adjustStep(deltaSeconds) }
 
-    fun adjustBiasPercent(delta: Double) = onEngine { it.adjustBiasPercent(delta) }
+    fun adjustBiasPercent(delta: Double) = onEngine("Bias $delta %") { it.adjustBiasPercent(delta) }
 
-    fun adjustBiasWatts(delta: Double) = onEngine { it.adjustBiasWatts(delta) }
+    fun adjustBiasWatts(delta: Double) = onEngine("Bias $delta W") { it.adjustBiasWatts(delta) }
 
-    fun resetBias() = onEngine { it.resetBias() }
+    fun resetBias() = onEngine("Bias zurücksetzen") { it.resetBias() }
 
-    fun lap() = onEngine { it.lap() }
+    fun lap() = onEngine("Runde") { it.lap() }
 
     /** Speichert einen EKG-Ausschnitt um den jetzigen Zeitpunkt. */
-    fun markEcg() = onEngine { it.markEcg(RideClock.now()) }
+    fun markEcg() = onEngine("EKG-Ausschnitt") { it.markEcg(RideClock.now()) }
 
     fun toggleHrPlus() {
         scope.launch { settings.update { it.copy(hrPlusEnabled = !it.hrPlusEnabled) } }
@@ -734,6 +842,14 @@ class RideController(
         const val TAG = "Fahrt"
         const val TICK_MS = 1000L
         const val FLUSH_EVERY_S = 5
+
+        /** Diagnosemodus: so oft wird der Akkustand des Tablets neu gelesen */
+        const val BATTERY_EVERY_TICKS = 30
+        val COMPACT_JSON = Json { encodeDefaults = true }
+        val SETTINGS_JSON = Json {
+            prettyPrint = true
+            encodeDefaults = true
+        }
 
         /** so viele Taktfehler in Folge beenden die Fahrt (gespeichert wird, was aufgezeichnet ist) */
         const val MAX_TICK_FAILURES = 10

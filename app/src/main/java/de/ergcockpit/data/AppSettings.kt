@@ -113,6 +113,10 @@ data class AppSettings(
     val backupLocal: Boolean = true,
     /** Kopie jeder fertigen Fahrt in den Unterordner ErgCockpit_FIT des Drive-Ordners (wenn Drive verbunden ist) */
     val backupDrive: Boolean = true,
+
+    // Diagnose
+    /** Diagnosemodus: je Fahrt zusätzlich Sekundenprotokoll, Ereignisse und Rohpakete der Geräte mitschreiben */
+    val diagnostics: Boolean = false,
 ) {
     val trainerConfigured: Boolean
         get() = simulator || if (trainerTransport == TrainerTransport.DIRCON) dirconHost.isNotBlank() else trainerAddress.isNotBlank()

@@ -149,6 +149,30 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
 - **Schrift:** `ui/FitText` (BasicText + `TextAutoSize.StepBased`, mindestens 70 %) für Werte und Beschriftungen,
   die bei großer Systemschrift/Dichte sonst abgeschnitten würden (M15); `AlphaAxis` (0,2–1,6) für alle α1-Achsen.
 
+## Diagnosemodus (20.12.)
+
+Zuschaltbar unter Einstellungen → Diagnose (`AppSettings.diagnostics`, Standard aus). Ziel: Fehlersuche an echten
+Fahrten ohne Debug-Build (Release ist nicht per `run-as` lesbar).
+
+- **`core/diag/Diagnostics.kt`:** `EngineProbe` (Zwischenwerte eines Ticks: Rohpuls, Filterurteil, Alter der Daten,
+  beide Atemschätzungen, vorläufiges α1-Fenster, eingetroffene Schläge; hängt als `TickResult.probe` an jedem Tick),
+  `TickExtras` (Werte der App-Hülle: Kommando, Verbindungen, RSSI, Akku, Heap, Taktverzug), `TickCsv` (79 Spalten,
+  neue nur ans Ende), `RawPacketLog` (Binärformat `ERGRAW1`, lesbar bis zum letzten vollständigen Paket).
+- **`GattLink.trace`:** optionaler Mitschnitt jedes empfangenen Pakets vor der Auswertung (Fehler dort werden
+  geschluckt); `DeviceManager` reicht ihn an `DiagnosticsRecorder.raw` weiter. Der Simulator hat keine Pakete.
+- **`app/ride/DiagnosticsRecorder`:** schreibt nach `files/diag/session_<id>/` (`takt.csv`, `ereignisse.csv`,
+  `rohpakete.bin`, `fahrt.txt`), Flush alle 5 s, threadsicher. Fortsetzen hängt an (Text) bzw. beginnt
+  `rohpakete_<n>.bin`; ein Schreibfehler beendet nur das Protokoll und wird für die Fahrt nicht wiederholt.
+- **`RideController`:** `recordDiagnostics` je Tick (Schalter wirkt sofort, auch mitten in der Fahrt), Ereignisse
+  `BEDIENUNG` (`onEngine(action)`), `KOMMANDO` (mit Antwort und Dauer), `VERBINDUNG`, `EINSTELLUNG` (Diff),
+  `LOG/<Stufe>` (`AppLog.mirror`), `FAHRT`.
+- **`app/data/DiagnosticsBundle`:** baut das Paket `ErgCockpit_Diagnose_<Start>_Fahrt<id>.zip` im Export-Cache
+  (LIESMICH, Gerät, Einstellungen ohne Geheimnisse – die liegen getrennt im `SecretStore` –, App-Protokoll,
+  Fahrtenliste, FIT, DB-Tabellen als CSV, `beschleunigung.acc`, Diagnoseordner). Weitergabe: `FitArchive.share`
+  oder `PostRideCoordinator.uploadDiagnostics` → Drive `<Ordner>/ErgCockpit_Diagnose` (Upsert nach Dateiname).
+  Pakete im Cache werden nach 24 h aufgeräumt; `SessionRepository.delete` löscht den Diagnoseordner mit.
+- **Tests:** `core/diag/DiagnosticsTest`, `LinkTest` (Mitschnitt), `app/ride/DiagnosticsRecorderTest`.
+
 ## Verbindung (am Gerät erarbeitet)
 
 - Android meldet beim Abschalten von Bluetooth keine Trennung → `GattLink.silenceTimeoutMs` (6 s ohne Daten = verloren).

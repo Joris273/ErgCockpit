@@ -40,7 +40,8 @@ class GattHeartLink(
     private val responseTimeoutMs: Long = 3000,
     log: (String) -> Unit = {},
     silenceTimeoutMs: Long = 0,
-) : GattLink(scope, transportFactory, retryDelayMs, log, silenceTimeoutMs), HeartLink {
+    trace: ((characteristic: UUID, value: ByteArray) -> Unit)? = null,
+) : GattLink(scope, transportFactory, retryDelayMs, log, silenceTimeoutMs, trace), HeartLink {
 
     override val state: StateFlow<LinkState> get() = linkState
     private val deviceInfo = MutableStateFlow<DeviceInfo?>(null)

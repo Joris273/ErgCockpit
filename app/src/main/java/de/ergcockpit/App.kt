@@ -2,6 +2,7 @@ package de.ergcockpit
 
 import android.app.Application
 import de.ergcockpit.data.AppLog
+import de.ergcockpit.data.DiagnosticsBundle
 import de.ergcockpit.data.FitArchive
 import de.ergcockpit.data.LocalFitBackup
 import de.ergcockpit.data.SecretStore
@@ -19,6 +20,7 @@ import de.ergcockpit.remote.IntervalsApi
 import de.ergcockpit.remote.Secrets
 import de.ergcockpit.remote.StravaApi
 import de.ergcockpit.remote.UploadCoordinator
+import de.ergcockpit.ride.DiagnosticsRecorder
 import de.ergcockpit.ride.RideController
 import android.util.Log
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -50,7 +52,9 @@ val appModule = module {
     single { FitArchive(androidContext()) }
     single { SessionRepository(get(), get(), get()) }
     single { WorkoutRepository(get(), get()) }
-    single { DeviceManager(androidContext(), get(), get(), get()) }
+    single { DiagnosticsRecorder(get<FitArchive>()::diagDir) }
+    single { DiagnosticsBundle(androidContext(), get(), get(), get(), get(), get()) }
+    single { DeviceManager(androidContext(), get(), get(), get(), get()) }
     single { BleScanner(androidContext()) }
     single { DirconDiscovery(androidContext()) }
     single { HttpRunner(HttpRunner.defaultClient("ErgCockpit/${BuildConfig.VERSION_NAME} (Android)")) }
@@ -68,7 +72,7 @@ val appModule = module {
         UploadCoordinator(get(), get<AppDatabase>().uploads(), get(), get(), get(), get(), get(), get(), get<PostRideCoordinator>())
     }
     single { CloudSync(get(), get(), get(), get(), get(), get()) }
-    single { RideController(androidContext(), get(), get(), get(), get(), get(), get()) }
+    single { RideController(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
     single { PostRideCoordinator(androidContext(), get(), get<Secrets>(), get(), get()) }
 }
 

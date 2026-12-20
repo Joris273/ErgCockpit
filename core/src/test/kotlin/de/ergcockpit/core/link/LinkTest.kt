@@ -363,4 +363,40 @@ class LinkTest {
         assertFalse(other.ecgActive.value)
         assertTrue(plain.writes.isEmpty())
     }
+
+    @Test
+    fun `Mitschnitt - jedes empfangene Paket erreicht die Diagnose unveraendert, ein Fehler dort stoert den Link nicht`() = runTest {
+        val device = ftmsDevice()
+        val traced = ArrayList<Pair<UUID, String>>()
+        val link = FtmsTrainerLink(
+            scope = backgroundScope, name = "KICKR BIKE", transportKind = Transport.BLE, transportFactory = { device },
+            clock = { testScheduler.currentTime },
+            trace = { uuid, value ->
+                traced += uuid to hex(value)
+                if (value.size == 8) throw IllegalStateException("Diagnose kaputt")
+            },
+        )
+        val received = ArrayList<TrainerData>()
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { link.data.toList(received) }
+        link.connect()
+        runCurrent()
+        // Antworten auf „Kontrolle anfordern“ und „Start“ sind schon Pakete des Geräts
+        assertEquals(listOf(BleUuids.FTMS_CONTROL_POINT to "80 00 01", BleUuids.FTMS_CONTROL_POINT to "80 07 01"), traced)
+
+        device.notify(BleUuids.FTMS_INDOOR_BIKE_DATA, bytes(0x44, 0x00, 0xB8, 0x0B, 0xB4, 0x00, 0xC9, 0x00))
+        runCurrent()
+        assertEquals(BleUuids.FTMS_INDOOR_BIKE_DATA to "44 00 B8 0B B4 00 C9 00", traced.last())
+        assertEquals("trotz Ausnahme im Mitschnitt kommt der Messwert an", listOf(TrainerData(0, 201, 90.0, 30.0)), received)
+        assertEquals(LinkState.CONNECTED, link.state.value)
+
+        val strap = heartDevice(withPmd = true)
+        val heartTraced = ArrayList<UUID>()
+        val heart = GattHeartLink(backgroundScope, "Polar H10", { strap }, clock = { testScheduler.currentTime }, trace = { uuid, _ -> heartTraced += uuid })
+        heart.connect()
+        runCurrent()
+        strap.notify(BleUuids.HRS_MEASUREMENT, bytes(0x10, 150, 0x9A, 0x01, 0x98, 0x01))
+        strap.notify(BleUuids.PMD_DATA, bytes(0x02, 1, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x05, 0x00, 0xE8, 0x03, 0xFF, 0xFF))
+        runCurrent()
+        assertEquals(listOf(BleUuids.PMD_CONTROL_POINT, BleUuids.HRS_MEASUREMENT, BleUuids.PMD_DATA), heartTraced)
+    }
 }
