@@ -203,9 +203,16 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
         return planTarget(step, index, at)?.let { withBias(it) }
     }
 
+    /**
+     * Soll des Schritts nach [elapsedS] Sekunden. Rampen laufen so, dass die erste Sekunde den Anfangs- und die
+     * letzte Sekunde den Endwert bekommt (250 → 150 W über 120 s: erste Sekunde 250, letzte 150, Mittel 200);
+     * vorher endete die Rampe eine Stufe vor dem Ziel (Befund N2).
+     */
     private fun planTarget(step: WorkoutStep, index: Int, elapsedS: Double): Double? {
         if (step.openEnded && manualTargetW != null) return manualTargetW
-        return step.targetW(elapsedS, ftpW, stepDurationS(index))
+        val duration = stepDurationS(index)
+        val at = if (step.isRamp && duration > 1) elapsedS * duration / (duration - 1) else elapsedS
+        return step.targetW(at, ftpW, duration)
     }
 
     private fun withBias(planW: Double): Double = max(0.0, planW * (1.0 + biasPercent / 100.0) + biasWatts)

@@ -26,7 +26,8 @@ class RobustDfaReferenceTest {
 
     private fun reasonCodes(reasons: List<QualityReason>) = reasons.map {
         when (it) {
-            QualityReason.TooManyExcluded -> "zu viele Artefakte/ausgeschlossene Schläge"
+            // Der Prototyp unterscheidet die beiden Fälle nicht (Befund M5: nur der Grundtext der App ist genauer)
+            QualityReason.TooManyExcluded, QualityReason.TooFewBeats -> "zu viele Artefakte/ausgeschlossene Schläge"
             QualityReason.ArtifactsElevated -> "Artefaktanteil erhöht"
             is QualityReason.RhythmDominates -> "Atemrhythmus dominiert (~${it.roundedBeats} Schläge/Zyklus)"
             QualityReason.NonlinearFit -> "log-log-Verlauf nicht linear"

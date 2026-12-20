@@ -29,7 +29,11 @@ class RollingMean(private val size: Int) {
  * Intensity Factor, TSS und Arbeit.
  *
  * Normalized Power nach Coggan: gleitender 30-s-Mittelwert, vierte Potenz, Mittel, vierte Wurzel.
- * Vor Ablauf der ersten 30 s gibt es keinen Wert.
+ * Vor Ablauf der ersten 30 Sekunden mit Leistungswert gibt es keinen Wert.
+ *
+ * Sekunden ohne Leistungswert (Trainer meldet nichts) gehen nicht ein: Ein fehlender Messwert ist keine
+ * Leistung von 0 W (Befund M1). Gemeldete 0 W (Rollen, Tretpause) zählen dagegen mit. Durchschnitt, NP und
+ * TSS beziehen sich damit auf die Sekunden mit Messwert ([seconds]); die Arbeit ist davon nicht berührt.
  */
 class PowerMetrics(var ftpW: Int) {
     private val window = RollingMean(30)
@@ -37,14 +41,16 @@ class PowerMetrics(var ftpW: Int) {
     private var fourthPowerCount = 0
     private var powerSum = 0.0
 
+    /** Sekunden mit Leistungswert */
     var seconds: Int = 0
         private set
     var maxPowerW: Double = 0.0
         private set
 
-    /** Nimmt die Leistung einer Sekunde auf; fehlende Werte zählen als 0 W. */
+    /** Nimmt die Leistung einer Sekunde auf; `null` oder nicht endlich = kein Messwert, Sekunde zählt nicht. */
     fun add(powerW: Double?) {
-        val p = if (powerW != null && powerW.isFinite() && powerW > 0.0) powerW else 0.0
+        if (powerW == null || !powerW.isFinite()) return
+        val p = powerW.coerceAtLeast(0.0)
         seconds++
         powerSum += p
         if (p > maxPowerW) maxPowerW = p
@@ -63,13 +69,21 @@ class PowerMetrics(var ftpW: Int) {
     val intensityFactor: Double?
         get() = normalizedPowerW?.takeIf { ftpW > 0 }?.let { it / ftpW }
 
+    /** die einzige TSS-Formel der App: Live-Anzeige, Abschnitte, Sitzung und FIT nutzen sie (Befund N7) */
     val tss: Double?
         get() {
             val np = normalizedPowerW ?: return null
-            if (ftpW <= 0) return null
-            val intensity = np / ftpW
-            return seconds * np * intensity / (ftpW * 3600.0) * 100.0
+            return trainingStress(seconds, np, ftpW)
         }
+
+    companion object {
+        /** TSS nach Coggan: Dauer · NP · IF / (FTP · 3600) · 100; `null` ohne FTP */
+        fun trainingStress(seconds: Int, normalizedPowerW: Double, ftpW: Int): Double? {
+            if (ftpW <= 0) return null
+            val intensity = normalizedPowerW / ftpW
+            return seconds * normalizedPowerW * intensity / (ftpW * 3600.0) * 100.0
+        }
+    }
 
     val workKj: Double get() = powerSum / 1000.0
 }

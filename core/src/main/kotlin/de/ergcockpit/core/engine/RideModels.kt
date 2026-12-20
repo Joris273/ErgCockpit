@@ -61,6 +61,8 @@ data class RangeStats(
     val avgRespiration: Double?,
     val workKj: Double,
     val throttledSeconds: Int,
+    /** TSS aus [PowerMetrics] (Sekunden mit Leistungswert); `null` ohne FTP oder NP */
+    val tss: Double? = null,
 ) {
     val elapsedS: Double get() = (endMs - startMs) / 1000.0
 }
@@ -104,6 +106,7 @@ object RideSummary {
             avgRespiration = respiration.takeIf { it.isNotEmpty() }?.average(),
             workKj = metrics.workKj,
             throttledSeconds = range.count { it.reductionW > 0 },
+            tss = metrics.tss,
         )
     }
 

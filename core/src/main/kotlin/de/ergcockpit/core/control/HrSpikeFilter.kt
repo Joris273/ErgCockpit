@@ -62,8 +62,9 @@ class HrSpikeFilter(
         if (history.isEmpty()) return take(value)
 
         val reference = median(history)
-        // Nach einer Lücke darf der Wert weiter gewandert sein (bis ca. 3 bpm je Sekunde).
-        val gapAllowance = 3.0 * (secondsSinceAccepted - 1).coerceIn(0, 10)
+        // Nach einer Lücke darf der Wert weiter gewandert sein (bis ca. 3 bpm je fehlender Sekunde; die normale
+        // Sekunde deckt maxJumpBpm ab). Früher fehlte eine Sekunde Zulage (Befund N7).
+        val gapAllowance = 3.0 * secondsSinceAccepted.coerceIn(0, 10)
         val allowed = (if (rrSuspect) maxJumpBpm / 2.0 else maxJumpBpm) + gapAllowance
         if (abs(value - reference) <= allowed) return take(value)
         return reject(value)

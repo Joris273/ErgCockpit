@@ -100,6 +100,15 @@ sealed class QualityReason {
         override fun shortText() = "zu viele Artefakte"
     }
 
+    /**
+     * Nicht im Prototyp (der hier [TooManyExcluded] nennt): Das Fenster ist sauber, hat aber zu wenige Schläge für
+     * [RobustDfaConfig.minBoxes] Boxen der größten Länge, also HF unter etwa 64 /min.
+     */
+    data object TooFewBeats : QualityReason() {
+        override fun text() = "zu wenige Schläge im Fenster (HF zu niedrig)"
+        override fun shortText() = "HF zu niedrig"
+    }
+
     data object ArtifactsElevated : QualityReason() {
         override fun text() = "Artefaktanteil erhöht"
         override fun shortText() = "Artefakte erhöht"

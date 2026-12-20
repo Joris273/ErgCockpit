@@ -447,7 +447,10 @@ object RobustDfa {
         var quality = Alpha1Quality.GOOD
         if (artPct > cfg.maxArtifactPct || exPct > cfg.maxExcludedPct || fit.alpha1.isNaN()) {
             quality = Alpha1Quality.INVALID
-            reasons += QualityReason.TooManyExcluded
+            // Ohne Ausschlüsse fehlt der Wert, weil das Fenster zu wenige Schläge für die größte Box hat
+            // (unter etwa 64 /min). Der Prototyp nennt auch dann „zu viele Artefakte“; Bewertung und Wert bleiben
+            // gleich, nur der Grund stimmt (Befund M5).
+            reasons += if (exPct == 0.0 && fit.alpha1.isNaN()) QualityReason.TooFewBeats else QualityReason.TooManyExcluded
         } else {
             if (artPct > cfg.warnArtifactPct) {
                 quality = Alpha1Quality.LIMITED

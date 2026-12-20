@@ -70,7 +70,36 @@ data class EngineConfig(
     val hrPlusRestInRecovery: Boolean = false,
     /** so lange zeigt das Cockpit die letzte gültige Atemfrequenz, danach „–“ (nur Anzeige, FIT unverändert) */
     val respirationHoldSeconds: Double = 15.0,
+    val limits: SafetyLimits = SafetyLimits(),
 )
+
+/**
+ * Sicherheits- und Plausibilitätsgrenzen an einer Stelle (Befunde H2, M4, M10).
+ *
+ * @param maxTargetW höchstes ERG-Soll, das je an den Trainer geht, unabhängig von der FTP
+ * @param maxTargetFtpFraction höchstes ERG-Soll als Vielfaches der FTP (3,0 = 300 %); die kleinere Grenze gilt
+ * @param maxPowerW Leistungswerte des Trainers darüber gelten als Messfehler (fehlender Wert)
+ * @param maxCadenceRpm Trittfrequenz darüber gilt als Messfehler
+ * @param maxSpeedKmh Geschwindigkeit des Trainers darüber gilt als Messfehler
+ */
+data class SafetyLimits(
+    val maxTargetW: Int = 1500,
+    val maxTargetFtpFraction: Double = 3.0,
+    val maxPowerW: Int = 3000,
+    val maxCadenceRpm: Double = 250.0,
+    val maxSpeedKmh: Double = 120.0,
+) {
+    /** Obergrenze des ERG-Solls für die gegebene FTP */
+    fun targetCapW(ftpW: Int): Int =
+        if (ftpW > 0) minOf(maxTargetW, (maxTargetFtpFraction * ftpW).toInt()) else maxTargetW
+
+    /** Trainerwerte außerhalb der Grenzen oder nicht endlich werden zu „kein Wert“. */
+    fun sanitize(data: TrainerData): TrainerData = data.copy(
+        powerW = data.powerW?.takeIf { it in 0..maxPowerW },
+        cadenceRpm = data.cadenceRpm?.takeIf { it.isFinite() && it >= 0.0 && it <= maxCadenceRpm },
+        speedKmh = data.speedKmh?.takeIf { it.isFinite() && it >= 0.0 && it <= maxSpeedKmh },
+    )
+}
 
 /** Richtung eines Lastwechsels zwischen zwei Abschnitten – bestimmt, wie er angekündigt wird. */
 enum class LoadChange {
@@ -170,6 +199,12 @@ sealed interface RideEvent {
     data class SnapshotSaved(val reason: SnapshotReason) : RideEvent
     data class DecouplingHint(val stepName: String, val percent: Double) : RideEvent
     data class LapStarted(val index: Int, val manual: Boolean) : RideEvent
+
+    /** Das Soll lag über der Sicherheitsgrenze und wurde auf [cappedW] begrenzt (einmal je Abschnitt gemeldet). */
+    data class TargetCapped(val requestedW: Int, val cappedW: Int) : RideEvent
+
+    /** Der Trainer meldete unplausible Werte; sie wurden als fehlend behandelt (einmal je Minute gemeldet). */
+    data class ImplausibleTrainerData(val count: Int) : RideEvent
     data object Finished : RideEvent
 }
 
@@ -330,6 +365,13 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     private val alphaHistory = ArrayDeque<Double>()
     private var lastCommandW: Int? = null
     private var secondsSinceCommand = 0
+
+    /** Abschnitt, für den die Sollwertgrenze zuletzt gemeldet wurde */
+    private var cappedStep = -1
+
+    /** Abschnitt, dessen Ansage bzw. Halbzeit schon gemeldet wurde (Befund N6) */
+    private var announcedStep = -1
+    private var halfwayStep = -1
     private var lastReductionW = 0
 
     /** Sollleistung der zuletzt verarbeiteten Sekunde – Bezug für die Richtung eines Lastwechsels */
@@ -354,12 +396,48 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     }
 
     fun onTrainerData(data: TrainerData) {
-        trainer = data
+        val clean = config.limits.sanitize(data)
+        if (clean != data) implausibleTrainerValues++
+        trainer = clean
     }
 
+    /**
+     * Nimmt ein HF-Paket an. Unbrauchbare R-R-Werte (NaN, ≤ 0, ≥ 65 s) fallen schon hier heraus (Befund N4).
+     * Ein Paket, das ein unmittelbar zuvor angekommenes wiederholt (gleiche HF, gleiche Intervalle, kürzer als die
+     * halbe Intervallsumme danach), ist ein Doppel – etwa über eine zweite Verbindung – und wird verworfen
+     * (Befund M7). Ein echtes Folgepaket kann frühestens nach seinen eigenen Intervallen kommen.
+     */
     fun onHeartRate(packet: HeartPacket) {
-        heartPackets.add(packet)
+        val usable = packet.measurement.rrMs.filter { de.ergcockpit.core.dsp.robust.RobustDfa.isUsable(it) }
+        invalidRrValues += packet.measurement.rrMs.size - usable.size
+        val clean = if (usable.size == packet.measurement.rrMs.size) packet
+        else packet.copy(measurement = packet.measurement.copy(rrMs = usable))
+        val previous = lastHeartPacket
+        if (previous != null && clean.measurement.rrMs.isNotEmpty() &&
+            clean.measurement.bpm == previous.measurement.bpm &&
+            clean.measurement.rrMs == previous.measurement.rrMs &&
+            clean.timeMs - previous.timeMs in 0..(clean.measurement.rrMs.sum() / 2).toLong()
+        ) {
+            duplicateHeartPackets++
+            return
+        }
+        lastHeartPacket = clean
+        heartPackets.add(clean)
     }
+
+    /** verworfene doppelte HF-Pakete (Befund M7) */
+    var duplicateHeartPackets: Int = 0
+        private set
+
+    /** verworfene unbrauchbare R-R-Werte (Befund N4) */
+    var invalidRrValues: Int = 0
+        private set
+
+    /** als Messfehler verworfene Trainerpakete (Befund M4) */
+    var implausibleTrainerValues: Int = 0
+        private set
+    private var reportedImplausible = 0
+    private var lastHeartPacket: HeartPacket? = null
 
     fun onEcg(packet: EcgPacket) {
         ecgBuffer.add(packet.frame.samplesUv, packet.timeMs)
@@ -406,7 +484,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         val step = player.snapshot().step
         if (step != null && step.openEnded && step.start != null) {
             val current = player.manualTargetW ?: step.start.watts(config.athlete.ftpW)
-            player.manualTargetW = (current + delta).coerceIn(0.0, 2000.0)
+            player.manualTargetW = (current + delta).coerceIn(0.0, config.limits.targetCapW(config.athlete.ftpW).toDouble())
         } else {
             player.adjustBiasWatts(delta)
         }
@@ -456,6 +534,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             when (event) {
                 is PlayerEvent.StepStarted -> {
                     val step = workout.steps[event.index]
+                    halfwayStep = -1
                     closeStep(event.index)
                     val target = player.snapshot().baseTargetW
                     // Der erste Abschnitt nach dem Start bringt immer Last auf die Beine
@@ -491,7 +570,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         return player.stepDurationS(work) < SHORT_INTERVAL_S || (rest != null && player.stepDurationS(rest) < SHORT_INTERVAL_S)
     }
 
-    private fun watts(index: Int, atEnd: Boolean = false): Int? = player.targetAt(index, atEnd)?.roundToInt()
+    private fun watts(index: Int, atEnd: Boolean = false): Int? = player.targetAt(index, atEnd)?.roundedOrNull()
 
     /** Ziel-Trittfrequenz des nächsten Abschnitts, wenn sie neu ist oder sich um mindestens [CADENCE_CHANGE_RPM] ändert. */
     private fun cadenceChange(current: WorkoutStep, next: WorkoutStep): Int? {
@@ -524,12 +603,17 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         val currentPos = series.positionOf(index)
         val inShortSeries = currentPos != null && isShort(currentPos)
 
-        if (remaining == ANNOUNCE_SECONDS && duration >= ANNOUNCE_MIN_STEP_S &&
-            !(inShortSeries && index != currentPos!!.series.lastIndex)
+        // „erreicht oder unterschritten“ statt exakter Gleichheit, einmal je Abschnitt: Verkürzt man den Abschnitt
+        // über die Ansage hinweg, kommt sie trotzdem (Befund N6); im Einzählen nicht mehr. Wird er danach wieder
+        // verlängert oder neu begonnen, darf sie erneut kommen.
+        if (remaining > ANNOUNCE_SECONDS && announcedStep == index) announcedStep = -1
+        if (remaining <= ANNOUNCE_SECONDS && remaining > WorkoutPlayer.COUNTDOWN_SECONDS && announcedStep != index &&
+            duration >= ANNOUNCE_MIN_STEP_S && !(inShortSeries && index != currentPos!!.series.lastIndex)
         ) {
+            announcedStep = index
             val next = index + 1
             if (next >= workout.steps.size) {
-                pendingEvents += RideEvent.Upcoming(ANNOUNCE_SECONDS, LoadChange.END, null)
+                pendingEvents += RideEvent.Upcoming(remaining, LoadChange.END, null)
             } else {
                 val nextPos = series.positionOf(next)
                 val nextShort = nextPos != null && isShort(nextPos)
@@ -548,13 +632,13 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                     } else null
                     val repPos = nextPos?.takeIf { it.isWork && !nextShort }
                     pendingEvents += RideEvent.Upcoming(
-                        ANNOUNCE_SECONDS,
+                        remaining,
                         LoadChange.between(snap.baseTargetW, snap.nextTargetW),
                         StepPreview(
                             name = nextStep.name,
                             kind = nextStep.kind,
                             durationS = if (nextStep.openEnded) null else player.stepDurationS(next),
-                            startW = snap.nextTargetW?.roundToInt(),
+                            startW = snap.nextTargetW?.roundedOrNull(),
                             endW = watts(next, atEnd = true),
                             rep = repPos?.number,
                             reps = repPos?.series?.reps,
@@ -570,7 +654,10 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         // Intervalle zählt immer als hart (z. B. 3 × 4 min Kraftausdauer bei 84 % FTP)
         val hard = step.kind == StepKind.WORK || currentPos?.isWork == true ||
             (snap.baseTargetW ?: 0.0) >= HARD_FRACTION * player.ftpW
-        if (!inShortSeries && hard && duration >= HALFWAY_MIN_STEP_S && snap.elapsedInStepS == duration / 2) {
+        if (!inShortSeries && hard && duration >= HALFWAY_MIN_STEP_S && halfwayStep != index &&
+            snap.elapsedInStepS >= duration / 2 && remaining > ANNOUNCE_SECONDS
+        ) {
+            halfwayStep = index
             pendingEvents += RideEvent.Halfway(remaining)
         }
     }
@@ -641,7 +728,9 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         val filtered = hrFilter.accept(rawBpm, rrSuspect = artifacts > 0)
         // Angezeigt und aufgezeichnet wird der plausibilisierte Wert: ein Störimpuls soll weder die
         // Kurve noch die Maximal-HF der Aktivität verfälschen. Die R-R-Reihe bleibt davon unberührt.
-        val shownBpm = filtered.bpm?.roundToInt()
+        // Ohne frische Gurtdaten kein Wert: Der Filter hält für die Regelung noch einige Sekunden, die Anzeige
+        // stand dadurch bis zu 12 s nach dem Ausfall (Befund M6).
+        val shownBpm = filtered.bpm?.takeIf { heartFresh }?.roundToInt()
         val trainerNow = trainer?.takeIf { nowMs - it.timeMs <= STALE_MS }
         if (artifacts > 0) {
             filteredAgo = 0
@@ -685,8 +774,10 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         }
         val motionRate = accRespirationRate?.takeIf { accFresh }
         val respirationFromMotion = motionRate != null
-        val respirationNow = motionRate ?: hrvNow?.respirationRate
-        val respirationDisplay = respirationShown.update(respirationNow, nowMs)
+        val respirationNow = motionRate ?: hrvNow?.respirationRate?.takeIf { heartFresh }
+        // Haltezeit ab der letzten Messung, auf der der Wert beruht (Befund M6: vorher 21 s statt 15 s)
+        val measuredAt = if (respirationFromMotion) accRespiration.lastDataMs else lastHeartMs
+        val respirationDisplay = respirationShown.update(respirationNow, nowMs, measuredAt)
 
         // 4. Sekundenwert aufzeichnen und Workout fortschreiben
         val before = player.snapshot()
@@ -712,7 +803,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                 speedMs = speedModel.speed,
                 distanceM = speedModel.distance,
                 targetW = lastCommandW,
-                baseTargetW = before.baseTargetW?.roundToInt(),
+                baseTargetW = before.baseTargetW?.roundedOrNull(),
                 reductionW = lastReductionW,
                 // α1 und Qualität trägt [assignFinals] nach, sobald das Fenster final ist
                 respiration = respirationNow,
@@ -729,7 +820,10 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         // 5. Regelung: HR+ und DFA-Wächter wirken auf das Soll der kommenden Sekunde
         val now = player.snapshot()
         val step = now.step
-        val base = now.baseTargetW.takeIf { player.status == PlayerStatus.RUNNING }
+        // Ein nicht endliches Soll (z. B. NaN aus einer Workout-Datei) gilt als „kein ERG-Ziel“ statt den Takt mit
+        // einer Ausnahme abzubrechen (Befund H3)
+        val base = now.baseTargetW?.takeIf { player.status == PlayerStatus.RUNNING && it.isFinite() }
+        val capW = config.limits.targetCapW(config.athlete.ftpW)
         previousTargetW = now.baseTargetW
         // Grenze des Abschnitts: HF-Vorgabe des Schritts, sonst Zonen-Automatik, sonst feste Grenze
         val choice = resolveHrLimit(step, now.baseTargetW)
@@ -767,7 +861,13 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                 dfaState = dfaOut.state
                 dfaReduction = dfaOut.reductionW
                 val target = softStart.apply(base - hrReduction - dfaReduction)
-                val rounded = target.roundToInt().coerceAtLeast(0)
+                val wanted = if (target.isFinite()) target.roundToInt().coerceAtLeast(0) else 0
+                // Sicherheitsgrenze (Befund H2): nie mehr als SafetyLimits an den Trainer
+                val rounded = min(wanted, capW)
+                if (wanted > capW && cappedStep != now.stepIndex) {
+                    cappedStep = now.stepIndex
+                    pendingEvents += RideEvent.TargetCapped(wanted, capW)
+                }
                 secondsSinceCommand++
                 // Senden bei Änderung, sonst alle zehn Sekunden zur Auffrischung
                 if (rounded != lastCommandW || secondsSinceCommand >= COMMAND_REFRESH_SECONDS) {
@@ -778,6 +878,14 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             } else {
                 lastCommandW = null
             }
+        } else if (player.status == PlayerStatus.PAUSED) {
+            // In der Pause gibt der Controller den Trainer frei (Befund M9); nach dem Fortsetzen geht das Soll sofort
+            // wieder hinaus, auch wenn es sich nicht geändert hat.
+            lastCommandW = null
+        }
+        if (implausibleTrainerValues > reportedImplausible && tickCount % IMPLAUSIBLE_REPORT_SECONDS == 0) {
+            pendingEvents += RideEvent.ImplausibleTrainerData(implausibleTrainerValues - reportedImplausible)
+            reportedImplausible = implausibleTrainerValues
         }
         val totalReduction = (hrReduction + dfaReduction).roundToInt()
         if (totalReduction != lastReductionW) {
@@ -807,8 +915,13 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             smoothedHr = smoothed ?: filtered.bpm,
             powerZone = livePower?.let { athlete.powerZone(it.toDouble()) },
             hrZone = shownBpm?.let { athlete.hrZone(it.toDouble()) },
-            targetW = lastCommandW,
-            baseTargetW = now.baseTargetW?.roundToInt(),
+            // in der Pause das Soll, das nach dem Fortsetzen gilt (auch nach „Nächster“ in der Pause, Befund M9)
+            targetW = if (player.status == PlayerStatus.PAUSED) {
+                now.baseTargetW?.roundedOrNull()?.let { min(it, capW) }
+            } else {
+                lastCommandW
+            },
+            baseTargetW = now.baseTargetW?.roundedOrNull(),
             hrReductionW = hrReduction.roundToInt(),
             dfaReductionW = dfaReduction.roundToInt(),
             hrPlusEnabled = config.hrPlusEnabled,
@@ -983,7 +1096,12 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         /** unter dieser Leistung bzw. diesem Anteil des gesendeten Solls gilt: es wird nicht getreten */
         const val PEDALING_MIN_W = 30.0
         const val PEDALING_MIN_FRACTION = 0.5
+        /** unplausible Trainerwerte werden höchstens so oft gemeldet */
+        const val IMPLAUSIBLE_REPORT_SECONDS = 60
         private const val ALPHA_TREND_VALUES = 7 // 30 s bei einem Wert alle 5 s
         private const val ALPHA_TREND_DELTA = 0.03
     }
 }
+
+/** gerundeter Wert oder `null` bei NaN/unendlich (roundToInt würfe dort eine Ausnahme, Befund H3) */
+internal fun Double.roundedOrNull(): Int? = if (isFinite()) roundToInt() else null

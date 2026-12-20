@@ -36,14 +36,33 @@ class MetricsTest {
     }
 
     @Test
-    fun `NP erst nach 30 Sekunden, fehlende Werte zaehlen als null Watt`() {
+    fun `NP erst nach 30 Sekunden mit Messwert, fehlende Werte zaehlen nicht (Befund M1)`() {
         val m = PowerMetrics(ftpW = 200)
         repeat(29) { m.add(200.0) }
         assertNull(m.normalizedPowerW)
         assertNull(m.tss)
         m.add(null)
+        m.add(Double.NaN)
+        assertNull(m.normalizedPowerW)
+        assertEquals(29, m.seconds)
+        assertEquals(200.0, m.avgPowerW!!, 1e-9)
+        m.add(200.0)
         assertNotNull(m.normalizedPowerW)
-        assertEquals(200.0 * 29 / 30, m.avgPowerW!!, 1e-9)
+        // gemeldete 0 W zählen dagegen mit
+        m.add(0.0)
+        assertEquals(200.0 * 30 / 31, m.avgPowerW!!, 1e-9)
+        assertEquals(6.0, m.workKj, 1e-9) // 30 × 200 J; die 0-W-Sekunde zählt, trägt aber keine Arbeit bei
+    }
+
+    @Test
+    fun `Luecke senkt den Schnitt nicht`() {
+        val m = PowerMetrics(ftpW = 250)
+        repeat(270) { m.add(150.0) }
+        repeat(60) { m.add(null) }
+        repeat(270) { m.add(150.0) }
+        assertEquals(150.0, m.avgPowerW!!, 1e-9)
+        assertEquals(150.0, m.normalizedPowerW!!, 1e-9)
+        assertEquals(PowerMetrics.trainingStress(540, 150.0, 250)!!, m.tss!!, 1e-9)
     }
 
     @Test

@@ -20,6 +20,8 @@ import kotlin.random.Random
  */
 class RobustDfaStreamTest {
 
+    private val liveReport = ArrayList<String>()
+
     /** Spielt [rr] paketweise ein (1–3 Schläge, Aktualisierung je Paket) und vergleicht mit der Gesamtauswertung. */
     private fun check(name: String, rrRaw: DoubleArray, seed: Int = 1) {
         val rr = rrRaw.filter(RobustDfa::isUsable).map(RobustDfa::quantize).toDoubleArray()
@@ -29,6 +31,7 @@ class RobustDfaStreamTest {
         var wallMs = 0L
         var i = 0
         var finalsBeforeEnd = 0
+        val live = HashMap<Double, Double?>()
         while (i < rr.size) {
             val k = minOf(rr.size - i, 1 + rnd.nextInt(3))
             repeat(k) {
@@ -43,9 +46,15 @@ class RobustDfaStreamTest {
                 val idx = stream.finals.indexOf(w)
                 assertEquals("$name: frühes Fenster ${w.window.tEndS}", batch[idx], w.window)
             }
-            stream.provisional?.let { assertTrue(it.window.reasons.none { r -> r == QualityReason.TransientExcluded }) }
+            stream.provisional?.let { live[it.window.tEndS] = it.window.exportedAlpha1 }
         }
         stream.finish()
+        // Live gegen final (Befund K1): Die vorläufigen Fenster schließen erkannte Einbrüche schon aus
+        val compared = stream.finals.mapNotNull { f -> live[f.window.tEndS]?.let { l -> f.window.exportedAlpha1?.let { l - it } } }
+        val off = compared.count { kotlin.math.abs(it) > LIVE_TOLERANCE }
+        liveReport += "$name: ${compared.size} verglichen, $off über $LIVE_TOLERANCE"
+        println("Live gegen final – ${liveReport.last()}")
+        assertTrue("$name: live weicht ab ($off von ${compared.size})", off <= compared.size * LIVE_MAX_OFF_FRACTION)
         // Markierungen fürs Diagramm gleichen der Gesamtauswertung
         val all = RobustDfa.analyse(rr)
         var w = 0L
@@ -116,6 +125,12 @@ class RobustDfaStreamTest {
     }
 
     companion object {
+        /** so weit darf ein Live-Wert vom finalen Wert desselben Fensters abweichen … */
+        const val LIVE_TOLERANCE = 0.1
+
+        /** … bei höchstens diesem Anteil der Fenster (vorher bis 27 % mit bis zu 0,8 Abweichung) */
+        const val LIVE_MAX_OFF_FRACTION = 0.05
+
         /** Synthetische lange Fahrt: AR(1)-Rauschen, Atmung, langsame Drift, Extraschläge und HF-Einbrüche. */
         fun longRide(n: Int, rnd: Random): DoubleArray {
             val out = DoubleArray(n)

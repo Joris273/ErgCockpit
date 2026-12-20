@@ -9,9 +9,9 @@ data class TimedAlphaWindow(val wallEndMs: Long, val window: AlphaWindow)
 /**
  * Laufende robuste DFA-α1-Auswertung während der Fahrt, zweistufig:
  *
- * - **vorläufig** ([provisional]): für jedes neue Fensterende sofort berechnet, kausal und nur mit
- *   Ausschluss der Artefakte (die Einbruch-Erkennung braucht Schläge nach dem Fensterende). Dient der
- *   Kachel und dem DFA-Wächter.
+ * - **vorläufig** ([provisional]): für jedes neue Fensterende sofort berechnet, kausal, mit Ausschluss der
+ *   Artefakte und der bis jetzt erkannten Einbrüche (am Ende der Reihe noch unvollständig, weil die
+ *   Einbruch-Erkennung Folgeschläge braucht). Dient der Kachel und dem DFA-Wächter.
  * - **final** ([finals]): sobald genügend Folgeschläge da sind, dass sich keine Zwischengröße im Fenster
  *   mehr ändern kann. Dann ist das Fenster bitgleich mit [RobustDfa.analyse] über die ganze Aufzeichnung.
  *
@@ -127,7 +127,10 @@ class RobustDfaStream(val cfg: RobustDfaConfig = RobustDfaConfig(), initialCapac
         while (exists(nextProvisional)) {
             val i = nextProvisional++
             if (i < nextFinal) continue
-            val w = RobustDfa.window(t, rrI, art.marked, null, windowEnd(i), size, cfg) ?: continue
+            // Mit der Einbruchmaske nach aktuellem Stand: Ohne sie lag der Live-Wert nach einem HF-Einbruch zwei
+            // Minuten lang um 0,3–0,8 über dem finalen Wert (Befund K1). Am Ende der Reihe ist die Maske noch
+            // vorläufig; endgültig wird das Fenster erst in [finalize].
+            val w = RobustDfa.window(t, rrI, art.marked, trans.mask, windowEnd(i), size, cfg) ?: continue
             val timed = TimedAlphaWindow(wall[w.lastBeat], w)
             _pending += i to timed
             provisional = timed

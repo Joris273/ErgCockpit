@@ -96,13 +96,12 @@ data class RideExport(
 object FitExporter {
 
     private const val HRV_VALUES_PER_MESSAGE = 5
-    private const val PAUSE_GAP_MS = 1500L
 
     fun write(file: File, ride: RideExport) {
         require(ride.samples.isNotEmpty()) { "Einheit ohne Samples" }
         val samples = ride.samples
         val session = RideSummary.of(samples, ftpW = ride.ftpW)!!
-        val time = FitTimeline(samples, PAUSE_GAP_MS)
+        val time = FitTimeline(samples)
         val encoder = FileEncoder(file, Fit.ProtocolVersion.V2_0)
         try {
             encoder.write(fileId(time.startMs))
@@ -166,7 +165,7 @@ object FitExporter {
             }
 
             for ((i, sample) in samples.withIndex()) {
-                if (i > 0 && sample.timeMs - samples[i - 1].timeMs > PAUSE_GAP_MS) {
+                if (time.pauseBefore(i)) {
                     // Pause: Timer anhalten und zum nächsten Sample wieder starten.
                     encoder.write(timerEvent(time.sample(i - 1), EventType.STOP_ALL))
                     flushMarkers(sample.timeMs - 1000) // Marken aus der Pause zwischen Stopp und Start
@@ -312,11 +311,8 @@ object FitExporter {
         s.maxPowerW?.let { maxPower = it }
         s.normalizedPowerW?.let { np ->
             normalizedPower = np.roundToInt()
-            if (ride.ftpW > 0) {
-                val intensity = np / ride.ftpW
-                intensityFactor = intensity.toFloat()
-                trainingStressScore = (s.timerS * np * intensity / (ride.ftpW * 3600.0) * 100.0).toFloat()
-            }
+            if (ride.ftpW > 0) intensityFactor = (np / ride.ftpW).toFloat()
+            s.tss?.let { trainingStressScore = it.toFloat() }
         }
         if (ride.ftpW > 0) thresholdPower = ride.ftpW
         s.avgHeartRate?.let { avgHeartRate = it.roundToInt().toShort() }

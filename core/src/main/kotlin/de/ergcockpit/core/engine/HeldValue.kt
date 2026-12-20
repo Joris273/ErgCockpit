@@ -10,10 +10,18 @@ class HeldValue(private val holdMs: Long) {
     private var value: Double? = null
     private var atMs = Long.MIN_VALUE
 
-    fun update(current: Double?, nowMs: Long): Double? {
+    /**
+     * @param measuredAtMs Zeit der Messung, auf der [current] beruht (z. B. letzter Herzschlag); die Haltezeit
+     *   läuft ab dort, nicht ab der Berechnung (Befund M6). Standard: [nowMs].
+     */
+    fun update(current: Double?, nowMs: Long, measuredAtMs: Long = nowMs): Double? {
         if (current != null) {
             value = current
-            atMs = nowMs
+            atMs = minOf(measuredAtMs, nowMs)
+            if (nowMs - atMs > holdMs) {
+                value = null
+                return null
+            }
             return current
         }
         val last = value ?: return null

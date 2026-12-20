@@ -214,7 +214,6 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
         val file = ride.session.fitFile?.let(archive::file) ?: archive.newFile(ride.session.startMs, ride.session.workoutName)
         FitExporter.write(file, ride.export())
         val np = stats?.normalizedPowerW
-        val ftp = ride.session.ftpW.toDouble()
         val done = ride.session.copy(
             endMs = ride.samples.last().timeMs,
             status = if (recovered) SessionStatus.RECOVERED else SessionStatus.FINISHED,
@@ -223,7 +222,7 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
             distanceM = ride.samples.last().distanceM,
             avgPowerW = stats?.avgPowerW,
             normalizedPowerW = np,
-            tss = if (np != null && ftp > 0) ride.samples.size * np * (np / ftp) / (ftp * 3600.0) * 100.0 else null,
+            tss = stats?.tss,
             avgHeartRate = stats?.avgHeartRate,
             workKj = stats?.workKj ?: 0.0,
             throttledS = throttledS ?: ride.samples.count { it.reductionW > 0 },

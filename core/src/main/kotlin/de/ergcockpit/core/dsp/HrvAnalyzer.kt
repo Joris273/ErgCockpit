@@ -62,8 +62,11 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
     /**
      * Verarbeitet ein Sensorpaket mit einem oder mehreren R-R-Intervallen.
      *
-     * Die Schlagzeiten werden aus der Intervallfolge fortgeschrieben; weicht die so gezählte Zeit
-     * mehr als zwei Sekunden von der Ankunftszeit ab (Verbindungslücke), wird neu aufgesetzt.
+     * Die Schlagzeiten werden aus der Intervallfolge fortgeschrieben und an die Ankunftszeit gebunden: Der letzte
+     * Schlag eines Pakets liegt nie nach der Ankunft und höchstens [MAX_LAG_MS] davor. Weicht die Summe der
+     * Intervalle von der Telefonuhr ab, wird je Paket nur um den Überstand nachgeführt; früher liefen die Zeiten in
+     * einer Stunde bis 2,5 s weg und sprangen dann (Befund N1). Nach einer Verbindungslücke setzt die Zeit in
+     * einem Schritt neu auf.
      *
      * @param arrivalMs Ankunftszeit des Pakets
      * @param rrMs Intervalle in der Reihenfolge des Pakets
@@ -72,7 +75,12 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
         if (rrMs.isEmpty()) return emptyList()
         val total = rrMs.sum()
         var t = lastBeatTimeMs?.let { it.toDouble() } ?: (arrivalMs - total)
-        if (abs(t + total - arrivalMs) > RESYNC_MS) t = arrivalMs - total
+        val lag = arrivalMs - (t + total)
+        when {
+            lag < 0.0 -> t += lag
+            lag > RESYNC_MS -> t = arrivalMs - total // Verbindungslücke: neu aufsetzen
+            lag > MAX_LAG_MS -> t += lag - MAX_LAG_MS
+        }
         val out = ArrayList<RrBeat>(rrMs.size)
         for (rr in rrMs) {
             t += if (rr.isFinite()) rr else 0.0
@@ -136,6 +144,10 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
     }
 
     private companion object {
+        /** so lange darf der letzte Schlag eines Pakets vor dessen Ankunft liegen (Sendetakt etwa 1 s + Funkweg) */
+        const val MAX_LAG_MS = 1500.0
+
+        /** größerer Rückstand = Verbindungslücke */
         const val RESYNC_MS = 2000.0
     }
 }

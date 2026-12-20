@@ -418,8 +418,10 @@ class FitExporterTest {
         val t0 = startMs + 300
         val times = (1..10).map { t0 + it * 1000L } + (1..5).map { t0 + 30_400 + it * 1000L }
         val samples = times.mapIndexed { i, t -> RideSample(t, i + 1, 100, 100, 90, 8.0, i * 8.0) }
-        val line = FitTimeline(samples, 1500)
+        val line = FitTimeline(samples)
         assertEquals(startMs, line.startMs)
+        assertTrue(line.pauseBefore(10))
+        assertTrue((1 until samples.size).filter { it != 10 }.none { line.pauseBefore(it) })
         assertEquals((1..10).map { startMs + it * 1000L }, (0 until 10).map { line.sample(it) })
         // erstes Sample nach der Pause: Wanduhr 31,4 s nach Start → 31 s
         assertEquals(startMs + 31_000, line.sample(10))
@@ -429,5 +431,29 @@ class FitExporterTest {
         // vor dem ersten Sample → Start, nach dem letzten → Ende
         assertEquals(startMs, line.at(t0 - 5_000))
         assertEquals(line.endMs, line.at(t0 + 99_000))
+    }
+
+    @Test
+    fun `Zeitachse - verspaeteter oder nachgeholter Takt ist keine Pause (Befund M2)`() {
+        val t0 = startMs + 200
+        // ein Takt 600 ms zu spät, danach wieder pünktlich
+        val late = (1..600).map { t0 + it * 1000L + if (it == 300) 600 else 0 }
+        // 2,5 s Verzug, die zwei folgenden Takte holen sofort auf
+        val stall = (1..600).map {
+            when (it) {
+                300 -> t0 + 302_500L
+                301 -> t0 + 302_510L
+                302 -> t0 + 302_520L
+                else -> t0 + it * 1000L
+            }
+        }
+        // Wanduhr springt eine Stunde zurück: keine negative Pause, Achse bleibt steigend
+        val back = (1..600).map { t0 + it * 1000L - if (it > 300) 3_600_000L else 0L }
+        for ((name, times) in listOf("spät" to late, "aufgeholt" to stall, "zurück" to back)) {
+            val samples = times.mapIndexed { i, t -> RideSample(t, i + 1, 100, 100, 90, 8.0, i * 8.0) }
+            val line = FitTimeline(samples)
+            assertTrue(name, (1 until samples.size).none { line.pauseBefore(it) })
+            assertEquals(name, startMs + 600_000, line.endMs)
+        }
     }
 }

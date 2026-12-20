@@ -60,13 +60,28 @@ class WorkoutPlayerTest {
         p.start()
         repeat(30) { p.tick() }
         val s = p.snapshot()
-        assertEquals(120.0, s.planTargetW!!, 1e-9) // 50 → 70 % von 200 W, Hälfte
+        // 50 → 70 % von 200 W über 60 s: erste Sekunde 100 W, letzte 140 W (Befund N2), also 40 W auf 59 Schritte
+        assertEquals(100.0 + 40.0 * 30 / 59, s.planTargetW!!, 1e-9)
         assertEquals(30, s.elapsedInStepS)
         assertEquals(30, s.remainingInStepS)
         assertEquals(30, s.totalElapsedS)
         assertEquals(210, s.totalRemainingS)
         assertEquals("Belastung", s.nextStep!!.name)
         assertEquals(200.0, s.nextTargetW!!, 1e-9)
+    }
+
+    @Test
+    fun `Rampe beginnt beim Anfangs- und endet beim Endwert (Befund N2)`() {
+        val p = WorkoutPlayer(workout(), ftpW = 200)
+        p.start()
+        val values = ArrayList<Double>()
+        repeat(60) {
+            values += p.snapshot().planTargetW!!
+            p.tick()
+        }
+        assertEquals(100.0, values.first(), 1e-9)
+        assertEquals(140.0, values.last(), 1e-9)
+        assertEquals(120.0, values.average(), 1e-9)
     }
 
     @Test
