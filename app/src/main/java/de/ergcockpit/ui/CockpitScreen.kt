@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.mutableIntStateOf
 import de.ergcockpit.core.domain.AthleteProfile
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutStep
@@ -166,7 +167,7 @@ fun CockpitScreen(onMenu: () -> Unit) {
     // Bemerkung zum Abschnitt: erscheint von selbst zu Beginn und kurz vor dem Wechsel; ein Druck auf die
     // Zeitkarte hält sie fest, ein Druck auf die Bemerkung blendet sie für diesen Abschnitt aus.
     var notePinned by remember { mutableStateOf(false) }
-    var noteDismissedAt by remember { mutableStateOf(-1) }
+    var noteDismissedAt by remember { mutableIntStateOf(-1) }
     val note = cockpitNote(current, state, settings, notePinned, noteDismissedAt)
 
     val power = powerView(state)

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.core.graphics.createBitmap
 import de.ergcockpit.core.ecg.EcgSnapshot
 import de.ergcockpit.core.ecg.RPeakDetector
 import java.io.ByteArrayOutputStream
@@ -15,7 +16,7 @@ import kotlin.math.max
  * Auslösestelle. Gedacht zum Weitergeben, deshalb heller Grund wie auf Papier.
  */
 fun ecgPng(snapshot: EcgSnapshot, width: Int = 2000, height: Int = 600): ByteArray {
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width, height)
     val canvas = Canvas(bitmap)
     canvas.drawColor(Color.WHITE)
     val samples = snapshot.samplesUv

@@ -22,6 +22,7 @@ import android.os.ParcelUuid
 import de.ergcockpit.core.link.GattTransport
 import de.ergcockpit.core.protocol.BleUuids
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,7 +90,7 @@ class BleGattTransport(private val context: Context, private val address: String
             complete(Op.READ, status, value)
 
         @Deprecated("vor Android 13")
-        @Suppress("DEPRECATION")
+        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) =
             complete(Op.READ, status, c.value?.copyOf())
 
@@ -102,12 +103,13 @@ class BleGattTransport(private val context: Context, private val address: String
         }
 
         @Deprecated("vor Android 13")
-        @Suppress("DEPRECATION")
+        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
             c.value?.let { incoming.tryEmit(c.uuid to it.copyOf()) }
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class) // getCompleted() nach isCompleted
     override suspend fun open() {
         if (!hasBluetoothPermission(context)) throw IOException("Bluetooth-Berechtigung fehlt")
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw IOException("kein Bluetooth vorhanden")

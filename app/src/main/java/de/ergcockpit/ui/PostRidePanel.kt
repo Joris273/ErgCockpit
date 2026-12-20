@@ -3,7 +3,6 @@ package de.ergcockpit.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.core.net.toUri
 import de.ergcockpit.data.SettingsStore
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -35,7 +35,7 @@ import de.ergcockpit.postride.PostRideCoordinator
 import org.koin.compose.koinInject
 
 private fun openInBrowser(context: Context, address: String) {
-    val url = Uri.parse(address)
+    val url = address.toUri()
     try {
         CustomTabsIntent.Builder().build().launchUrl(context, url)
     } catch (e: ActivityNotFoundException) {

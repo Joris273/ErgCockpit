@@ -57,8 +57,8 @@ class FrozenDateTime(_dt.datetime):
         return cls(2026, 12, 15, 10, 30, 0)
 
 
-_dt.date = FrozenDate
-_dt.datetime = FrozenDateTime
+_dt.date = FrozenDate  # type: ignore[misc]
+_dt.datetime = FrozenDateTime  # type: ignore[misc]
 for _mod in (export_support, intervals_api, training_plan, analysis):
     if hasattr(_mod, "date"):
         _mod.date = FrozenDate
@@ -67,7 +67,7 @@ for _mod in (export_support, intervals_api, training_plan, analysis):
 
 # ---------------------------------------------------------------- Wartezeiten
 
-WAITS_MS = []
+WAITS_MS: list[int] = []
 
 
 def _record_sleep(seconds):

@@ -222,6 +222,7 @@ fun buildEfficiencyTrend(activities: List<Map<String, Any?>>?): LinkedHashMap<St
                 .sortedBy { -absOf(it[0]) }
             val values = usable.map { it[0] }
 
+            @Suppress("UNCHECKED_CAST")
             val byMonth = trend.getOrPut(month) { LinkedHashMap<String, Any?>() } as MutableMap<String, Any?>
             byMonth[sport] = linkedMapOf<String, Any?>(
                 "sessions" to sessions.size.toLong(),

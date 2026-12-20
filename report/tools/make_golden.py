@@ -46,8 +46,8 @@ import _strptime  # noqa: F401,E402
 
 _fake_dt = types.ModuleType("datetime")
 _fake_dt.__dict__.update({k: v for k, v in vars(_real_datetime).items() if not k.startswith("__")})
-_fake_dt.datetime = _FrozenDateTime
-_fake_dt.date = _FrozenDate
+_fake_dt.datetime = _FrozenDateTime  # type: ignore[attr-defined]
+_fake_dt.date = _FrozenDate  # type: ignore[attr-defined]
 sys.modules["datetime"] = _fake_dt
 
 import intervals_analysis as ia  # noqa: E402

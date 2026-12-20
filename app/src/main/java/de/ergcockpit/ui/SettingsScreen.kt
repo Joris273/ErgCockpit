@@ -2,7 +2,6 @@ package de.ergcockpit.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -55,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.net.toUri
 import de.ergcockpit.BuildConfig
 import de.ergcockpit.data.AppSettings
 import de.ergcockpit.data.LocalFitBackup
@@ -152,7 +152,7 @@ fun SettingsScreen(notify: (String) -> Unit) {
                         s, layout.narrow, half, hasStravaSecret, stravaConnected, secrets, ::update,
                         onConnect = {
                             try {
-                                val url = Uri.parse(cloud.stravaLoginUrl())
+                                val url = cloud.stravaLoginUrl().toUri()
                                 try {
                                     CustomTabsIntent.Builder().build().launchUrl(context, url)
                                 } catch (e: ActivityNotFoundException) {
@@ -323,6 +323,8 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -
 
 // ---------- Untermenüs ----------
 
+// half = Breite der Eingabefelder, nicht der Rahmen des Panels
+@Suppress("ModifierParameter")
 @Composable
 private fun AthletePanel(s: AppSettings, narrow: Boolean, half: Modifier, update: ((AppSettings) -> AppSettings) -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
@@ -359,6 +361,8 @@ private fun AthletePanel(s: AppSettings, narrow: Boolean, half: Modifier, update
     }
 }
 
+// half = Breite der Eingabefelder, nicht der Rahmen des Panels
+@Suppress("ModifierParameter")
 @Composable
 private fun IntervalsPanel(
     s: AppSettings,
@@ -401,6 +405,8 @@ private fun IntervalsPanel(
     }
 }
 
+// half = Breite der Eingabefelder, nicht der Rahmen des Panels
+@Suppress("ModifierParameter")
 @Composable
 private fun StravaPanel(
     s: AppSettings,
@@ -456,6 +462,8 @@ private fun StravaPanel(
     }
 }
 
+// half = Breite der Eingabefelder, nicht der Rahmen des Panels
+@Suppress("ModifierParameter")
 @Composable
 private fun HrTuningPanel(s: AppSettings, narrow: Boolean, half: Modifier, update: ((AppSettings) -> AppSettings) -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
@@ -484,6 +492,8 @@ private fun HrTuningPanel(s: AppSettings, narrow: Boolean, half: Modifier, updat
     }
 }
 
+// half = Breite der Eingabefelder, nicht der Rahmen des Panels
+@Suppress("ModifierParameter")
 @Composable
 private fun DfaPanel(s: AppSettings, narrow: Boolean, half: Modifier, update: ((AppSettings) -> AppSettings) -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
@@ -501,6 +511,8 @@ private fun DfaPanel(s: AppSettings, narrow: Boolean, half: Modifier, update: ((
     }
 }
 
+// half = Breite der Eingabefelder, nicht der Rahmen des Panels
+@Suppress("ModifierParameter")
 @Composable
 private fun PhysicsPanel(s: AppSettings, narrow: Boolean, half: Modifier, update: ((AppSettings) -> AppSettings) -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
@@ -573,12 +585,12 @@ private fun SystemPanels(batteryExempt: Boolean, recording: Boolean, narrow: Boo
             if (!batteryExempt) {
                 FilledTonalButton(onClick = {
                     @Suppress("BatteryLife")
-                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
                     runCatching { context.startActivity(intent) }
                 }) { Text("Von Akku-Optimierung ausnehmen") }
             }
             OutlinedButton(onClick = {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
             }) { Text("App-Einstellungen des Systems") }
         }
         Hint("HyperOS: zusätzlich in den App-Einstellungen „Autostart“ erlauben und den Energiesparmodus der App auf „Keine Beschränkungen“ stellen.")

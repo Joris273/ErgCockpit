@@ -566,6 +566,7 @@ fun buildFinalJson(
             row
         }
     }
+    @Suppress("UNCHECKED_CAST")
     return tuplesToLists(pruneEmptyAndNulls(final)) as LinkedHashMap<String, Any?>
 }
 

@@ -67,8 +67,8 @@ def render(size: int, round_mask: bool) -> Image.Image:
     arc(345, 390, LIMIT)
 
     draw.line([pt(x, y) for x, y in ECG], fill=LINE, width=round(ECG_WIDTH * scale), joint="curve")
-    for x, y in ECG:
-        dot(x, y, ECG_WIDTH, LINE)
+    for ex, ey in ECG:
+        dot(ex, ey, ECG_WIDTH, LINE)
 
     # Maske: abgerundetes Quadrat oder Kreis
     mask = Image.new("L", (px, px), 0)

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.net.toUri
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutSource
 import de.ergcockpit.core.workout.RampTestConfig
@@ -239,7 +240,7 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
         if (batteryOptimized) {
             Banner("Akku-Optimierung ist aktiv – das System kann die Aufzeichnung im Hintergrund beenden.", Palette.Warn, "Ausnehmen") {
                 @Suppress("BatteryLife")
-                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
                 runCatching { context.startActivity(intent) }.onFailure {
                     context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 }
