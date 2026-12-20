@@ -95,6 +95,16 @@ class RobustDfaStream(val cfg: RobustDfaConfig = RobustDfaConfig(), initialCapac
         return finalize(Int.MAX_VALUE)
     }
 
+    /**
+     * Einbrüche und Extraschläge nach aktuellem Stand (am Ende noch vorläufig) für die Diagramm-Markierung.
+     * Rechnet die Zwischengrößen nach, falls seit [update] Schläge dazugekommen sind.
+     */
+    fun marks(): AlphaMarks {
+        if (size == 0) return AlphaMarks.EMPTY
+        refresh()
+        return AlphaMarks.of(art.marked, trans.mask, wall, rr, size)
+    }
+
     // ------------------------------------------------------------------ intern
 
     private fun refresh() {

@@ -4,11 +4,17 @@ import android.content.Context
 import android.os.SystemClock
 import de.ergcockpit.core.control.HrLimitSource
 import de.ergcockpit.core.domain.Workout
+import de.ergcockpit.core.dsp.robust.AlphaMarks
+import de.ergcockpit.core.dsp.robust.RobustDfaConfig
+import de.ergcockpit.core.dsp.robust.TimedAlphaWindow
 import de.ergcockpit.core.engine.LoadChange
+import de.ergcockpit.core.engine.MarkerKind
 import de.ergcockpit.core.engine.RideEngine
 import de.ergcockpit.core.engine.RideEvent
+import de.ergcockpit.core.engine.RideMarker
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideState
+import de.ergcockpit.core.engine.WindowLookup
 import de.ergcockpit.core.sound.Announcements
 import de.ergcockpit.core.sound.CueSounds
 import de.ergcockpit.core.sound.Note
@@ -36,20 +42,41 @@ import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.max
 
-/** Verlauf der Fahrt für das Cockpit-Diagramm, auf wenige hundert Punkte verdichtet. Fehlende Werte sind NaN. */
+/**
+ * Was das α1-Diagramm über der finalen Linie zeigt: den vorläufigen Ausläufer, ausgeschlossene Einbrüche und
+ * Extraschläge sowie die Ereignismarken – alle in Wanduhrzeit, [ChartData.of] legt sie auf die Fahrsekunden.
+ */
+class AlphaOverlay(
+    val pending: List<TimedAlphaWindow> = emptyList(),
+    val marks: AlphaMarks = AlphaMarks.EMPTY,
+    val markers: List<RideMarker> = emptyList(),
+    val cfg: RobustDfaConfig = RobustDfaConfig(),
+)
+
+/**
+ * Verlauf der Fahrt für die Diagramme, auf wenige hundert Punkte verdichtet. Fehlende Werte sind NaN.
+ * Die Zeitachse zählt Fahrsekunden (Pausen fallen heraus); [alpha1] ist der finale Wert, [alpha1Provisional]
+ * der noch nicht finale Rest am Ende.
+ */
 class ChartData(
     val seconds: IntArray,
     val power: FloatArray,
     val heartRate: FloatArray,
     val target: FloatArray,
     val alpha1: FloatArray,
+    val alpha1Provisional: FloatArray = FloatArray(seconds.size) { Float.NaN },
+    /** ausgeschlossene HF-Einbrüche in Fahrsekunden */
+    val transients: List<ClosedFloatingPointRange<Float>> = emptyList(),
+    /** Extraschläge/Artefakte in Fahrsekunden */
+    val extraBeats: FloatArray = FloatArray(0),
+    val markers: List<Pair<Float, MarkerKind>> = emptyList(),
 ) {
     val size: Int get() = seconds.size
 
     companion object {
         val EMPTY = ChartData(IntArray(0), FloatArray(0), FloatArray(0), FloatArray(0), FloatArray(0))
 
-        fun of(samples: List<RideSample>, maxPoints: Int = 480): ChartData {
+        fun of(samples: List<RideSample>, overlay: AlphaOverlay? = null, maxPoints: Int = 480): ChartData {
             if (samples.isEmpty()) return EMPTY
             val bucket = max(1, ceil(samples.size / maxPoints.toDouble()).toInt())
             val n = (samples.size + bucket - 1) / bucket
@@ -58,6 +85,14 @@ class ChartData(
             val hr = FloatArray(n)
             val target = FloatArray(n)
             val alpha = FloatArray(n)
+            val provisional = FloatArray(n) { Float.NaN }
+            // vorläufige Werte nur für Samples, denen noch kein finales Fenster zugeordnet ist
+            val tail = DoubleArray(samples.size) { Double.NaN }
+            if (overlay != null && overlay.pending.isNotEmpty()) {
+                val firstOpen = samples.indexOfLast { it.alpha1Quality != null } + 1
+                val lookup = WindowLookup(overlay.pending, overlay.cfg)
+                for (k in firstOpen until samples.size) lookup.at(samples[k].timeMs)?.exportedAlpha1?.let { tail[k] = it }
+            }
             for (i in 0 until n) {
                 val from = i * bucket
                 val to = minOf(samples.size, from + bucket)
@@ -66,8 +101,37 @@ class ChartData(
                 hr[i] = mean(samples, from, to) { it.heartRate?.toDouble() }
                 target[i] = mean(samples, from, to) { it.targetW?.toDouble() }
                 alpha[i] = mean(samples, from, to) { it.alpha1 }
+                var sum = 0.0
+                var count = 0
+                for (k in from until to) if (!tail[k].isNaN()) { sum += tail[k]; count++ }
+                if (count > 0) provisional[i] = (sum / count).toFloat()
             }
-            return ChartData(seconds, power, hr, target, alpha)
+            if (overlay == null) return ChartData(seconds, power, hr, target, alpha, provisional)
+            val times = LongArray(samples.size) { samples[it].timeMs }
+            fun second(ms: Long) = rideSecond(times, ms)
+            return ChartData(
+                seconds, power, hr, target, alpha, provisional,
+                transients = overlay.marks.transients.map { second(it.first)..second(it.last) },
+                extraBeats = FloatArray(overlay.marks.extraBeats.size) { second(overlay.marks.extraBeats[it]) },
+                markers = overlay.markers.map { second(it.timeMs) to it.kind },
+            )
+        }
+
+        /**
+         * Fahrsekunde (0 … Zahl der Samples) zu einer Wanduhrzeit: Sample k deckt die Sekunde vor seinem
+         * Zeitstempel ab, also die Fahrsekunden k … k + 1. Zeiten in einer Pause landen am Pausenbeginn.
+         */
+        fun rideSecond(times: LongArray, ms: Long): Float {
+            if (times.isEmpty()) return 0f
+            var a = 0
+            var b = times.size
+            while (a < b) {
+                val m = (a + b) ushr 1
+                if (times[m] < ms) a = m + 1 else b = m
+            }
+            if (a >= times.size) return times.size.toFloat()
+            val into = ((times[a] - ms) / 1000f).coerceIn(0f, 1f)
+            return a + 1 - into
         }
 
         private inline fun mean(samples: List<RideSample>, from: Int, to: Int, value: (RideSample) -> Double?): Float {
@@ -119,6 +183,7 @@ class RideController(
     private var persistedSamples = 0
     private var persistedBeats = 0
     private var persistedSnapshots = 0
+    private var persistedMarkers = 0
     private var sinceFlush = 0
     private var freeRide = false
     private var rideJob: Job? = null
@@ -258,12 +323,27 @@ class RideController(
             }
 
             if (result.sample != null && ++sinceFlush >= FLUSH_EVERY_S) flush(e)
-            if (++ticks % 2 == 0 || result.newLap != null) chartData.value = ChartData.of(e.samples)
+            if (++ticks % 2 == 0 || result.newLap != null) chartData.value = liveChart(e)
             if (RideEvent.Finished in result.events) {
                 finish(e)
                 return
             }
         }
+    }
+
+    private fun liveChart(e: RideEngine) =
+        ChartData.of(e.samples, AlphaOverlay(e.alphaPending, e.alphaMarks(), e.markers.toList(), e.config.robustDfa))
+
+    /**
+     * Setzt eine Ereignismarke. Für das Metronom genügt [MarkerKind.METRONOME_ON]: die Engine wechselt
+     * selbst zwischen an und aus.
+     */
+    fun mark(kind: MarkerKind) = onEngine { e ->
+        val actual = if (kind == MarkerKind.METRONOME_ON || kind == MarkerKind.METRONOME_OFF) e.metronomeToggle else kind
+        val marker = e.mark(actual, System.currentTimeMillis()) ?: return@onEngine
+        log.info(TAG, "Marke: ${marker.kind.label}")
+        rideState.value = e.currentState()
+        chartData.value = liveChart(e)
     }
 
     private fun onEvent(event: RideEvent) {
@@ -371,10 +451,13 @@ class RideController(
             laps = e.laps.toList(),
             snapshots = e.snapshots.subList(persistedSnapshots, e.snapshots.size).toList(),
             stepIndex = e.currentState().player?.stepIndex ?: 0,
+            firstMarkerIndex = persistedMarkers,
+            markers = e.markers.subList(persistedMarkers, e.markers.size).toList(),
         )
         persistedSamples = e.samples.size
         persistedBeats = e.beats.size
         persistedSnapshots = e.snapshots.size
+        persistedMarkers = e.markers.size
         writes.trySend(WriteJob.Append(id, chunk))
     }
 
@@ -432,6 +515,7 @@ class RideController(
         persistedSamples = 0
         persistedBeats = 0
         persistedSnapshots = 0
+        persistedMarkers = 0
         sinceFlush = 0
         discardOnFinish = false
         e.start()

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.ergcockpit.core.ecg.SnapshotReason
+import de.ergcockpit.core.engine.Alpha1Final
 import de.ergcockpit.core.engine.LapMark
 import de.ergcockpit.core.engine.RangeStats
 import de.ergcockpit.core.engine.RideSample
@@ -66,6 +67,7 @@ import de.ergcockpit.data.db.UploadTarget
 import de.ergcockpit.remote.IntervalsApi
 import de.ergcockpit.remote.StravaApi
 import de.ergcockpit.remote.UploadCoordinator
+import de.ergcockpit.ride.AlphaOverlay
 import de.ergcockpit.ride.ChartData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,7 +82,9 @@ private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.GERMANY
 
 /** Aufbereitete Fahrt für die Analyse; wird einmal je Sitzung im Hintergrund berechnet. */
 private class Analysis(val ride: StoredRide) {
-    val chart: ChartData = ChartData.of(ride.samples, maxPoints = 720)
+    /** Einbrüche und Extraschläge aus derselben Vollrechnung wie die α1-Werte der Fahrt */
+    private val alphaMarks = Alpha1Final.analysis(ride.beats, ride.samples).marks
+    val chart: ChartData = ChartData.of(ride.samples, AlphaOverlay(marks = alphaMarks, markers = ride.markers), maxPoints = 720)
     val total: RangeStats? = RideSummary.of(ride.samples, ftpW = ride.session.ftpW)
     val laps: List<Pair<LapMark, RangeStats>> = RideSummary.laps(ride.samples, ride.laps, ride.session.ftpW)
     val dfaPoints: List<DfaPoint> = dfaPoints(ride.samples)
@@ -304,7 +308,6 @@ private fun SessionDetail(
                     Series(a.chart.target, Palette.Target, 0f, a.maxPower * 1.05f + 1f, 1.2f),
                     Series(a.chart.power, Palette.Power, 0f, a.maxPower * 1.05f + 1f),
                     Series(a.chart.heartRate, Palette.HeartRate, 50f, a.maxHr + 5f),
-                    Series(a.chart.alpha1, Palette.Alpha, 0f, 1.6f),
                 ),
                 Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Background),
                 highlight,
@@ -313,7 +316,19 @@ private fun SessionDetail(
                 Legend("Soll", Palette.Target)
                 Legend("Leistung", Palette.Power)
                 Legend("Herzfrequenz", Palette.HeartRate)
-                Legend("DFA α1 (0–1,6)", Palette.Alpha)
+            }
+
+            // ---------- DFA α1 ----------
+            AlphaChart(
+                a.chart,
+                Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Background),
+                highlight,
+            )
+            UmbruchReihe(layout.narrow, abstand = 16.dp, zeilenAbstand = 6.dp) {
+                Legend("DFA α1 robust (0,2–1,6; Lücke = ungültig)", Palette.Alpha)
+                Legend("HF-Einbruch ausgeschlossen", Palette.Alpha.copy(alpha = 0.35f))
+                Legend("Extraschlag", Palette.Error)
+                if (a.ride.markers.isNotEmpty()) Legend("Marken (gepunktet): ${a.ride.markers.size}", Palette.Text)
             }
 
             // ---------- Intervalle ----------

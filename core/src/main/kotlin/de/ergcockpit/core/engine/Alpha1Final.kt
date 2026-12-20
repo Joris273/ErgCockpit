@@ -1,6 +1,7 @@
 package de.ergcockpit.core.engine
 
 import de.ergcockpit.core.dsp.RrBeat
+import de.ergcockpit.core.dsp.robust.AlphaMarks
 import de.ergcockpit.core.dsp.robust.AlphaWindow
 import de.ergcockpit.core.dsp.robust.RobustDfa
 import de.ergcockpit.core.dsp.robust.RobustDfaConfig
@@ -19,12 +20,24 @@ object Alpha1Final {
         return beats.sortedBy { it.timeMs }.filter { it.timeMs <= lastMs && RobustDfa.isUsable(it.rrMs) }
     }
 
-    /** Alle Fenster der Fahrt mit der Wanduhrzeit ihres letzten Schlags. */
-    fun windows(beats: List<RrBeat>, samples: List<RideSample>, cfg: RobustDfaConfig = RobustDfaConfig()): List<TimedAlphaWindow> {
+    /** Fenster und Markierungen einer Fahrt. */
+    class Analysis(val windows: List<TimedAlphaWindow>, val marks: AlphaMarks)
+
+    /** Vollständige Auswertung: Fenster mit der Wanduhrzeit ihres letzten Schlags, dazu Einbrüche und Extraschläge. */
+    fun analysis(beats: List<RrBeat>, samples: List<RideSample>, cfg: RobustDfaConfig = RobustDfaConfig()): Analysis {
         val seq = fitBeats(beats, samples)
         val rr = DoubleArray(seq.size) { RobustDfa.quantize(seq[it].rrMs) }
-        return RobustDfa.analyse(rr, cfg).windows.map { TimedAlphaWindow(seq[it.lastBeat].timeMs, it) }
+        val wall = LongArray(seq.size) { seq[it].timeMs }
+        val res = RobustDfa.analyse(rr, cfg)
+        return Analysis(
+            res.windows.map { TimedAlphaWindow(wall[it.lastBeat], it) },
+            AlphaMarks.of(res.artifacts, res.transients, wall, rr),
+        )
     }
+
+    /** Alle Fenster der Fahrt mit der Wanduhrzeit ihres letzten Schlags. */
+    fun windows(beats: List<RrBeat>, samples: List<RideSample>, cfg: RobustDfaConfig = RobustDfaConfig()): List<TimedAlphaWindow> =
+        analysis(beats, samples, cfg).windows
 
     /** Sekundenwerte mit den finalen α1-Werten und ihrer Qualität (ersetzt alle bisherigen). */
     fun apply(samples: List<RideSample>, beats: List<RrBeat>, cfg: RobustDfaConfig = RobustDfaConfig()): List<RideSample> {

@@ -92,12 +92,17 @@ enum class Alpha1Quality(val code: Int, val label: String) {
 sealed class QualityReason {
     abstract fun text(): String
 
+    /** Kurzform für die Kachel (passt in eine Zeile) */
+    open fun shortText(): String = text()
+
     data object TooManyExcluded : QualityReason() {
         override fun text() = "zu viele Artefakte/ausgeschlossene Schläge"
+        override fun shortText() = "zu viele Artefakte"
     }
 
     data object ArtifactsElevated : QualityReason() {
         override fun text() = "Artefaktanteil erhöht"
+        override fun shortText() = "Artefakte erhöht"
     }
 
     /** @param beatsPerCycle Periode der dominierenden Schwingung in Schlägen */
@@ -107,14 +112,20 @@ sealed class QualityReason {
             get() = java.math.BigDecimal(beatsPerCycle).setScale(1, java.math.RoundingMode.HALF_EVEN).toPlainString()
 
         override fun text() = "Atemrhythmus dominiert (~${roundedBeats.replace('.', ',')} Schläge/Zyklus)"
+        override fun shortText() = "Atemrhythmus ~${roundedBeats.replace('.', ',')}"
     }
 
     data object NonlinearFit : QualityReason() {
         override fun text() = "log-log-Verlauf nicht linear"
+        override fun shortText() = "nicht linear"
     }
 
     /** kein Mangel: zeigt nur an, dass ein HF-Einbruch aus dem Fenster genommen wurde */
     data object TransientExcluded : QualityReason() {
         override fun text() = "Einbruch ausgeschlossen"
+        override fun shortText() = "Einbruch ausgeschl."
     }
+
+    /** `false` nur für reine Hinweise ([TransientExcluded]) */
+    val lowersQuality: Boolean get() = this != TransientExcluded
 }

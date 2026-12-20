@@ -58,6 +58,12 @@ interface RecordingDao {
     @Insert
     suspend fun insertSnapshots(rows: List<EcgSnapshotEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMarkers(rows: List<RideMarkerEntity>)
+
+    @Query("SELECT * FROM ride_marker WHERE sessionId = :sessionId ORDER BY idx")
+    suspend fun markers(sessionId: Long): List<RideMarkerEntity>
+
     @Query("SELECT * FROM sample WHERE sessionId = :sessionId ORDER BY idx")
     suspend fun samples(sessionId: Long): List<SampleEntity>
 
@@ -130,9 +136,9 @@ interface EventLogDao {
     entities = [
         SessionEntity::class, SampleEntity::class, RrEntity::class, ArtifactMarkEntity::class,
         LapEntity::class, EcgSnapshotEntity::class, WorkoutEntity::class, UploadEntity::class,
-        EventLogEntity::class,
+        EventLogEntity::class, RideMarkerEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -177,8 +183,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Version 4: Ereignismarken je Fahrt */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ride_marker` (`sessionId` INTEGER NOT NULL, `idx` INTEGER NOT NULL, " +
+                        "`timeMs` INTEGER NOT NULL, `kind` INTEGER NOT NULL, PRIMARY KEY(`sessionId`, `idx`), " +
+                        "FOREIGN KEY(`sessionId`) REFERENCES `session`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+            }
+        }
+
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "ergcockpit.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
     }
 }

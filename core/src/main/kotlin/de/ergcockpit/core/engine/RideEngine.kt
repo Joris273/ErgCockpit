@@ -19,6 +19,7 @@ import de.ergcockpit.core.dsp.HrvConfig
 import de.ergcockpit.core.dsp.HrvSnapshot
 import de.ergcockpit.core.dsp.RrBeat
 import de.ergcockpit.core.dsp.robust.Alpha1Quality
+import de.ergcockpit.core.dsp.robust.AlphaMarks
 import de.ergcockpit.core.dsp.robust.QualityReason
 import de.ergcockpit.core.dsp.robust.RobustDfaConfig
 import de.ergcockpit.core.dsp.robust.RobustDfaStream
@@ -207,6 +208,10 @@ data class RideState(
     val alpha1Reasons: List<QualityReason> = emptyList(),
     /** −1 fallend, 0 gleich, +1 steigend (gegenüber vor 30 s) */
     val alpha1Trend: Int = 0,
+    /** zuletzt gesetzte Metronom-Marke war „an“ */
+    val metronomeOn: Boolean = false,
+    /** Zahl der gesetzten Ereignismarken */
+    val markerCount: Int = 0,
     /** in den letzten Sekunden wurden Artefakte oder HF-Spikes herausgefiltert */
     val filteredRecently: Boolean = false,
     val respirationRate: Double? = null,
@@ -288,6 +293,11 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     val beats: List<RrBeat> get() = _beats
     val laps: List<LapMark> get() = _laps
     val snapshots: List<EcgSnapshot> get() = _snapshots
+
+    /** Ereignismarken der Fahrt in zeitlicher Folge */
+    val markers: List<RideMarker> get() = _markers
+    private val _markers = ArrayList<RideMarker>()
+    private var metronomeOn = false
 
     val status: PlayerStatus get() = player.status
     val hrPlusThrottledSeconds: Int get() = hrPlus.throttledSeconds
@@ -411,6 +421,32 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     fun markEcg(nowMs: Long) {
         snapshotTrigger.onEvent(nowMs, SnapshotReason.MANUAL, trainer?.powerW, lastBpm)
     }
+
+    /**
+     * Setzt eine Ereignismarke (Seufzer, Atem anhalten, Trinken, Metronom) – nur während der gestarteten Fahrt.
+     * [MarkerKind.METRONOME_ON] und [MarkerKind.METRONOME_OFF] wechseln einander ab: wer „Metronom“ drückt,
+     * bekommt [metronomeToggle].
+     *
+     * @return die gesetzte Marke oder `null`, wenn gerade keine Fahrt läuft
+     */
+    fun mark(kind: MarkerKind, nowMs: Long): RideMarker? {
+        if (player.status != PlayerStatus.RUNNING && player.status != PlayerStatus.PAUSED) return null
+        val marker = RideMarker(nowMs, kind)
+        _markers += marker
+        when (kind) {
+            MarkerKind.METRONOME_ON -> metronomeOn = true
+            MarkerKind.METRONOME_OFF -> metronomeOn = false
+            else -> Unit
+        }
+        state = state.copy(metronomeOn = metronomeOn, markerCount = _markers.size)
+        return marker
+    }
+
+    /** Die passende Metronom-Marke zum aktuellen Stand: an, wenn es aus ist, sonst aus. */
+    val metronomeToggle: MarkerKind get() = if (metronomeOn) MarkerKind.METRONOME_OFF else MarkerKind.METRONOME_ON
+
+    /** Einbrüche und Extraschläge der Fahrt nach aktuellem Stand (für das Diagramm). */
+    fun alphaMarks(): AlphaMarks = dfa.marks()
 
     private fun handle(events: List<PlayerEvent>) {
         for (event in events) {
@@ -781,6 +817,8 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             alpha1Quality = provisional?.quality,
             alpha1Reasons = provisional?.reasons ?: emptyList(),
             alpha1Trend = alphaTrend(),
+            metronomeOn = metronomeOn,
+            markerCount = _markers.size,
             filteredRecently = filteredAgo <= FILTER_NOTICE_SECONDS,
             respirationRate = respirationNow,
             respirationFromMotion = accFresh,

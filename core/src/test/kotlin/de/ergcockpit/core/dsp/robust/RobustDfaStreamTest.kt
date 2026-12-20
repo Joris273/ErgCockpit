@@ -46,6 +46,11 @@ class RobustDfaStreamTest {
             stream.provisional?.let { assertTrue(it.window.reasons.none { r -> r == QualityReason.TransientExcluded }) }
         }
         stream.finish()
+        // Markierungen fürs Diagramm gleichen der Gesamtauswertung
+        val all = RobustDfa.analyse(rr)
+        var w = 0L
+        val wall = LongArray(rr.size) { w += rr[it].toLong(); w }
+        assertEquals("$name: Markierungen", AlphaMarks.of(all.artifacts, all.transients, wall, rr), stream.marks())
         assertEquals("$name: Fensterzahl", batch.size, stream.finals.size)
         for (k in batch.indices) assertEquals("$name: Fenster ${batch[k].tEndS}", batch[k], stream.finals[k].window)
         assertTrue("$name: Strom schließt schon während der Fahrt ab ($finalsBeforeEnd/${batch.size})", finalsBeforeEnd >= batch.size - 60)

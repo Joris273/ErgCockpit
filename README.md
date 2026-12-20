@@ -162,7 +162,11 @@ Keystore auf dem Gerät. Sie stehen weder im Quellcode noch in der Datensicherun
   aus der Rechnung ausgeschlossen statt geglättet; jedes Fenster bekommt eine Qualität (gut / eingeschränkt /
   ungültig) mit Begründung. Die Kachel zeigt live einen vorläufigen Wert, Diagramm und FIT-Datei den finalen
   (rund drei Minuten später, nach der Fahrt vollständig neu gerechnet). Bei „ungültig“ steuert der Wert nichts.
-  Optionaler Guard bei 0,75. Alle Parameter: `core/.../dsp/robust/RobustDfaConfig.kt`. Eine FIT-Datei lässt
+  Optionaler Guard bei 0,75. Die Kachel zeigt die Qualität: Wert in Bandfarbe = gut, gedimmt = eingeschränkt
+  (mit Kurzgrund), „–“ = ungültig. Das Diagramm schattiert ausgeschlossene HF-Einbrüche, markiert Extraschläge
+  rot am oberen Rand und zieht Linien bei 0,75 und 0,5. **Marken:** Taste „Marke“ oder Tasten 1–4 einer
+  Bluetooth-Tastatur: 1 Seufzer, 2 Atem anhalten, 3 Trinken, 4 Metronom an/aus; sie erscheinen gepunktet im
+  Diagramm. Alle Parameter: `core/.../dsp/robust/RobustDfaConfig.kt`. Eine FIT-Datei lässt
   sich mit demselben Code auswerten: `gradlew :core:robustDfa -Pfit=<datei.fit> [-Pcsv=<ausgabe.csv>]`.
 - **Aufzeichnung:** alle 5 s in die lokale Datenbank. Nach einem Absturz bietet die App an, die Sitzung als
   FIT-Datei wiederherzustellen oder zu sichern und am letzten Schritt fortzusetzen.

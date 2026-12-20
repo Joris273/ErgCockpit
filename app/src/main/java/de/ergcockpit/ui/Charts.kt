@@ -28,6 +28,7 @@ import de.ergcockpit.core.domain.AthleteProfile
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.ecg.EcgSnapshot
 import de.ergcockpit.core.ecg.RPeakDetector
+import de.ergcockpit.core.engine.MarkerKind
 import de.ergcockpit.core.metrics.DfaPoint
 import de.ergcockpit.core.metrics.RegressionLine
 import de.ergcockpit.core.metrics.ThresholdRegression
@@ -131,9 +132,48 @@ private fun DrawScope.label(measurer: TextMeasurer, text: String, at: Offset, co
     drawText(layout, topLeft = Offset(x.coerceIn(0f, max(0f, size.width - layout.size.width)), at.y.coerceIn(0f, max(0f, size.height - layout.size.height))))
 }
 
+/** Kurzname einer Ereignismarke für die Beschriftung im Diagramm. */
+fun markerShort(kind: MarkerKind): String = when (kind) {
+    MarkerKind.SIGH -> "Seufzer"
+    MarkerKind.BREATH_HOLD -> "Atem"
+    MarkerKind.DRINK -> "Trinken"
+    MarkerKind.METRONOME_ON -> "Metr. an"
+    MarkerKind.METRONOME_OFF -> "Metr. aus"
+}
+
+/**
+ * Zusätze zur α1-Linie: ausgeschlossene HF-Einbrüche als schwach schattierte Bänder, Extraschläge als rote
+ * Striche am oberen Rand, Hilfslinien bei 0,75 und 0,5 und die Ereignismarken als gepunktete Linien.
+ */
+private fun DrawScope.alphaOverlay(
+    chart: ChartData,
+    x: (Float) -> Float,
+    yAlpha: (Float) -> Float,
+    measurer: TextMeasurer,
+    thresholdLabels: Boolean,
+) {
+    val minWidth = 1.5.dp.toPx()
+    for (r in chart.transients) {
+        val left = x(r.start)
+        drawRect(Palette.Alpha.copy(alpha = 0.14f), Offset(left, 0f), Size(max(x(r.endInclusive) - left, minWidth), size.height))
+    }
+    for ((a, name, c) in listOf(Triple(0.75f, "0,75", Palette.Ok), Triple(0.5f, "0,50", Palette.Warn))) {
+        drawLine(c.copy(alpha = 0.6f), Offset(0f, yAlpha(a)), Offset(size.width, yAlpha(a)), strokeWidth = 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
+        if (thresholdLabels) label(measurer, "α1 $name", Offset(size.width - 4f, yAlpha(a) - 15.dp.toPx()), c, alignRight = true)
+    }
+    val tick = 9.dp.toPx()
+    for (s in chart.extraBeats) drawLine(Palette.Error, Offset(x(s), 0f), Offset(x(s), tick), strokeWidth = 2.dp.toPx())
+    for ((s, kind) in chart.markers) {
+        drawLine(Palette.Text.copy(alpha = 0.75f), Offset(x(s), tick), Offset(x(s), size.height), strokeWidth = 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
+        label(measurer, markerShort(kind), Offset(x(s) + 3f, tick + 2f), Palette.Text)
+    }
+}
+
 /**
  * Hauptdiagramm des Cockpits: links von der Jetzt-Linie der gefahrene Verlauf (Soll, Leistung,
- * Herzfrequenz, DFA a1), rechts davon der Rest des Plans.
+ * Herzfrequenz, DFA a1 – final, am Ende vorläufig gedimmt), rechts davon der Rest des Plans.
  */
 @Composable
 fun RideChart(
@@ -175,6 +215,7 @@ fun RideChart(
         }
 
         planArea(plan, x, yPower, alpha = 0.38f)
+        alphaOverlay(chart, x, yAlpha, measurer, thresholdLabels = false)
 
         // Gefahrener Teil: Soll als Fläche, darüber die Messwerte
         if (chart.size > 0) {
@@ -208,6 +249,7 @@ fun RideChart(
             series(chart.seconds, chart.power, x, yPower, Palette.Power, 2.dp.toPx())
             series(chart.seconds, chart.heartRate, x, yHr, Palette.HeartRate, 2.dp.toPx())
             series(chart.seconds, chart.alpha1, x, yAlpha, Palette.Alpha, 1.5.dp.toPx())
+            series(chart.seconds, chart.alpha1Provisional, x, yAlpha, Palette.Alpha.copy(alpha = 0.4f), 1.5.dp.toPx())
         }
 
         if (hrLimitBpm != null) {
@@ -219,6 +261,36 @@ fun RideChart(
 
         val nowX = x(elapsedS.toFloat())
         drawLine(Palette.Text, Offset(nowX, 0f), Offset(nowX, size.height), strokeWidth = 1.5.dp.toPx())
+    }
+}
+
+/**
+ * DFA-α1-Verlauf der Analyse: eine Linie mit den finalen Werten (bei „ungültig“ Lücke), Hilfslinien bei
+ * 0,75 und 0,5, ausgeschlossene Einbrüche schattiert, Extraschläge als Striche, Ereignismarken.
+ */
+@Composable
+fun AlphaChart(chart: ChartData, modifier: Modifier = Modifier, highlight: IntRange? = null) {
+    val measurer = rememberTextMeasurer()
+    Canvas(modifier) {
+        if (chart.size == 0) return@Canvas
+        val total = max(chart.seconds.last(), 1).toFloat()
+        val x = { s: Float -> s / total * size.width }
+        val aMin = 0.2f
+        val aMax = 1.6f
+        val y = { a: Float -> size.height * (1f - ((a - aMin) / (aMax - aMin)).coerceIn(0f, 1f)) }
+        if (highlight != null) {
+            drawRect(Palette.Text.copy(alpha = 0.08f), Offset(x(highlight.first.toFloat()), 0f), Size(x(highlight.last.toFloat()) - x(highlight.first.toFloat()), size.height))
+        }
+        val tick = if (total > 5400) 900 else if (total > 1800) 600 else 300
+        var t = tick
+        while (t < total) {
+            drawLine(Palette.Outline, Offset(x(t.toFloat()), 0f), Offset(x(t.toFloat()), size.height))
+            label(measurer, formatDuration(t), Offset(x(t.toFloat()) + 4f, size.height - 14.dp.toPx()), Palette.TextDim)
+            t += tick
+        }
+        alphaOverlay(chart, x, y, measurer, thresholdLabels = true)
+        series(chart.seconds, chart.alpha1, x, y, Palette.Alpha, 2.dp.toPx())
+        series(chart.seconds, chart.alpha1Provisional, x, y, Palette.Alpha.copy(alpha = 0.4f), 2.dp.toPx())
     }
 }
 

@@ -5,6 +5,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -64,6 +75,7 @@ import de.ergcockpit.core.dsp.robust.Alpha1Quality
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutStep
 import de.ergcockpit.core.engine.LinkState
+import de.ergcockpit.core.engine.MarkerKind
 import de.ergcockpit.core.engine.RideEvent
 import de.ergcockpit.core.engine.RideState
 import de.ergcockpit.core.sim.SimArtifact
@@ -143,7 +155,28 @@ fun CockpitScreen(onMenu: () -> Unit) {
     var noteDismissedAt by remember { mutableStateOf(-1) }
     val note = cockpitNote(current, state, settings, notePinned, noteDismissedAt)
 
-    Box(Modifier.fillMaxSize().background(Palette.Background)) {
+    // Tasten 1–4 einer angeschlossenen (Bluetooth-)Tastatur setzen Marken wie das Menü der Taste „Marke“
+    val keyFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Palette.Background)
+            .focusRequester(keyFocus)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val number = when (event.key) {
+                    Key.One, Key.NumPad1 -> 1
+                    Key.Two, Key.NumPad2 -> 2
+                    Key.Three, Key.NumPad3 -> 3
+                    Key.Four, Key.NumPad4 -> 4
+                    else -> return@onPreviewKeyEvent false
+                }
+                markerChoices(state).firstOrNull { it.key == number }?.let(controller::mark)
+                true
+            },
+    ) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -637,14 +670,23 @@ private fun RowScope.DfaTile(state: RideState, valueSize: TextUnit) {
         state.alpha1Trend < 0 -> "↘ fallend"
         else -> "→ stabil"
     }
-    if (trend.isNotEmpty()) lines += trend to Palette.TextDim
+    // Qualität des vorläufigen Fensters: gut = Wert in der Bandfarbe, eingeschränkt = gedimmt, ungültig = „–“.
+    // Die erste Zeile nennt bei gut den Trend, sonst den Grund (Kurzform; die Analyse zeigt den Verlauf).
     val quality = state.alpha1Quality
-    if (quality != null && quality != Alpha1Quality.GOOD) lines += quality.label to Palette.TextDim
+    val reason = state.alpha1Reasons.firstOrNull { it.lowersQuality }
+    when (quality) {
+        null -> if (trend.isNotEmpty()) lines += trend to Palette.TextDim
+        Alpha1Quality.GOOD -> if (trend.isNotEmpty()) lines += trend to Palette.TextDim
+        Alpha1Quality.LIMITED -> lines += (reason?.shortText() ?: quality.label) to Palette.TextDim
+        Alpha1Quality.INVALID -> lines += (reason?.shortText() ?: quality.label) to Palette.Warn
+    }
     if (state.dfaGuardEnabled) lines += "Wächter ${limiterText(state.dfaGuardState)}" to (if (state.dfaReductionW > 0) Palette.HeartRate else Palette.TextDim)
-    Tile(
-        "DFA α1", formatNumber(state.alpha1, 2), "",
-        if (quality == Alpha1Quality.GOOD) Palette.dfa(state.alpha1) else Palette.TextDim, lines, valueSize,
-    )
+    val valueColor = when (quality) {
+        Alpha1Quality.GOOD -> Palette.dfa(state.alpha1)
+        Alpha1Quality.LIMITED -> Palette.dfa(state.alpha1).copy(alpha = 0.5f)
+        else -> Palette.TextDim
+    }
+    Tile("DFA α1", if (quality == Alpha1Quality.INVALID) "–" else formatNumber(state.alpha1, 2), "", valueColor, lines, valueSize)
 }
 
 /**
@@ -758,6 +800,7 @@ private fun ControlBar(state: RideState, settings: AppSettings, controller: Ride
     val lapAndEcg: @Composable RowScope.() -> Unit = {
         BigButton(0.9f, "Runde", Icons.Rounded.Flag, Palette.SurfaceHigh, Palette.Text, enabled = running, stacked = true) { controller.lap() }
         BigButton(0.9f, "EKG", Icons.Rounded.MonitorHeart, Palette.SurfaceHigh, Palette.Text, enabled = state.ecgFresh, stacked = true) { controller.markEcg() }
+        MarkerButton(0.9f, state, controller)
     }
 
     if (narrow) {
@@ -835,6 +878,45 @@ private fun RowScope.BigButton(
             if (label != null) {
                 Spacer(Modifier.width(4.dp))
                 Text(label, color = tint, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Die Marken in der Reihenfolge von Menü und Tasten 1–4; das Metronom zeigt, was ein Druck auslöst. */
+private fun markerChoices(state: RideState): List<MarkerKind> = listOf(
+    MarkerKind.SIGH, MarkerKind.BREATH_HOLD, MarkerKind.DRINK,
+    if (state.metronomeOn) MarkerKind.METRONOME_OFF else MarkerKind.METRONOME_ON,
+)
+
+/** Taste „Marke“: öffnet die Auswahl Seufzer, Atem anhalten, Trinken, Metronom an/aus (auch Tasten 1–4). */
+@Composable
+private fun RowScope.MarkerButton(weight: Float, state: RideState, controller: RideController) {
+    val enabled = state.status == PlayerStatus.RUNNING || state.status == PlayerStatus.PAUSED
+    var open by remember { mutableStateOf(false) }
+    val tint = if (enabled) Palette.Text else Palette.Outline
+    Box(Modifier.weight(weight).fillMaxHeight()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (enabled) Palette.SurfaceHigh else Palette.Surface)
+                .clickable(enabled = enabled) { open = true }
+                .padding(horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = tint)
+            Text("Marke", color = tint, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (kind in markerChoices(state)) {
+                DropdownMenuItem(
+                    text = { Text("${kind.key}   ${kind.label}", style = MaterialTheme.typography.titleMedium) },
+                    onClick = {
+                        open = false
+                        controller.mark(kind)
+                    },
+                )
             }
         }
     }

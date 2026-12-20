@@ -56,7 +56,7 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | `sound` | `CueSounds` (Klangsynthese), `Announcements` (Ansagetexte) |
 | `protocol` | `BleUuids`, `FtmsCodec`, `HeartRateCodec` (inkl. Polar PMD), `Dircon` |
 | `link` | `GattTransport` (Schnittstelle), `GattLink` (Reconnect-Schleife), `FtmsTrainerLink`, `GattHeartLink`, `DirconTransport` |
-| `engine` | `RideEngine` (1-Hz-`tick`; α1 vorläufig → `RideState` + `DfaGuard`, final → Samples nachgetragen), `RideState`, `TrainerLink`/`HeartLink`, `Alpha1Final` (Vollrechnung aus der FIT-Schlagfolge: sortiert, ≤ letztes Sample, gültig, ganze ms; `WindowLookup` hält einen Fensterwert `holdSeconds`) |
+| `engine` | `RideEngine` (1-Hz-`tick`; α1 vorläufig → `RideState` + `DfaGuard`, final → Samples nachgetragen; `mark()` + `RideMarker`/`MarkerKind` Seufzer/Atem anhalten/Trinken/Metronom an-aus), `RideState`, `TrainerLink`/`HeartLink`, `Alpha1Final` (Vollrechnung aus der FIT-Schlagfolge: sortiert, ≤ letztes Sample, gültig, ganze ms; `WindowLookup` hält einen Fensterwert `holdSeconds`) |
 | `ecg` | Ringpuffer, Snapshot-Auslöser mit Rate-Limit |
 | `fit` | `FitExporter` (record, hrv auf ganze ms, lap, session, Developer-Felder `Alpha1` (final robust, leer bei ungültig), `RespRate`), `FitRrReader` (hrv → ms) |
 | `sim` | `SimTrainer`, `SimHeart` (`FractionalNoise`), `SimChest` (Brustkorb: Schwerkraft + Atmung + Tretbewegung, 50 Hz), Artefakt-Injektion |
@@ -67,10 +67,10 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 |---|---|
 | (Wurzel) | `App` (Koin-Modul `appModule`), `MainActivity` (Strava-Redirect, Bildschirm an) |
 | `data` | `AppSettings` (ein JSON-Dokument im DataStore), `SettingsStore`, `SecretStore`, `AppLog`, `SessionRepository`, `WorkoutRepository`, `FitArchive`, `LocalFitBackup` |
-| `data.db` | Room: Session, Sample, Rr, ArtifactMark, Lap, EcgSnapshot, Workout, Upload, EventLog |
+| `data.db` | Room v4: Session, Sample (`alpha1` final + `alpha1Quality`), Rr, ArtifactMark (schneller Detektor), Lap, EcgSnapshot, Workout, Upload, EventLog, RideMarker (`ride_marker`: Ereignismarken, `kind` = `MarkerKind.code`) |
 | `device` | `BleGattTransport`, `BleScanner`, `DirconDiscovery` (NSD), `DeviceManager` |
 | `remote` | `HttpRunner`, `IntervalsApi`, `StravaApi`, `UploadCoordinator`, `FitDriveBackup`, `CloudSync` |
-| `ride` | `RideController` (Bindeglied Engine ↔ Geräte ↔ Datenbank ↔ UI; `discard()` verwirft eine Fahrt), `RideService`, `AccRecorder` (Beschleunigungs-Rohdaten je Fahrt nach `files/acc/session_<id>.acc`) |
+| `ride` | `RideController` (Bindeglied Engine ↔ Geräte ↔ Datenbank ↔ UI; `discard()` verwirft eine Fahrt; `mark()` Ereignismarken; `ChartData` + `AlphaOverlay`: finale α1-Linie, vorläufiger Ausläufer, Einbrüche/Extraschläge/Marken auf Fahrsekunden), `RideService`, `AccRecorder` (Beschleunigungs-Rohdaten je Fahrt nach `files/acc/session_<id>.acc`) |
 | `postride` | `PostRideCoordinator` (Knopf „Nach dem Training“: Abruf, Verlaufs-Cache, lokale Ablage, Drive-Abgleich), `SecretDriveStore`, `DriveStatus` |
 | `ui` | `AppRoot` (Navigation), Cockpit (Kopfzeile rechts `SystemStatus`: Uhrzeit + Tablet-Akku, weil das Cockpit im Vollbild ohne Statusleiste läuft), Dashboard, Sensoren, Analyse, Einstellungen, `PostRidePanel`, `Charts`, `Theme` (`WindowLayout`) |
 

@@ -234,6 +234,30 @@ class RideEngineTest {
     }
 
     @Test
+    fun `Ereignismarken nur in der gestarteten Fahrt, Metronom wechselt an und aus`() {
+        val engine = RideEngine(enduranceWorkout(), EngineConfig(athlete))
+        val ride = SimRide(engine, withEcg = false)
+        ride.run(5)
+        assertNull("vor dem Start keine Marke", engine.mark(MarkerKind.SIGH, 1L))
+        engine.start()
+        ride.run(30)
+        assertNotNull(engine.mark(MarkerKind.SIGH, 2L))
+        assertEquals(MarkerKind.METRONOME_ON, engine.metronomeToggle)
+        engine.mark(engine.metronomeToggle, 3L)
+        assertTrue(engine.currentState().metronomeOn)
+        assertEquals(MarkerKind.METRONOME_OFF, engine.metronomeToggle)
+        engine.pause()
+        assertNotNull("auch in der Pause", engine.mark(MarkerKind.DRINK, 4L))
+        engine.mark(engine.metronomeToggle, 5L)
+        assertEquals(
+            listOf(MarkerKind.SIGH, MarkerKind.METRONOME_ON, MarkerKind.DRINK, MarkerKind.METRONOME_OFF),
+            engine.markers.map { it.kind },
+        )
+        assertEquals(listOf(2L, 3L, 4L, 5L), engine.markers.map { it.timeMs })
+        assertEquals(4, engine.currentState().markerCount)
+    }
+
+    @Test
     fun `R-R-Intervalle werden nur waehrend der laufenden Fahrt aufgezeichnet`() {
         val engine = RideEngine(enduranceWorkout(), EngineConfig(athlete))
         val ride = SimRide(engine, withEcg = false)

@@ -13,6 +13,8 @@ import de.ergcockpit.core.ecg.EcgSnapshot
 import de.ergcockpit.core.ecg.SnapshotReason
 import de.ergcockpit.core.engine.Alpha1Final
 import de.ergcockpit.core.engine.LapMark
+import de.ergcockpit.core.engine.MarkerKind
+import de.ergcockpit.core.engine.RideMarker
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideSummary
 import de.ergcockpit.core.fit.FitExporter
@@ -22,6 +24,7 @@ import de.ergcockpit.data.db.AppDatabase
 import de.ergcockpit.data.db.ArtifactMarkEntity
 import de.ergcockpit.data.db.EcgSnapshotEntity
 import de.ergcockpit.data.db.LapEntity
+import de.ergcockpit.data.db.RideMarkerEntity
 import de.ergcockpit.data.db.RrEntity
 import de.ergcockpit.data.db.SampleEntity
 import de.ergcockpit.data.db.SessionEntity
@@ -84,6 +87,7 @@ class StoredRide(
     val beats: List<RrBeat>,
     val laps: List<LapMark>,
     val snapshots: List<EcgSnapshot>,
+    val markers: List<RideMarker> = emptyList(),
 ) {
     fun export() = RideExport(
         name = session.workoutName,
@@ -105,8 +109,10 @@ class RecordingChunk(
     val laps: List<LapMark>,
     val snapshots: List<EcgSnapshot>,
     val stepIndex: Int,
+    val firstMarkerIndex: Int = 0,
+    val markers: List<RideMarker> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = samples.isEmpty() && beats.isEmpty() && snapshots.isEmpty()
+    val isEmpty: Boolean get() = samples.isEmpty() && beats.isEmpty() && snapshots.isEmpty() && markers.isEmpty()
 }
 
 /**
@@ -152,6 +158,9 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
                 rec.insertLaps(chunk.laps.map { LapEntity(sessionId, it.index, it.startSampleIndex, it.name, it.manual, it.stepIndex) })
             }
             if (chunk.snapshots.isNotEmpty()) rec.insertSnapshots(chunk.snapshots.map { it.toEntity(sessionId) })
+            if (chunk.markers.isNotEmpty()) {
+                rec.insertMarkers(chunk.markers.mapIndexed { i, m -> RideMarkerEntity(sessionId, chunk.firstMarkerIndex + i, m.timeMs, m.kind.code) })
+            }
             db.sessions().progress(sessionId, chunk.stepIndex, chunk.firstSampleIndex + chunk.samples.size)
         }
     }
@@ -171,6 +180,7 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
             beats = beats,
             laps = rec.laps(sessionId).map { LapMark(it.idx, it.startSampleIndex, it.name, it.manual, it.stepIndex) },
             snapshots = rec.snapshots(sessionId).map { it.toSnapshot() },
+            markers = rec.markers(sessionId).mapNotNull { row -> MarkerKind.ofCode(row.kind)?.let { RideMarker(row.timeMs, it) } },
         )
     }
 
@@ -190,7 +200,7 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
         // und Export zeigen danach die finalen Werte, auch nach einem Absturz.
         val finalSamples = Alpha1Final.apply(loaded.samples, loaded.beats)
         db.recording().insertSamples(finalSamples.mapIndexed { i, s -> s.toEntity(sessionId, i) })
-        val ride = StoredRide(loaded.session, loaded.workout, finalSamples, loaded.beats, loaded.laps, loaded.snapshots)
+        val ride = StoredRide(loaded.session, loaded.workout, finalSamples, loaded.beats, loaded.laps, loaded.snapshots, loaded.markers)
         val stats = RideSummary.of(ride.samples, ftpW = ride.session.ftpW)
         val file = ride.session.fitFile?.let(archive::file) ?: archive.newFile(ride.session.startMs, ride.session.workoutName)
         FitExporter.write(file, ride.export())

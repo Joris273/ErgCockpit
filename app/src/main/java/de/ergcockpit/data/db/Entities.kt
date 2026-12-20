@@ -69,6 +69,20 @@ data class SampleEntity(
     val lapIndex: Int,
 )
 
+/** Ereignismarke der Fahrt (Seufzer, Atem anhalten, Trinken, Metronom an/aus). */
+@Entity(
+    tableName = "ride_marker",
+    primaryKeys = ["sessionId", "idx"],
+    foreignKeys = [ForeignKey(SessionEntity::class, ["id"], ["sessionId"], onDelete = CASCADE)],
+)
+data class RideMarkerEntity(
+    val sessionId: Long,
+    val idx: Int,
+    val timeMs: Long,
+    /** [de.ergcockpit.core.engine.MarkerKind.code] */
+    val kind: Int,
+)
+
 /** Ein R-R-Intervall, roh wie vom Gurt geliefert. Diese Tabelle wird nie korrigiert. */
 @Entity(
     tableName = "rr_interval",
