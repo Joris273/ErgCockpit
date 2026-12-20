@@ -224,6 +224,9 @@ Am Tablet mit KICKR BIKE und Polar H10 geprüft:
 - Intervals.icu: Profil (Indoor-FTP, Zonen), Kalender, Workout mit Bemerkungen.
 - Cockpit in Hochformat, Querformat und Splitscreen; HF-Grenze aus der Zone (auch Sweet-Spot); Schrittwechsel;
   Wiederherstellung nach erzwungenem App-Ende; Verwerfen einer Fahrt.
+- Neu gestaltete Oberfläche (20.12., Release-Bau) im Querformat mit dem Simulator: Cockpit bereit, fahrend und in
+  der Pause, „Werte“, Blätter „Mehr“, „Marke“ und „Fahrt beenden?“, Verwerfen; dazu Übersicht, Sensoren, Analyse
+  und Einstellungen.
 - „Nach dem Training“: voller Lauf und Folgelauf gegen das echte Konto, Berichte zeichengleich mit der
   Python-Vorlage (bis auf den Zeitstempel); Abbruch und Fortsetzen.
 
@@ -234,8 +237,8 @@ Noch nicht geprüft:
 3. Strava: Token-Erneuerung nach Ablauf.
 4. HyperOS: mehrstündige Aufzeichnung bei ausgeschaltetem Bildschirm bzw. App im Hintergrund.
 5. Dateiimport (`.zwo`, `.erg`, `.mrc`) und Exporte am Gerät.
-6. Die neu gestaltete Oberfläche (Stand 20.12.) am Tablet; bisher nur im Emulator in allen drei Fenstergrößen
-   gesichtet.
+6. Die neu gestaltete Oberfläche (Stand 20.12.) in einer echten Fahrt sowie am Tablet in Hochformat und
+   Splitscreen; diese beiden Fenstergrößen sind bisher nur im Emulator gesichtet.
 
 ## Bekannte Einschränkungen
 

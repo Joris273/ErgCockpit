@@ -459,7 +459,9 @@ internal fun timeView(state: RideState, settings: AppSettings): MetricView {
             else -> emptyList()
         },
         flatLines = when {
-            next != null -> listOfNotNull(current, Line("→", "${next.name} · ${stepTarget(next, settings)}"))
+            // flach ist neben der Restzeit wenig Platz: Ziel und Dauer des nächsten Schritts statt seines Namens, der
+            // sonst abgeschnitten wird (der Name steht in der hohen Karte)
+            next != null -> listOfNotNull(current, Line("→", "${stepTarget(next, settings)} · ${formatDuration(next.durationS)}"))
             step != null -> listOfNotNull(current, Line("letzter Schritt"))
             else -> emptyList()
         },
