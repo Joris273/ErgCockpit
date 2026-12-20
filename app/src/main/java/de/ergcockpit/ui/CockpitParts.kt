@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -662,9 +665,14 @@ internal fun MiniValue(view: MetricView, modifier: Modifier = Modifier, onClick:
     }
 }
 
+/** Zeilen unter der Marke im Ring */
+private const val RING_LINES = 2
+
 /**
  * Ring in der Mitte: der Bogen zeigt den Fortschritt des Abschnitts, innen steht der gewählte Messwert.
  * Alle Schriftgrößen folgen dem Durchmesser; Marke und Zeilen haben feste Plätze, damit der Wert nicht springt.
+ * Der sichtbare Inhalt steht mittig im Ring: Fehlt eine der beiden Zeilen, rückt alles um die halbe Zeilenhöhe nach
+ * unten (gleitend), sonst säße der Block zu hoch – im kleinen Ring der halben Ansicht stieß der Titel an den Bogen.
  */
 @Composable
 internal fun MetricRing(view: MetricView, progress: Float, arcColor: Color, diameter: Dp, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
@@ -673,6 +681,8 @@ internal fun MetricRing(view: MetricView, progress: Float, arcColor: Color, diam
     val valueFactor = if (view.value.length >= 4) 0.25f else 0.3f
     val lineSize = max(diameter.value * 0.045f, 12.5f).dp
     val chipSize = max(diameter.value * 0.04f, 11f).dp
+    val lineSlot = lineSize * 1.4f
+    val centering by animateDpAsState(lineSlot * (RING_LINES - min(RING_LINES, view.ringLines.size)) / 2f, label = "ringMitte")
     Box(
         modifier.size(diameter).clip(CircleShape).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
@@ -687,7 +697,7 @@ internal fun MetricRing(view: MetricView, progress: Float, arcColor: Color, diam
                 drawArc(arcColor, -90f, 360f * progress.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.offset(y = centering), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(view.icon, contentDescription = null, tint = view.tint, modifier = Modifier.size(max(diameter.value * 0.062f, 16f).dp))
                 Spacer(Modifier.width(6.dp))
@@ -698,8 +708,8 @@ internal fun MetricRing(view: MetricView, progress: Float, arcColor: Color, diam
             Spacer(Modifier.height(diameter * 0.022f))
             Box(Modifier.height(chipSize * 1.9f), contentAlignment = Alignment.Center) { view.chip?.let { ChipLabel(it, sp(chipSize)) } }
             Spacer(Modifier.height(diameter * 0.012f))
-            repeat(2) { index ->
-                Box(Modifier.height(lineSize * 1.4f), contentAlignment = Alignment.Center) {
+            repeat(RING_LINES) { index ->
+                Box(Modifier.height(lineSlot), contentAlignment = Alignment.Center) {
                     view.ringLines.getOrNull(index)?.let { LineText(it, sp(lineSize), Modifier.width(diameter * 0.6f), align = TextAlign.Center) }
                 }
             }
