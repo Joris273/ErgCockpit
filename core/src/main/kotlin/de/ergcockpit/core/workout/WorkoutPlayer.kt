@@ -73,14 +73,24 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
 
     fun stepDurationS(index: Int): Int = steps[index].durationS + extraSeconds[index]
 
+    /**
+     * Schritte ohne Dauer (0 s oder negativ) werden übersprungen, ohne eine Sekunde darin zu verbringen; die
+     * Indizes bleiben die des Workouts, damit Anzeige und Aufzeichnung zueinander passen (Befund N2).
+     */
+    private fun playable(index: Int): Boolean = steps[index].openEnded || stepDurationS(index) > 0
+
+    private fun nextPlayable(after: Int): Int? = (after + 1..steps.lastIndex).firstOrNull(::playable)
+
     fun start(): List<PlayerEvent> {
         if (status != PlayerStatus.READY) return emptyList()
-        if (steps.isEmpty()) {
+        val first = nextPlayable(-1)
+        if (first == null) {
             status = PlayerStatus.FINISHED
             return listOf(PlayerEvent.Finished)
         }
         status = PlayerStatus.RUNNING
-        return listOf(PlayerEvent.StepStarted(0, manual = false))
+        stepIndex = first
+        return listOf(PlayerEvent.StepStarted(first, manual = false))
     }
 
     fun pause() {
@@ -121,7 +131,9 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
     /** Startet den laufenden Schritt neu; kurz nach Schrittbeginn geht es einen Schritt zurück. */
     fun skipBack(): List<PlayerEvent> {
         if (status == PlayerStatus.FINISHED || status == PlayerStatus.READY) return emptyList()
-        if (elapsedInStepS <= RESTART_GRACE_SECONDS && stepIndex > 0) stepIndex--
+        if (elapsedInStepS <= RESTART_GRACE_SECONDS) {
+            (stepIndex - 1 downTo 0).firstOrNull(::playable)?.let { stepIndex = it }
+        }
         elapsedInStepS = 0
         return listOf(PlayerEvent.StepStarted(stepIndex, manual = true))
     }
@@ -130,7 +142,7 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
     fun jumpTo(index: Int): List<PlayerEvent> {
         if (status == PlayerStatus.FINISHED || status == PlayerStatus.READY) return emptyList()
         if (index !in steps.indices) return emptyList()
-        stepIndex = index
+        stepIndex = if (playable(index)) index else nextPlayable(index) ?: return emptyList()
         elapsedInStepS = 0
         return listOf(PlayerEvent.StepStarted(stepIndex, manual = true))
     }
@@ -173,10 +185,11 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
         } else if (remainingInStep == null || laterOpen) {
             null
         } else {
-            remainingInStep + (stepIndex + 1..steps.lastIndex).sumOf { stepDurationS(it) }
+            remainingInStep + (stepIndex + 1..steps.lastIndex).sumOf { max(0, stepDurationS(it)) }
         }
         val plan = step?.let { planTarget(it, stepIndex, elapsedInStepS.toDouble()) }
-        val next = steps.getOrNull(stepIndex + 1)
+        val nextIndex = nextPlayable(stepIndex)
+        val next = nextIndex?.let { steps[it] }
         return PlayerSnapshot(
             status = status,
             stepIndex = stepIndex,
@@ -190,7 +203,7 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
             planTargetW = plan,
             baseTargetW = plan?.let { withBias(it) },
             nextStep = next,
-            nextTargetW = next?.let { planTarget(it, stepIndex + 1, 0.0) }?.let { withBias(it) },
+            nextTargetW = nextIndex?.let { planTarget(steps[it], it, 0.0) }?.let { withBias(it) },
             biasPercent = biasPercent,
             biasWatts = biasWatts,
         )
@@ -218,11 +231,12 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
     private fun withBias(planW: Double): Double = max(0.0, planW * (1.0 + biasPercent / 100.0) + biasWatts)
 
     private fun advance(manual: Boolean): List<PlayerEvent> {
-        if (stepIndex >= steps.lastIndex) {
+        val next = nextPlayable(stepIndex)
+        if (next == null) {
             status = PlayerStatus.FINISHED
             return listOf(PlayerEvent.Finished)
         }
-        stepIndex++
+        stepIndex = next
         elapsedInStepS = 0
         return listOf(PlayerEvent.StepStarted(stepIndex, manual))
     }

@@ -85,6 +85,34 @@ class WorkoutPlayerTest {
     }
 
     @Test
+    fun `Schritte ohne Dauer werden ohne Zeitverlust uebersprungen (Befund N2)`() {
+        val w = Workout(
+            id = "n", name = "Null", source = WorkoutSource.FILE_ZWO,
+            steps = listOf(
+                WorkoutStep("leer", 0, PowerSpec.Watts(50.0)),
+                WorkoutStep("A", 10, PowerSpec.Watts(100.0)),
+                WorkoutStep("negativ", -5, PowerSpec.Watts(300.0)),
+                WorkoutStep("B", 10, PowerSpec.Watts(150.0)),
+                WorkoutStep("leer am Ende", 0, PowerSpec.Watts(50.0)),
+            ),
+        )
+        val p = WorkoutPlayer(w, 200)
+        assertEquals(listOf(PlayerEvent.StepStarted(1, false)), p.start())
+        assertEquals(20, p.snapshot().totalRemainingS)
+        assertEquals("B", p.snapshot().nextStep!!.name)
+        assertEquals(150.0, p.snapshot().nextTargetW!!, 1e-9)
+        val events = ArrayList<PlayerEvent>()
+        repeat(10) { events += p.tick() }
+        assertEquals(PlayerEvent.StepStarted(3, false), events.last())
+        repeat(10) { events += p.tick() }
+        assertEquals(PlayerEvent.Finished, events.last())
+        assertEquals(20, p.totalElapsedS)
+
+        val leer = WorkoutPlayer(w.copy(steps = listOf(w.steps[0], w.steps[2])), 200)
+        assertEquals(listOf(PlayerEvent.Finished), leer.start())
+    }
+
+    @Test
     fun `Pause haelt die Workout-Zeit an`() {
         val p = WorkoutPlayer(workout(), 200)
         p.start()

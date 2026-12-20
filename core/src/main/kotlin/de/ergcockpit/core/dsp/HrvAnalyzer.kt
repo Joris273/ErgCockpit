@@ -41,7 +41,8 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
 
     private val detector = RrArtifactDetector()
     private val beats = ArrayDeque<RrBeat>()
-    private var lastBeatTimeMs: Long? = null
+    /** ungerundet, sonst summiert sich das Abschneiden auf ganze ms zu etwa 1,8 s je Stunde (Befund N1) */
+    private var lastBeatTimeMs: Double? = null
 
     /** Zahl aller bisher gesehenen Intervalle */
     var totalBeats: Int = 0
@@ -74,7 +75,7 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
     fun addPacket(arrivalMs: Long, rrMs: List<Double>): List<RrBeat> {
         if (rrMs.isEmpty()) return emptyList()
         val total = rrMs.sum()
-        var t = lastBeatTimeMs?.let { it.toDouble() } ?: (arrivalMs - total)
+        var t = lastBeatTimeMs ?: (arrivalMs - total)
         val lag = arrivalMs - (t + total)
         when {
             lag < 0.0 -> t += lag
@@ -90,7 +91,7 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
             totalBeats++
             if (beat.isArtifact) totalArtifacts++
         }
-        lastBeatTimeMs = t.toLong()
+        lastBeatTimeMs = t
         trim(arrivalMs)
         return out
     }
