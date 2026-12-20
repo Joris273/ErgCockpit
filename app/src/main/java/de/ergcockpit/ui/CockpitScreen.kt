@@ -656,8 +656,10 @@ private fun RowScope.CadenceTile(state: RideState, valueSize: TextUnit) {
     if (step?.cadenceLow != null || step?.cadenceHigh != null) {
         lines += ("Ziel " + listOfNotNull(step.cadenceLow, step.cadenceHigh).distinct().joinToString("–")) to Palette.Cadence
     }
+    // Atmung hat einen festen Platz vor der Geschwindigkeit: bei Kadenzziel wird notfalls km/h gekürzt, nicht die
+    // Atmung. Die Engine hält den letzten gültigen Wert 15 s; danach „–“ statt einer verschwindenden Zeile.
+    lines += "Atmung ${state.respirationRate?.let { "${formatNumber(it)}/min" } ?: "–"}" to Palette.TextDim
     lines += "${formatNumber(state.speedKmh, 1)} km/h" to Palette.TextDim
-    state.respirationRate?.let { lines += "Atmung ${formatNumber(it)}/min" to Palette.TextDim }
     Tile("Kadenz", formatInt(state.cadenceRpm), "rpm", Palette.Cadence, lines, valueSize)
 }
 

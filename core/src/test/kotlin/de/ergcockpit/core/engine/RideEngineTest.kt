@@ -15,6 +15,7 @@ import de.ergcockpit.core.fit.DecodedFit
 import de.ergcockpit.core.fit.FitExporter
 import de.ergcockpit.core.fit.FitRrReader
 import de.ergcockpit.core.dsp.robust.RobustDfa
+import de.ergcockpit.core.protocol.AccFrame
 import de.ergcockpit.core.protocol.EcgFrame
 import de.ergcockpit.core.sim.SimArtifact
 import de.ergcockpit.core.sim.SimHeart
@@ -256,6 +257,50 @@ class RideEngineTest {
         assertEquals(listOf(2L, 3L, 4L, 5L), engine.markers.map { it.timeMs })
         assertEquals(4, engine.currentState().markerCount)
         assertEquals(engine.markers, engine.export().markers)
+    }
+
+    @Test
+    fun `Atmung - R-R-Schaetzung, wenn die Bewegung keine liefert, Anzeige haelt 15 s`() {
+        val engine = RideEngine(enduranceWorkout(), EngineConfig(athlete))
+        val ride = SimRide(engine, withEcg = false)
+        // Gurt liefert Beschleunigung, aber ohne Atembewegung (wie beim Treten, wenn jedes Fenster verworfen wird).
+        // Bis 1b38c58 schaltete schon der Beschleunigungsstrom die R-R-Schätzung ab: dann gab es gar keinen Wert.
+        var withAcc = true
+        fun second() {
+            val t = ride.nowMs + 1000
+            if (withAcc) engine.onAcc(AccPacket(t, AccFrame(t * 1_000_000L, IntArray(50), IntArray(50) { 1000 }, IntArray(50)), 50))
+            ride.second()
+        }
+        engine.start()
+        val shown = ArrayList<Double?>()
+        repeat(400) {
+            second()
+            shown += engine.currentState().respirationRate
+            assertFalse(engine.currentState().respirationFromMotion)
+        }
+        // Die Aufzeichnung (und damit die FIT-Datei) trägt die R-R-Schätzung, wo sie gültig ist (der Simulator
+        // liefert sie lückenhaft); vorher war es hier kein einziger Wert.
+        val samples = engine.samples
+        assertEquals(400, samples.size)
+        assertTrue(samples.count { it.respiration != null } > 30)
+        // Anzeige je Sekunde = letzter gültiger Wert der letzten 15 s, sonst „–“
+        var held = 0
+        var dash = 0
+        for (i in samples.indices) {
+            val last = (i downTo 0).firstOrNull { samples[it].respiration != null }
+            val expected = last?.takeIf { samples[i].timeMs - samples[it].timeMs <= 15_000 }?.let { samples[it].respiration }
+            assertEquals("Sekunde $i", expected, shown[i])
+            if (samples[i].respiration == null && expected != null) held++
+            if (expected == null && last != null) dash++
+        }
+        assertTrue("Lücken werden überbrückt ($held)", held > 0)
+        assertTrue("lange Lücken zeigen „–“ ($dash)", dash > 0)
+
+        // Gurt weg: nach mehr als 15 s ohne gültigen Wert „–“
+        ride.heartConnected = false
+        withAcc = false
+        repeat(30) { second() }
+        assertNull(engine.currentState().respirationRate)
     }
 
     @Test

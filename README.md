@@ -55,9 +55,10 @@ Signalausfall), um Artefaktschutz und EKG-Snapshots zu prüfen. Zum Verbinden ec
   Standard-Dienst, das Roh-EKG (130 Hz) und die Beschleunigung (50 Hz) über den Polar-Messdienst.
 - **Atemfrequenz:** Mit dem H10 kommt sie aus der Brustkorbbewegung: Der Gurt kippt bei jedem Atemzug leicht mit.
   Die App blendet das Treten (über eine Kurbelumdrehung gemittelt) und Lagewechsel des Oberkörpers aus und sucht
-  die Dauer eines Atemzugs per Autokorrelation. Die frühere Schätzung aus den R-R-Intervallen (Sinusarrhythmie)
-  bleibt nur für Gurte ohne Beschleunigung; bei flacher Atmung lag sie oft beim Doppelten. Im Sitzen gegen
-  Mitzählen geprüft, während der Fahrt noch nicht; die Rohdaten jeder Fahrt bleiben dafür in der App
+  die Dauer eines Atemzugs per Autokorrelation. Findet sie keinen gültigen Wert (beim Treten bisher fast immer),
+  gilt die Schätzung aus den R-R-Intervallen (Sinusarrhythmie; bei flacher Atmung liegt sie oft beim Doppelten).
+  Die Kachel hält den letzten gültigen Wert 15 s und zeigt danach „Atmung –“. Die Bewegungsschätzung ist im Sitzen
+  gegen Mitzählen geprüft, während der Fahrt noch nicht; die Rohdaten jeder Fahrt bleiben dafür in der App
   (`files/acc`, etwa 1 MB je Stunde).
 - Bricht eine Verbindung ab, verbindet die App selbständig neu; die Aufzeichnung läuft weiter.
 

@@ -68,6 +68,8 @@ data class EngineConfig(
     val hrLimitFromZone: Boolean = false,
     val hrLimitOffsetBpm: Int = 0,
     val hrPlusRestInRecovery: Boolean = false,
+    /** so lange zeigt das Cockpit die letzte gültige Atemfrequenz, danach „–“ (nur Anzeige, FIT unverändert) */
+    val respirationHoldSeconds: Double = 15.0,
 )
 
 /** Richtung eines Lastwechsels zwischen zwei Abschnitten – bestimmt, wie er angekündigt wird. */
@@ -324,6 +326,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     private val accRespiration = AccRespiration()
     private var accRespirationRate: Double? = null
     private val accEstimates = ArrayDeque<Pair<Long, Double>>()
+    private val respirationShown = HeldValue((config.respirationHoldSeconds * 1000).toLong())
     private val alphaHistory = ArrayDeque<Double>()
     private var lastCommandW: Int? = null
     private var secondsSinceCommand = 0
@@ -668,11 +671,11 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         }
         val hrvNow = hrvSnapshot
 
-        // 3b. Atemfrequenz: aus der Brustkorbbewegung, sobald der Gurt Beschleunigung liefert. Die Schätzung aus den
-        // R-R-Intervallen (Sinusarrhythmie) gilt dann nicht mehr – bei flacher Atmung greift sie oft eine Oberwelle
-        // oder Faltungsfrequenz statt des Atemzugs. Ohne Beschleunigung bleibt sie als Ersatz.
-        // Angezeigt wird der Median der gültigen Schätzungen der letzten 30 s: einzelne Ausreißer (etwa die halbe
-        // Frequenz nach einem Umsetzen) fallen heraus, und verworfene Fenster lassen die Anzeige nicht flackern.
+        // 3b. Atemfrequenz: aus der Brustkorbbewegung, sobald sie eine gültige Schätzung liefert (Median der gültigen
+        // Schätzungen der letzten 30 s). Sonst gilt die Schätzung aus den R-R-Intervallen (Sinusarrhythmie).
+        // Früher schaltete schon der bloße Beschleunigungsstrom die R-R-Schätzung ab; beim Treten verwirft die
+        // Bewegungsschätzung aber praktisch jedes Fenster, und die Atmung fehlte in Anzeige und FIT ganz
+        // (Fahrt 19.12.: 0 von 3660 Werten). Die Anzeige hält den letzten gültigen Wert [EngineConfig.respirationHoldSeconds].
         val accFresh = nowMs - accRespiration.lastDataMs <= ACC_FRESH_MS
         if (tickCount % HRV_UPDATE_SECONDS == 0) {
             val est = if (accFresh) accRespiration.estimate(nowMs, trainerNow?.cadenceRpm) else null
@@ -680,7 +683,10 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             while (accEstimates.isNotEmpty() && nowMs - accEstimates.first().first > ACC_HOLD_MS) accEstimates.removeFirst()
             accRespirationRate = if (accFresh && accEstimates.isNotEmpty()) median(accEstimates.map { it.second }) else null
         }
-        val respirationNow = if (accFresh) accRespirationRate else hrvNow?.respirationRate
+        val motionRate = accRespirationRate?.takeIf { accFresh }
+        val respirationFromMotion = motionRate != null
+        val respirationNow = motionRate ?: hrvNow?.respirationRate
+        val respirationDisplay = respirationShown.update(respirationNow, nowMs)
 
         // 4. Sekundenwert aufzeichnen und Workout fortschreiben
         val before = player.snapshot()
@@ -820,8 +826,8 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             metronomeOn = metronomeOn,
             markerCount = _markers.size,
             filteredRecently = filteredAgo <= FILTER_NOTICE_SECONDS,
-            respirationRate = respirationNow,
-            respirationFromMotion = accFresh,
+            respirationRate = respirationDisplay,
+            respirationFromMotion = respirationFromMotion,
             speedKmh = speedModel.speed * 3.6,
             distanceKm = speedModel.distance / 1000.0,
             avgPowerW = metrics.avgPowerW,

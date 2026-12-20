@@ -115,9 +115,14 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
   `AccRespirationEstimator` über 60 s: zweifaches Kurbelfilter (gleitender Mittelwert über eine gebrochene
   Kurbelumdrehung), Lagesprünge > 50 mG/s ±2 s ausblenden, Trend je ruhigem Abschnitt (≥ 10 s) entfernen,
   Autokorrelation (1,2–10 s), erste deutliche Wiederholung + Oktavprüfung. Engine zeigt den Median der gültigen
-  Schätzungen aus 30 s (`ACC_HOLD_MS`); `RideState.respirationFromMotion`. Die R-R-Schätzung (Sinusarrhythmie) gilt
-  nur noch ohne Beschleunigungsstrom: bei flacher Atmung griff sie Oberwellen (etwa das Doppelte des Mitgezählten).
+  Schätzungen aus 30 s (`ACC_HOLD_MS`); `RideState.respirationFromMotion`.
   Am echten Gurt nur im Sitzen gegen Mitzählen geprüft (Abweichung < 0,5/min); FIT-Feld unverändert `RespRate`.
+- **Atemfrequenz-Rückfall** (20.12., Bug D1): Bis dahin schaltete schon der bloße Beschleunigungsstrom die R-R-Schätzung ab.
+  Beim Treten verwirft die Bewegungsschätzung praktisch jedes Fenster → Fahrt 19.12.: 0/3660 `RespRate`, Kachelzeile
+  verschwunden (16./17.12. mit älterem Build 84 %/77 %). Jetzt: Bewegung, wenn sie einen gültigen Wert hat, sonst R-R
+  (Sinusarrhythmie, bei flacher Atmung anfällig für Oberwellen). Die Anzeige hält den letzten gültigen Wert
+  `EngineConfig.respirationHoldSeconds` = 15 s (`HeldValue`), danach „Atmung –“; Platz in der Kadenz-Kachel direkt nach
+  dem Kadenzziel (vor km/h). Aufzeichnung/FIT halten nicht. Die Bewegungsschätzung selbst wurde nicht verändert.
 - **Uploads:** Der RPE-PUT an Intervals läuft nur einmal je Wert (`UploadCoordinator.rpeDoneMessage`; vorher doppelt
   bei gleichzeitigem Auslösen).
 
