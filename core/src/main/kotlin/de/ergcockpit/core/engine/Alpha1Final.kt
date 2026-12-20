@@ -44,6 +44,14 @@ object Alpha1Final {
         val lookup = WindowLookup(windows(beats, samples, cfg), cfg)
         return samples.map { s -> lookup.at(s.timeMs).let { w -> s.copy(alpha1 = w?.exportedAlpha1, alpha1Quality = w?.quality) } }
     }
+
+    /**
+     * `true` für eine Fahrt aus der Zeit vor der robusten Auswertung (vor dem 20.12.2026): sie hat α1-Werte,
+     * aber nirgends eine Qualität. Die robuste Auswertung schreibt zu jedem α1 eine Qualität; solche Fahrten
+     * werden aus ihren Schlägen neu gerechnet ([apply]).
+     */
+    fun isLegacy(samples: List<RideSample>, beats: List<RrBeat>): Boolean =
+        beats.isNotEmpty() && samples.any { it.alpha1 != null } && samples.none { it.alpha1Quality != null }
 }
 
 /**

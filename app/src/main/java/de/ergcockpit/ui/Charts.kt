@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -150,7 +151,6 @@ private fun DrawScope.alphaOverlay(
     x: (Float) -> Float,
     yAlpha: (Float) -> Float,
     measurer: TextMeasurer,
-    thresholdLabels: Boolean,
 ) {
     val minWidth = 1.5.dp.toPx()
     for (r in chart.transients) {
@@ -160,7 +160,6 @@ private fun DrawScope.alphaOverlay(
     for ((a, name, c) in listOf(Triple(0.75f, "0,75", Palette.Ok), Triple(0.5f, "0,50", Palette.Warn))) {
         drawLine(c.copy(alpha = 0.6f), Offset(0f, yAlpha(a)), Offset(size.width, yAlpha(a)), strokeWidth = 1.dp.toPx(),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
-        if (thresholdLabels) label(measurer, "α1 $name", Offset(size.width - 4f, yAlpha(a) - 15.dp.toPx()), c, alignRight = true)
     }
     val tick = 9.dp.toPx()
     for (s in chart.extraBeats) drawLine(Palette.Error, Offset(x(s), 0f), Offset(x(s), tick), strokeWidth = 2.dp.toPx())
@@ -215,7 +214,7 @@ fun RideChart(
         }
 
         planArea(plan, x, yPower, alpha = 0.38f)
-        alphaOverlay(chart, x, yAlpha, measurer, thresholdLabels = false)
+        alphaOverlay(chart, x, yAlpha, measurer)
 
         // Gefahrener Teil: Soll als Fläche, darüber die Messwerte
         if (chart.size > 0) {
@@ -288,9 +287,28 @@ fun AlphaChart(chart: ChartData, modifier: Modifier = Modifier, highlight: IntRa
             label(measurer, formatDuration(t), Offset(x(t.toFloat()) + 4f, size.height - 14.dp.toPx()), Palette.TextDim)
             t += tick
         }
-        alphaOverlay(chart, x, y, measurer, thresholdLabels = true)
+        alphaOverlay(chart, x, y, measurer)
         series(chart.seconds, chart.alpha1, x, y, Palette.Alpha, 2.dp.toPx())
         series(chart.seconds, chart.alpha1Provisional, x, y, Palette.Alpha.copy(alpha = 0.4f), 2.dp.toPx())
+        thresholdLabelsLeft(measurer, y)
+    }
+}
+
+/**
+ * Beschriftung der Hilfslinien 0,75 und 0,5 am linken Rand, über der Linie gezeichnet: Dort liegt fast immer
+ * keine α1-Kurve (das erste Fenster ist erst nach 2 min fertig); ein Hintergrund in Diagrammfarbe hält sie
+ * auch bei langen Fahrten lesbar. Rechts lagen sie über dem Fahrtende und verdeckten die Kurve.
+ */
+private fun DrawScope.thresholdLabelsLeft(measurer: TextMeasurer, yAlpha: (Float) -> Float) {
+    val pad = 3.dp.toPx()
+    for ((a, name, c) in listOf(Triple(0.75f, "0,75", Palette.Ok), Triple(0.5f, "0,50", Palette.Warn))) {
+        val layout = measurer.measure("α1 $name", TextStyle(color = c, fontSize = 11.sp, fontFeatureSettings = "tnum"))
+        val top = (yAlpha(a) - layout.size.height - pad).coerceIn(0f, max(0f, size.height - layout.size.height))
+        drawRoundRect(
+            Palette.Background.copy(alpha = 0.85f), Offset(0f, top - 1f),
+            Size(layout.size.width + 2 * pad, layout.size.height + 2f), CornerRadius(3.dp.toPx()),
+        )
+        drawText(layout, topLeft = Offset(pad, top))
     }
 }
 

@@ -80,7 +80,8 @@ Gerät (BLE / DIRCON / Simulator) → `GattLink`-Unterklasse → `DeviceManager`
 `RideEngine.tick` (Filter → HR+ → Sollwert zurück an den Trainer; Physik, DFA, Runden, EKG-Snapshots) →
 `StateFlow<RideState>` für die UI sowie Schreib-Channel → Room (alle 5 s, eine Transaktion) →
 nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` → Samples in der DB ersetzt, DB v3:
-`sample.alpha1Quality` statt `artifactPct`) → `FitExporter` → `FitArchive` → `UploadCoordinator`: zuerst Sicherungen (`LOCAL_FIT` über
+`sample.alpha1Quality` statt `artifactPct`; Fahrten von vor dem 20.12. – α1 ohne jede Qualität,
+`Alpha1Final.isLegacy` – rechnet `SessionRepository.load` einmal neu und speichert sie, FIT-Dateien bleiben) → `FitExporter` → `FitArchive` → `UploadCoordinator`: zuerst Sicherungen (`LOCAL_FIT` über
 `LocalFitBackup` → MediaStore `Documents/ErgCockpit`, `DRIVE_FIT` über `FitDriveBackup` = `PostRideCoordinator.backupFit`
 → Drive `<Ordner>/ErgCockpit_FIT`), dann Intervals.icu und Strava.
 

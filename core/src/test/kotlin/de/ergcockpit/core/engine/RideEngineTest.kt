@@ -151,6 +151,16 @@ class RideEngineTest {
             assertEquals("Sample $i", final[i].alpha1Quality, engine.samples[i].alpha1Quality)
             assertEquals("Sample $i", final[i].alpha1, engine.samples[i].alpha1)
         }
+        // Fahrten der neuen Auswertung gelten nicht als alt; eine alte (α1 ohne Qualität) wird erkannt
+        // und ist nach der Neuberechnung keine alte mehr (die App rechnet sie also genau einmal neu)
+        assertFalse(Alpha1Final.isLegacy(engine.samples, engine.beats))
+        val legacy = engine.samples.map { it.copy(alpha1Quality = null, alpha1 = it.alpha1?.let { a -> a + 0.3 }) }
+        assertTrue(Alpha1Final.isLegacy(legacy, engine.beats))
+        assertFalse("ohne Schläge nichts neu zu rechnen", Alpha1Final.isLegacy(legacy, emptyList()))
+        val upgraded = Alpha1Final.apply(legacy, engine.beats)
+        assertEquals(final, upgraded)
+        assertFalse(Alpha1Final.isLegacy(upgraded, engine.beats))
+        assertFalse("ohne α1 nichts neu zu rechnen", Alpha1Final.isLegacy(legacy.map { it.copy(alpha1 = null) }, engine.beats))
 
         // EKG-Ausschnitte: gespeichert, zehn Sekunden lang, begrenzt
         assertTrue(engine.snapshots.isNotEmpty() && engine.snapshots.size <= 6)

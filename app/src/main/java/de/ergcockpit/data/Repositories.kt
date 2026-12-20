@@ -174,10 +174,18 @@ class SessionRepository(private val db: AppDatabase, private val archive: FitArc
             val type = marks[row.idx]?.let { name -> ArtifactType.entries.firstOrNull { it.name == name } } ?: ArtifactType.NONE
             RrBeat(row.timeMs, row.rrMs, type)
         }
+        var samples = rec.samples(sessionId).map { it.toSample() }
+        // Fahrt von vor der robusten α1-Auswertung: einmal aus den Schlägen neu rechnen und speichern, damit
+        // Diagramm, Kennzahlen und Schwellen-Regression dieselben Werte zeigen wie bei neuen Fahrten.
+        // Die FIT-Dateien im Archiv, in Dokumente und in Drive bleiben unverändert.
+        if (Alpha1Final.isLegacy(samples, beats)) {
+            samples = Alpha1Final.apply(samples, beats)
+            rec.insertSamples(samples.mapIndexed { i, s -> s.toEntity(sessionId, i) })
+        }
         StoredRide(
             session = session,
             workout = runCatching { json.decodeFromString(Workout.serializer(), session.workoutJson) }.getOrNull(),
-            samples = rec.samples(sessionId).map { it.toSample() },
+            samples = samples,
             beats = beats,
             laps = rec.laps(sessionId).map { LapMark(it.idx, it.startSampleIndex, it.name, it.manual, it.stepIndex) },
             snapshots = rec.snapshots(sessionId).map { it.toSnapshot() },
