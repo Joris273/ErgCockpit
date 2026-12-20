@@ -127,6 +127,28 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
 - **Uploads:** Der RPE-PUT an Intervals läuft nur einmal je Wert (`UploadCoordinator.rpeDoneMessage`; vorher doppelt
   bei gleichzeitigem Auslösen).
 
+## Robustheit (Abnahme 20.12., Befunde in REVIEW.md)
+
+- **Zeit:** `app/ride/RideClock` ist die monotone Fahrtuhr (elapsedRealtime-basiert) für Engine-Takt, Links und
+  Simulator; Uhrzeitsprünge des Systems verschieben keine Fahrsekunden mehr (M3).
+- **Grenzen zentral:** `EngineConfig.safety` (`SafetyLimits`: Sollobergrenze → `RideEvent.TargetCapped`, unplausible
+  Trainerwerte → `ImplausibleTrainerData`), `EngineConfig.timing` (`EngineTiming`: Frische 3,5 s, HRV-Takt, Kommando-
+  Auffrischung 10 s, Tretschwelle, α1-Trend …), `HrPlusConfig` (Trendfenster, Steigungen, Band, Schrittsprung),
+  `workout/ImportLimits` (Schritt ≤ 6 h, Workout ≤ 12 h, ≤ 100 Wiederholungen, ≤ 2000 Schritte, ≤ 500 % FTP,
+  ≤ 2000 W; übersprungene Abschnitte werden gemeldet). `RobustDfaConfig` unverändert (M5: nur Grundtext „zu wenige Schläge“).
+- **Leistungskennzahlen (M1):** Sekunden ohne Leistungswert zählen für Ø/NP/IF/TSS nicht, gemeldete 0 W zählen;
+  3-s-/10-s-Anzeige rechnet fehlend als 0 W. Eine TSS-Formel (`PowerMetrics.trainingStress`) für Live, Runden, Sitzung, FIT.
+- **Notfreigabe:** Absturz eines Ticks, ungefangene Ausnahme (`App`-Handler), Ende des Dienstes → `RideController.
+  emergencyRelease` gibt den Trainer frei (ERG aus, ≤ 800 ms). Tick-Schleife bricht erst nach 10 Fehlern in Folge ab.
+- **Speichern:** Schreibvorgänge mit 3 Versuchen und Barriere (`storageProblem` im Zustand); FIT atomar
+  (temporäre Datei, `fd.sync()`, `ATOMIC_MOVE`); `SettingsStore` sichert unlesbare Einstellungen als
+  `einstellungen_unlesbar_<ms>.json` und zeigt ein Banner (H6).
+- **Workout-Ablauf:** Rampen treffen in der ersten Sekunde den Anfangs-, in der letzten den Endwert; Schritte ≤ 0 s
+  werden ohne Tick übersprungen, Indizes bleiben die des Workouts (N2). Live-α1 nutzt dieselbe Ausreißermaske wie
+  die Endrechnung (K1).
+- **Schrift:** `ui/FitText` (BasicText + `TextAutoSize.StepBased`, mindestens 70 %) für Werte und Beschriftungen,
+  die bei großer Systemschrift/Dichte sonst abgeschnitten würden (M15); `AlphaAxis` (0,2–1,6) für alle α1-Achsen.
+
 ## Verbindung (am Gerät erarbeitet)
 
 - Android meldet beim Abschalten von Bluetooth keine Trennung → `GattLink.silenceTimeoutMs` (6 s ohne Daten = verloren).
