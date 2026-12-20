@@ -72,7 +72,7 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | `remote` | `HttpRunner`, `IntervalsApi`, `StravaApi`, `UploadCoordinator`, `FitDriveBackup`, `CloudSync` |
 | `ride` | `RideController` (Bindeglied Engine ↔ Geräte ↔ Datenbank ↔ UI; `discard()` verwirft eine Fahrt; `mark()` Ereignismarken; `ChartData` + `AlphaOverlay`: finale α1-Linie, vorläufiger Ausläufer, Einbrüche/Extraschläge/Marken auf Fahrsekunden), `RideService`, `AccRecorder` (Beschleunigungs-Rohdaten je Fahrt nach `files/acc/session_<id>.acc`) |
 | `postride` | `PostRideCoordinator` (Knopf „Nach dem Training“: Abruf, Verlaufs-Cache, lokale Ablage, Drive-Abgleich), `SecretDriveStore`, `DriveStatus` |
-| `ui` | `AppRoot` (Navigation), Cockpit (Kopfzeile rechts `SystemStatus`: Uhrzeit + Tablet-Akku, weil das Cockpit im Vollbild ohne Statusleiste läuft), Dashboard, Sensoren, Analyse, Einstellungen, `PostRidePanel`, `Charts`, `Theme` (`WindowLayout`) |
+| `ui` | `AppRoot` (Navigation), Cockpit (`CockpitScreen` + Bausteine `CockpitParts`; Kopfzeile rechts `SystemStatus`: Uhrzeit + Tablet-Akku, weil das Cockpit im Vollbild ohne Statusleiste läuft), Dashboard, Sensoren, Analyse, Einstellungen, `PostRidePanel`, `Charts` (u. a. `PlanTimeline`), `Theme` (`Palette`, `Radius`, Schrift, `WindowLayout`), `Components` (eigene Tasten) |
 
 ## Datenfluss
 
@@ -199,8 +199,26 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
   HRVT1 nur bei Spanne P10–P90 ≥ 15 bpm bzw. 40 W und r(α1, x) ≤ −0,5 (sonst bei Dauerfahrten unsinnig).
 - **Einstellungen als Untermenüs** (`SettingsPage`): Einmal-Daten (Athlet, Konten, Datensicherung, HR+-Feinabstimmung, DFA,
   Physik, System) hinter `MenuCard`s; auf der Hauptseite nur, was vor einer Fahrt geändert wird.
-- **Werte-Hinterlegung:** `Modifier.valueSurface(tint)` (Verlauf + getönter Rand) für Kacheln und `StatChip`s;
-  Nebenwerte als Raster (quer 2 × 6, hoch 3 × 4, Splitscreen 2 × 6 mit `StackedStatChip`).
+- **Gestaltung (seit 20.12.2026, Entwurf „D v2“):** `Theme.kt` – Schrift Figtree (`res/font/figtree.ttf`, variabel,
+  SIL OFL 1.1, Lizenztext `licenses/Figtree-OFL.txt`), `Palette` (flache Flächen `Surface` < `SurfaceHigh` < `SurfaceTop`
+  ohne Rahmen; Farbe nur für Messwerte, Zustände und die Hauptaktion; `Palette.tinted()` für getönte Flächen),
+  `Radius` (Card 22, Button 18, Inner 14, Chip 9), `Panel` als flache Karte. `Components.kt` definiert `Button`,
+  `FilledTonalButton`, `OutlinedButton`, `TextButton` im eigenen Paket (gerundetes Rechteck statt Pille) – die
+  Bildschirme importieren die Material-Tasten deshalb absichtlich NICHT. Symmetrie-Regel: keine Restzeilen –
+  `StatGrid` (Kennzahlen in gleich vollen Zeilen) und `RpeSelector` (10 oder 5 + 5) wählen die Spaltenzahl danach.
+- **Cockpit:** `CockpitScreen.kt` (Zustand, drei Anordnungen `WideBody`/`NarrowBody` mit `Sizes`, Kopfzeile, Bemerkungen,
+  Blätter „Mehr“/„Marke“/„Beenden“) + `CockpitParts.kt` (Modell `MetricView` je Messwert → `MetricCard` hoch/flach,
+  `MetricRing`, `MiniValue`; `Stepper`, `MainButton`, `DockButton`, `EdgeButton`, `DetailList`). Quer: Randfläche
+  −1 % · Puls/α1 · Ring · Zeit/Kadenz · Randfläche +1 %, darunter `PlanTimeline` (Charts.kt, Marke in Planzeit, damit
+  sie nach ±1 min im richtigen Block bleibt) und die spiegelbildliche Leiste. Ringwert = `ringMetric` (nicht
+  gespeichert, startet mit Leistung); wer im Ring steht, gibt seinen Platz an die Leistung ab. Haupttaste: Start →
+  Pause → Weiter | Beenden. Mitte der Puls-Grenze-Taste = `toggleHrPlus`; `toggleHrLimitMode` liegt in „Mehr“.
+  „Werte“ = `AppSettings.cockpitDetails` (Karten flach + zwei Listen à 7; auf halber Breite ersetzen Mini-Zeile und
+  Listen die Karten und die Zeitleiste). Kein Live-Diagramm mehr im Cockpit (`RideChart` entfernt; `ChartData`
+  bleibt für die Analyse). Feste Zeilenplätze in Karten und Ring, damit nichts springt.
+- **Sichtprüfung ohne Tablet:** Emulator-AVD `ErgCockpit_Tablet` (1504 × 940, `wm density 225` → 1070 × 668 dp; halbe
+  Breite `wm size 746x940`, Hochformat `wm size 940x1504`; Pixel-7-Aussparung per `cmd overlay disable
+  com.android.internal.emulation.pixel_7` aus). Debug-Bau dort mit `install -r -g`, immer `-s emulator-5554`.
 
 ## Unbelegt
 

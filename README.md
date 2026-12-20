@@ -5,7 +5,7 @@ Quer- und Hochformat: ERG-Steuerung eines FTMS-Trainers, Herzfrequenz-Regelung (
 Artefakt- und EKG-Diagnose, virtuelle Geschwindigkeit, eine FIT-Datei je Training, Upload zu
 Intervals.icu und Strava, dazu die Auswertung „Nach dem Training“ mit Ablage in Google Drive.
 
-**Stand 0.1.0:** Build und 323 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
+**Stand 0.1.0:** Build und 336 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
 geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“.
 
 | Cockpit (Querformat, Simulator) | Analyse einer Fahrt |
@@ -14,11 +14,27 @@ geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „St
 
 Die Bilder stammen aus dem eingebauten Simulator (Stufentest), nicht aus einer echten Fahrt.
 
-**Was die App während der Fahrt zeigt:** Soll-/Ist-Leistung mit Workout-Profil, Herzfrequenz mit HR+-Grenze,
-Trittfrequenz samt Atemfrequenz, DFA α1 mit Trend und Artefaktanteil, NP/IF/TSS/Arbeit, Runden, den nächsten
-Abschnitt mit Countdown, Bemerkungen aus Intervals.icu, oben rechts Uhrzeit und Akkustand des Tablets. Glocke, Gong
+**Was die App während der Fahrt zeigt:** in der Mitte ein Ring mit der Leistung (Soll, Zone, 3-s-Mittel), dessen
+Bogen den Fortschritt des Abschnitts zeigt; daneben Karten für Herzfrequenz mit HR+-Grenze, DFA α1 mit Trend und
+Qualität, Trittfrequenz samt Atemfrequenz sowie den laufenden Abschnitt mit Restzeit und dem, was danach kommt.
+Darunter liegt der Plan als Zeitleiste – bewusst ohne Messkurven, die zeigt die Analyse nach der Fahrt. Bemerkungen
+aus Intervals.icu erscheinen als Banner, oben rechts stehen Uhrzeit und Akkustand des Tablets. Glocke, Gong
 und eine deutsche Stimme kündigen jeden Abschnitt an (Dauer, Watt, neue Trittfrequenz, Halbzeit; kurze Serien wie
 30/15 werden einmal angesagt und dann mitgezählt), Musik wird dabei kurz leiser gestellt.
+
+**Bedienung im Cockpit:**
+
+- Die Flächen am linken und rechten Rand senken bzw. heben die Leistung um 1 %.
+- Eine Karte antippen holt ihren Wert in den Ring (z. B. die Trittfrequenz bei Kraftausdauer); die Leistung rückt
+  dann auf deren Platz. Nochmal antippen stellt die Leistung zurück. Jede Fahrt beginnt mit der Leistung im Ring.
+- Die Haupttaste unten links ist vor der Fahrt „Start“, in der Fahrt „Pause“ und teilt sich in der Pause in
+  „Weiter“ und „Beenden“.
+- „Dauer“ verlängert oder kürzt den laufenden Abschnitt um eine Minute. Bei der Puls-Grenze verstellen − und +
+  die Grenze, die Mitte schaltet HR+ ein und aus.
+- „Werte“ blendet die Nebenwerte ein (Distanz, Tempo, Fahr- und Restzeit, Runde, Ø Leistung, NP, 10 s, IF, TSS,
+  Arbeit, Pw:Hr, HR+ aktiv, EKG) und merkt sich den Zustand.
+- „Mehr“ enthält, was selten gebraucht wird: Schritt zurück, Runde, EKG-Ausschnitt, Leistung ± 5 W, Korrektur
+  zurücksetzen und den Wechsel zwischen Zonen-Automatik und fester Puls-Grenze.
 
 ## Bauen und installieren
 
@@ -143,11 +159,11 @@ Keystore auf dem Gerät. Sie stehen weder im Quellcode noch in der Datensicherun
 ## Funktionen in Kürze
 
 - **Workouts:** Intervals.icu-Kalender, Dateien `.zwo`, `.erg`, `.mrc`, Stufentest-Generator, freies ERG und
-  freie Fahrt. Pause, Schritt vor/zurück, ±1 min, Bias in % und Watt, manuelle Runde.
+  freie Fahrt. Pause, Schritt vor/zurück, ±1 min, Leistungskorrektur in % und Watt, manuelle Runde.
 - **HR+:** hält die Herzfrequenz an der Grenze – nimmt die Sollleistung in kleinen Schritten zurück, wenn der
   geglättete Puls darüber liegt, und hebt sie an, wenn er dauerhaft darunter bleibt (nur während getreten wird
-  und frühestens 45 s nach einem Lastsprung). Im Cockpit mit einem Druck ein- und ausschaltbar, etwa für
-  Erholungsintervalle. Einzelne Fehlmessungen lösen nichts aus.
+  und frühestens 45 s nach einem Lastsprung). Im Cockpit mit einem Druck auf die Mitte der Puls-Grenze-Taste ein-
+  und ausschaltbar, etwa für Erholungsintervalle. Einzelne Fehlmessungen lösen nichts aus.
 - **HF-Grenze aus der Zone:** Die Grenze folgt dem Abschnitt – HF-Ziel des Workouts, sonst die Obergrenze der
   HF-Zone, die zur Leistungszone des Schritts gehört (Zonen aus Intervals.icu; Sweet-Spot zählt zur HF-Zone 4),
   sonst der fest eingestellte Wert. In Zone 1 wird nie angehoben.
@@ -164,9 +180,10 @@ Keystore auf dem Gerät. Sie stehen weder im Quellcode noch in der Datensicherun
 - **Fenstergrößen:** Hochformat, Querformat und halbe Breite im Splitscreen sind vollständig bedienbar.
 - **DFA α1 (robust):** 2-Minuten-Fenster alle 5 s. Extraschläge und kurze HF-Einbrüche werden erkannt und
   aus der Rechnung ausgeschlossen statt geglättet; jedes Fenster bekommt eine Qualität (gut / eingeschränkt /
-  ungültig) mit Begründung. Die Kachel zeigt live einen vorläufigen Wert, Diagramm und FIT-Datei den finalen
-  (rund drei Minuten später, nach der Fahrt vollständig neu gerechnet). Bei „ungültig“ steuert der Wert nichts.
-  Optionaler Guard bei 0,75. Die Kachel zeigt die Qualität: Wert in Bandfarbe = gut, gedimmt = eingeschränkt
+  ungültig) mit Begründung. Die Karte zeigt live einen vorläufigen Wert, das Diagramm der Analyse und die
+  FIT-Datei den finalen (rund drei Minuten später, nach der Fahrt vollständig neu gerechnet). Bei „ungültig“
+  steuert der Wert nichts.
+  Optionaler Guard bei 0,75. Die Karte zeigt die Qualität: Wert in Bandfarbe = gut, gedimmt = eingeschränkt
   (mit Kurzgrund), „–“ = ungültig. Das Diagramm schattiert ausgeschlossene HF-Einbrüche, markiert Extraschläge
   rot am oberen Rand und zieht Linien bei 0,75 und 0,5. **Marken:** Taste „Marke“ oder Tasten 1–4 einer
   Bluetooth-Tastatur: 1 Seufzer, 2 Atem anhalten, 3 Trinken, 4 Metronom an/aus; sie erscheinen gepunktet im
@@ -217,6 +234,8 @@ Noch nicht geprüft:
 3. Strava: Token-Erneuerung nach Ablauf.
 4. HyperOS: mehrstündige Aufzeichnung bei ausgeschaltetem Bildschirm bzw. App im Hintergrund.
 5. Dateiimport (`.zwo`, `.erg`, `.mrc`) und Exporte am Gerät.
+6. Die neu gestaltete Oberfläche (Stand 20.12.) am Tablet; bisher nur im Emulator in allen drei Fenstergrößen
+   gesichtet.
 
 ## Bekannte Einschränkungen
 
@@ -235,4 +254,6 @@ Bluetooth, Datenbank, Dienst, Cloud, Oberfläche). Dazu fünf reine Kotlin-Modul
 `:dyn`, `:report`, `:plan`, `:export` (Portierung der Python-Auswertung, per Golden-Dateien zeichengenau gegen
 das Original geprüft) und `:drive` (Google-Drive-Abgleich). Einzelheiten in
 [docs/architecture.md](docs/architecture.md), aktueller Arbeitsstand in [docs/state.md](docs/state.md).
-Das App-Symbol wird mit `tools\make_icons.py` (Python, Pillow) erzeugt.
+Das App-Symbol wird mit `tools\make_icons.py` (Python, Pillow) erzeugt. Die Schrift der Oberfläche ist
+[Figtree](https://github.com/erikdkennedy/figtree) (SIL Open Font License 1.1, Lizenztext in
+[licenses/Figtree-OFL.txt](licenses/Figtree-OFL.txt)).
