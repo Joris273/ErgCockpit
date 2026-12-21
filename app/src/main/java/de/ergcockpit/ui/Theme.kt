@@ -262,7 +262,7 @@ fun formatDuration(seconds: Int?): String {
 }
 
 fun formatNumber(value: Double?, decimals: Int = 0, fallback: String = "–"): String =
-    if (value == null || value.isNaN()) fallback else String.format(Locale.GERMANY, "%.${decimals}f", value)
+    if (value == null || !value.isFinite()) fallback else String.format(Locale.GERMANY, "%.${decimals}f", value)
 
 fun formatInt(value: Int?, fallback: String = "–"): String = value?.toString() ?: fallback
 

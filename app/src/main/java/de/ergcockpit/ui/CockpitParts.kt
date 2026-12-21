@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -697,7 +698,7 @@ internal fun MetricRing(view: MetricView, progress: Float, arcColor: Color, diam
                 drawArc(arcColor, -90f, 360f * progress.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
             }
         }
-        Column(Modifier.offset(y = centering), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.offset { IntOffset(0, centering.roundToPx()) }, horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(view.icon, contentDescription = null, tint = view.tint, modifier = Modifier.size(max(diameter.value * 0.062f, 16f).dp))
                 Spacer(Modifier.width(6.dp))
