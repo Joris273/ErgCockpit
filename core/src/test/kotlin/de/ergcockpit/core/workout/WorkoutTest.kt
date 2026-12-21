@@ -450,4 +450,32 @@ class WorkoutSourcesTest {
         assertEquals(112, w.steps[0].hrLowBpm)
         assertEquals(128, w.steps[0].hrHighBpm)
     }
+
+    @Test
+    fun `H5 Intervals-Workout ausserhalb der Importgrenzen wird abgelehnt, ohne erst alles auszurollen`() {
+        val athlete = AthleteProfile(ftpW = 250)
+        fun event(steps: String) = Json.parseToJsonElement(
+            """{"id":9,"category":"WORKOUT","type":"Ride","workout_doc":{"steps":[$steps]}}""",
+        ).jsonObject
+        fun rejected(steps: String): Boolean = try {
+            IcuWorkoutParser.parseEvent(event(steps), athlete)
+            false
+        } catch (e: WorkoutParseException) {
+            true
+        }
+        val leaf = """{"duration":10,"power":{"value":50,"units":"%ftp"}}"""
+        // 100 × 100 Wiederholungen = 10 000 Abschnitte (Grenze 2000)
+        assertTrue(rejected("""{"reps":100,"steps":[{"reps":100,"steps":[$leaf]}]}"""))
+        // drei Ebenen = eine Million Abschnitte: muss sofort abbrechen statt den Speicher zu füllen
+        val started = System.nanoTime()
+        assertTrue(rejected("""{"reps":100,"steps":[{"reps":100,"steps":[{"reps":100,"steps":[$leaf]}]}]}"""))
+        assertTrue("schnell abgebrochen", System.nanoTime() - started < 2_000_000_000L)
+        // unplausible Leistung
+        assertTrue(rejected("""{"duration":60,"power":{"value":99999,"units":"w"}}"""))
+        assertTrue(rejected("""{"duration":60,"power":{"value":-50,"units":"w"}}"""))
+        // Gesamtdauer über 12 h
+        assertTrue(rejected("""{"reps":13,"steps":[{"duration":3600,"power":{"value":50,"units":"%ftp"}}]}"""))
+        // Grenzfall: genau 2000 Abschnitte sind erlaubt
+        assertFalse(rejected("""{"reps":20,"steps":[{"reps":100,"steps":[$leaf]}]}"""))
+    }
 }

@@ -61,7 +61,8 @@ object IcuWorkoutParser {
         if (steps.isEmpty()) return null
         // Das workout_doc trägt die reine Zielbeschreibung; der Kalendereintrag enthält zusätzlich den Workout-Text
         val goal = doc.string("description")?.trim()?.takeIf { it.isNotEmpty() } ?: description.trim()
-        return Workout(id, name, goal, steps, WorkoutSource.INTERVALS_ICU, plannedDate)
+        // Befund H5: dieselben Grenzen wie bei Dateien (Dauer, Gesamtdauer, Leistung)
+        return ImportLimits.check(Workout(id, name, goal, steps, WorkoutSource.INTERVALS_ICU, plannedDate))
     }
 
     /** Zustand eines Durchlaufs durch den Schrittbaum; [nextLeaf] zählt die Blätter in Dokumentreihenfolge. */
@@ -150,6 +151,8 @@ object IcuWorkoutParser {
         val hint = walk.hints?.getOrNull(walk.nextLeaf++)
         val duration = step.number("duration")?.roundToInt() ?: return
         if (duration <= 0) return
+        // Befund H5: verschachtelte Wiederholungen multiplizieren sich; vor dem Ausrollen ins Unendliche abbrechen
+        if (out.size >= ImportLimits.MAX_STEPS) throw WorkoutParseException("Zu viele Abschnitte (höchstens ${ImportLimits.MAX_STEPS})")
 
         val ramp = step.bool("ramp")
         val free = step.bool("freeride") || step.bool("maxeffort")
