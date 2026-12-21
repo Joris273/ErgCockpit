@@ -24,6 +24,20 @@ import java.io.IOException
 import java.util.Locale
 
 /**
+ * Status nach einem Fehler beim Hochladen oder Sichern. Befund M6: Netzfehler und vorübergehende Ablehnungen
+ * (429, 5xx) lassen auch Uploads zu Intervals.icu und Strava offen; sie werden beim nächsten App-Start und nach
+ * der nächsten Fahrt nachgeholt (Duplikatschutz über `external_id`). Inhaltliche Fehler bleiben fehlgeschlagen.
+ */
+internal fun uploadFailureStatus(target: String, e: Exception): String = when {
+    e is DriveUnreachableException -> UploadStatus.PENDING
+    UploadTarget.isBackup(target) -> UploadStatus.FAILED
+    e is ApiException -> if (e.retryable) UploadStatus.PENDING else UploadStatus.FAILED
+    e is java.net.UnknownHostException || e is java.net.SocketException || e is java.net.SocketTimeoutException ||
+        e is javax.net.ssl.SSLException -> UploadStatus.PENDING
+    else -> UploadStatus.FAILED
+}
+
+/**
  * Lädt fertige FIT-Dateien zu Intervals.icu und Strava hoch, sichert sie nach `Documents/ErgCockpit` und in
  * den Drive-Unterordner und hält den Stand je Sitzung und Ziel in der Datenbank fest. Jede Sitzung trägt eine
  * feste `external_id`; ein versehentlich doppelter Upload wird damit von den Diensten als Duplikat erkannt.
@@ -57,10 +71,10 @@ class UploadCoordinator(
         backup(session)
         if (s.intervalsAutoUpload && intervals.configured) start(session.id, UploadTarget.INTERVALS)
         if (s.stravaAutoUpload && strava.connected) start(session.id, UploadTarget.STRAVA)
-        // Sicherungen früherer Fahrten, die auf das Netz warten, gleich mit nachholen
+        // Sicherungen und (Befund M6) Uploads früherer Fahrten, die auf das Netz warten, gleich mit nachholen
         scope.launch {
             dao.pending()
-                .filter { UploadTarget.isBackup(it.target) && it.sessionId != session.id }
+                .filter { (UploadTarget.isBackup(it.target) || it.message == WAITING_MESSAGE) && it.sessionId != session.id }
                 .forEach { process(it.sessionId, it.target, force = false) }
         }
     }
@@ -220,8 +234,13 @@ class UploadCoordinator(
             log.warn(TAG, "Drive-Sicherung wartet: ${e.message}")
             save(UploadStatus.PENDING, message = WAITING_MESSAGE)
         } catch (e: Exception) {
-            log.warn(TAG, "${UploadTarget.label(target)} fehlgeschlagen: ${e.message}")
-            save(UploadStatus.FAILED, message = e.message ?: e.javaClass.simpleName)
+            if (uploadFailureStatus(target, e) == UploadStatus.PENDING) {
+                log.warn(TAG, "${UploadTarget.label(target)} wartet auf das Netz: ${e.message}")
+                save(UploadStatus.PENDING, message = WAITING_MESSAGE)
+            } else {
+                log.warn(TAG, "${UploadTarget.label(target)} fehlgeschlagen: ${e.message}")
+                save(UploadStatus.FAILED, message = e.message ?: e.javaClass.simpleName)
+            }
         }
     }
 
