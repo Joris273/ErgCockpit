@@ -55,7 +55,10 @@ class BleScanner(private val context: Context) {
     private val callback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val uuids = result.scanRecord?.serviceUuids?.map { it.uuid } ?: emptyList()
-            val name = result.scanRecord?.deviceName ?: result.device.name ?: return
+            val byService = BleUuids.FTMS_SERVICE in uuids || BleUuids.CPS_SERVICE in uuids || BleUuids.HRS_SERVICE in uuids
+            // Geräte ohne Namen nur zeigen, wenn sie einen passenden Dienst ankündigen (Befund N7 b)
+            val name = result.scanRecord?.deviceName ?: result.device.name
+                ?: if (byService) "Gerät ${result.device.address}" else return
             val trainer = BleUuids.FTMS_SERVICE in uuids || BleUuids.CPS_SERVICE in uuids ||
                 TRAINER_NAMES.any { name.contains(it, ignoreCase = true) }
             val heart = BleUuids.HRS_SERVICE in uuids || HEART_NAMES.any { name.contains(it, ignoreCase = true) }
