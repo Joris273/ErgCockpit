@@ -223,8 +223,6 @@ class RideController(
     val workout: StateFlow<Workout?> get() = loaded
     private val rideState = MutableStateFlow(RideState())
     val state: StateFlow<RideState> get() = rideState
-    private val chartData = MutableStateFlow(ChartData.EMPTY)
-    val chart: StateFlow<ChartData> get() = chartData
     private val isRecording = MutableStateFlow(false)
 
     /** `true` zwischen Start und Abschluss einer Aufzeichnung */
@@ -409,7 +407,6 @@ class RideController(
             lastCommand = null
             accepted.value = null
             loaded.value = workout
-            chartData.value = ChartData.EMPTY
             rideState.value = e.currentState()
             launch { devices.trainerData.collect { e.onTrainerData(it) } }
             launch { devices.heartPackets.collect { e.onHeartRate(it) } }
@@ -445,7 +442,6 @@ class RideController(
             engine = null
             loaded.value = null
             rideState.value = RideState()
-            chartData.value = ChartData.EMPTY
         }
     }
 
@@ -500,7 +496,7 @@ class RideController(
             recordDiagnostics(e, nowMs, lateMs, ticks, result, sent)
 
             if (result.sample != null && ++sinceFlush >= FLUSH_EVERY_S) flush(e)
-            if (++ticks % 2 == 0 || result.newLap != null) chartData.value = liveChart(e)
+            ++ticks
             if (RideEvent.Finished in result.events) {
                 finish(e)
                 return
@@ -566,9 +562,6 @@ class RideController(
         return b.keys.filter { a[it] != b[it] }.joinToString(", ") { "$it: ${a[it]} → ${b[it]}" }.ifEmpty { "unverändert" }
     }
 
-    private fun liveChart(e: RideEngine) =
-        ChartData.of(e.samples, AlphaOverlay(e.alphaPending, e.alphaMarks(), e.markers.toList(), e.config.robustDfa))
-
     /**
      * Setzt eine Ereignismarke. Für das Metronom genügt [MarkerKind.METRONOME_ON]: die Engine wechselt
      * selbst zwischen an und aus.
@@ -578,7 +571,6 @@ class RideController(
         val marker = e.mark(actual, RideClock.now()) ?: return@onEngine
         log.info(TAG, "Marke: ${marker.kind.label}")
         rideState.value = e.currentState()
-        chartData.value = liveChart(e)
     }
 
     private fun onEvent(event: RideEvent) {
@@ -740,7 +732,6 @@ class RideController(
         isRecording.value = false
         loaded.value = null
         rideState.value = RideState()
-        chartData.value = ChartData.EMPTY
         if (discard) {
             log.info(TAG, "Fahrt verworfen")
             notices.tryEmit("Fahrt verworfen – nichts gespeichert, nichts hochgeladen")
