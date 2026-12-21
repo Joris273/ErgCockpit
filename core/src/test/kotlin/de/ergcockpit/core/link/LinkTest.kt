@@ -232,6 +232,83 @@ class LinkTest {
     }
 
     @Test
+    fun `K1 Freigabe - lehnt der Trainer die Simulation ab, folgt die niedrigste Sollleistung, sonst Reset`() = runTest {
+        val device = ftmsDevice()
+        val link = trainer(ArrayDeque(listOf(device)))
+        link.connect()
+        runCurrent()
+        assertTrue(link.setTargetPower(300))
+
+        // 0x11 wird mit „nicht unterstützt“ (0x02) beantwortet
+        device.respond = { _, value ->
+            val op = value[0].toInt()
+            bytes(0x80, op, if (op == 0x11) 0x02 else 0x01)
+        }
+        device.writes.clear()
+        assertTrue(link.release(crr = 0.004, cwKgM = 0.2))
+        assertEquals(listOf("11 00 00 00 00 28 14", "05 00 00"), device.writes.map { it.second })
+
+        // Auch die Sollleistung wird abgelehnt: Reset (0x01) als letzter Weg
+        device.respond = { _, value ->
+            val op = value[0].toInt()
+            bytes(0x80, op, if (op == 0x11 || op == 0x05) 0x02 else 0x01)
+        }
+        device.writes.clear()
+        assertTrue(link.release(crr = 0.004, cwKgM = 0.2))
+        assertEquals(listOf("11 00 00 00 00 28 14", "05 00 00", "01"), device.writes.map { it.second })
+    }
+
+    @Test
+    fun `K1 Freigabe - ohne Simulationsmodus laut Feature-Bits geht sofort die niedrigste Sollleistung hinaus`() = runTest {
+        val device = ftmsDevice().apply {
+            values[BleUuids.FTMS_FEATURE] = bytes(0x02, 0x40, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x00) // ohne Simulation
+        }
+        val link = trainer(ArrayDeque(listOf(device)))
+        link.connect()
+        runCurrent()
+        assertTrue(link.setTargetPower(300))
+        device.writes.clear()
+        assertTrue(link.release(crr = 0.004, cwKgM = 0.2))
+        assertEquals(listOf("05 00 00"), device.writes.map { it.second })
+    }
+
+    @Test
+    fun `K1 Notfreigabe - wartet nicht auf ein haengendes Kommando`() = runTest {
+        val device = ftmsDevice()
+        val link = trainer(ArrayDeque(listOf(device)))
+        link.connect()
+        runCurrent()
+        // Der Trainer beantwortet 0x05 nicht: das Kommando hält die Sperre bis zum Antwort-Timeout (2,5 s)
+        device.respond = { _, value -> if (value[0].toInt() == 0x05) null else bytes(0x80, value[0].toInt(), 0x01) }
+        val hanging = backgroundScope.launch { link.setTargetPower(320) }
+        advanceTimeBy(100)
+        runCurrent()
+        assertEquals("05 40 01", device.writes.last().second)
+
+        link.abortPendingCommand()
+        val released = kotlinx.coroutines.withTimeoutOrNull(800) { link.release(crr = 0.004, cwKgM = 0.2) }
+        assertEquals(true, released)
+        assertEquals("11 00 00 00 00 28 14", device.writes.last().second)
+        hanging.join()
+    }
+
+    @Test
+    fun `Verbindungsabbruch waehrend eines Kommandos - Aufrufer bekommt false statt eines Abbruchs`() = runTest {
+        val first = ftmsDevice()
+        val link = trainer(ArrayDeque(listOf(first, ftmsDevice())))
+        link.connect()
+        runCurrent()
+        first.respond = { _, value -> if (value[0].toInt() == 0x05) null else bytes(0x80, value[0].toInt(), 0x01) }
+        var outcome: Result<Boolean>? = null
+        backgroundScope.launch { outcome = runCatching { link.setTargetPower(250) } }
+        advanceTimeBy(100)
+        runCurrent()
+        first.connected.value = false
+        runCurrent()
+        assertEquals(Result.success(false), outcome)
+    }
+
+    @Test
     fun `ohne FTMS - Leistung und Kadenz aus dem Cycling Power Service, keine ERG-Steuerung`() = runTest {
         val device = FakeTransport(mapOf(BleUuids.CPS_SERVICE to listOf(BleUuids.CPS_MEASUREMENT)))
         val link = trainer(ArrayDeque(listOf(device)))

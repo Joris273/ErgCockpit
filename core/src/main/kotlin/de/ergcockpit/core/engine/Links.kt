@@ -57,6 +57,14 @@ interface TrainerLink {
 
     /** Schaltet in den Simulationsmodus (freie Fahrt) mit den gegebenen Widerstandswerten. */
     suspend fun setSimulation(gradePct: Double, crr: Double, cwKgM: Double): Boolean
+
+    /**
+     * Entlässt den Trainer aus dem ERG-Modus (Pause, Ende, Fehler). `false`, wenn kein Weg bestätigt wurde.
+     */
+    suspend fun release(crr: Double, cwKgM: Double): Boolean = setSimulation(0.0, crr, cwKgM)
+
+    /** Bricht ein Kommando ab, das noch auf die Antwort des Trainers wartet, damit eine Notfreigabe sofort senden kann. */
+    fun abortPendingCommand() {}
 }
 
 /**

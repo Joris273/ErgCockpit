@@ -46,6 +46,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -247,6 +249,9 @@ class RideController(
     val storageProblem: StateFlow<Boolean> get() = saveFailing
 
     private val commands = Channel<Command>(Channel.CONFLATED)
+
+    /** zählt die abgearbeiteten Freigaben, damit das Fahrtende darauf warten kann (Befund K1) */
+    private val releasesDone = MutableStateFlow(0L)
     private val writes = Channel<WriteJob>(Channel.UNLIMITED)
     private val accRecorder = AccRecorder(sessions::accFile)
     private val ducker = AudioDucker(context)
@@ -285,15 +290,16 @@ class RideController(
                 val link = devices.trainer.value
                 if (link == null) {
                     diagnostics.event(RideClock.now(), "KOMMANDO", "${command.text} – kein Trainer gewählt")
-                    continue
+                } else {
+                    val began = SystemClock.elapsedRealtime()
+                    val ok = send(link, command)
+                    accepted.value = ok
+                    diagnostics.event(
+                        RideClock.now(), "KOMMANDO",
+                        "${command.text} → ${if (ok) "bestätigt" else "nicht bestätigt"} nach ${SystemClock.elapsedRealtime() - began} ms",
+                    )
                 }
-                val began = SystemClock.elapsedRealtime()
-                val ok = send(link, command)
-                accepted.value = ok
-                diagnostics.event(
-                    RideClock.now(), "KOMMANDO",
-                    "${command.text} → ${if (ok) "bestätigt" else "nicht bestätigt"} nach ${SystemClock.elapsedRealtime() - began} ms",
-                )
+                if (command == Command.FreeRide) releasesDone.update { it + 1 }
             }
         }
         // Diagnosemodus: App-Protokoll und Verbindungswechsel in das Protokoll der laufenden Fahrt
@@ -318,8 +324,9 @@ class RideController(
     private suspend fun send(link: TrainerLink, command: Command): Boolean = when (command) {
         is Command.Erg -> link.setTargetPower(command.watts)
         Command.FreeRide -> {
+            // Befund K1: Kaskade im Link (freie Fahrt, sonst niedrigste Sollleistung, sonst Reset)
             val s = settings.settings.value
-            link.setSimulation(gradePct = 0.0, crr = s.crr, cwKgM = 0.5 * s.rho * s.cdA)
+            link.release(crr = s.crr, cwKgM = 0.5 * s.rho * s.cdA)
         }
     }
 
@@ -358,6 +365,8 @@ class RideController(
         if (!isRecording.value) return
         val link = devices.trainer.value ?: return
         log.warn(TAG, "Notfreigabe des Trainers: $reason")
+        // Befund K1: ein Kommando, das noch auf Antwort wartet, hielte die Sperre bis zu 2,5 s
+        link.abortPendingCommand()
         runBlocking {
             withTimeoutOrNull(RELEASE_TIMEOUT_MS) { runCatching { send(link, Command.FreeRide) } }
         }
@@ -707,6 +716,7 @@ class RideController(
         sessionId = null
         log.sessionId = null
         // Trainer aus dem ERG-Modus entlassen, damit nach dem Ende kein Sollwert stehen bleibt
+        val releaseTicket = releasesDone.value
         commands.trySend(Command.FreeRide)
         val discard = discardOnFinish
         discardOnFinish = false
@@ -724,6 +734,9 @@ class RideController(
             notices.tryEmit("FIT-Export fehlgeschlagen – die Aufzeichnung bleibt zur Wiederherstellung gespeichert")
             null
         }
+        // Befund K1: Erst wenn die Freigabe hinaus ist, gilt die Aufzeichnung als beendet; sonst könnte ein schnelles
+        // Schließen der App (disconnectAll) die Verbindung vorher trennen. Höchstens FINISH_RELEASE_WAIT_MS.
+        withTimeoutOrNull(FINISH_RELEASE_WAIT_MS) { releasesDone.first { it > releaseTicket } }
         isRecording.value = false
         loaded.value = null
         rideState.value = RideState()
@@ -860,6 +873,7 @@ class RideController(
 
         /** Notfreigabe: länger darf das Beenden nicht blockiert werden */
         const val RELEASE_TIMEOUT_MS = 800L
+        const val FINISH_RELEASE_WAIT_MS = 3000L
 
         /** die Stimme setzt nach dem Anschlag von Glocke/Gong ein */
         const val VOICE_AFTER_SIGNAL_MS = 450L

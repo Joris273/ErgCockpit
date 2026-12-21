@@ -123,7 +123,39 @@ class FtmsTrainerLink(
     override fun onDisconnected() {
         mode = Mode.NONE
         hasControl = false
-        pendingResponse?.cancel()
+        // Kein cancel(): das wäre beim wartenden Aufrufer ein Abbruch und beendete dessen Kommandoschleife.
+        pendingResponse?.completeExceptionally(IOException("Verbindung verloren"))
+    }
+
+    override fun abortPendingCommand() {
+        pendingResponse?.completeExceptionally(IOException("für die Notfreigabe abgebrochen"))
+    }
+
+    /**
+     * Befund K1: Freigabe als Kaskade. Erst freie Fahrt (0x11), sofern das Gerät sie laut Feature-Bits kann; lehnt
+     * es ab oder antwortet nicht, die niedrigste Sollleistung (0x05 mit 0 W, auf den Gerätebereich begrenzt);
+     * scheitert auch das, Reset (0x01), der den Trainer in seinen Grundzustand ohne ERG-Sollwert zurückholt.
+     */
+    override suspend fun release(crr: Double, cwKgM: Double): Boolean {
+        if (features?.supportsSimulation != false) {
+            if (setSimulation(0.0, crr, cwKgM)) return true
+            log("Freie Fahrt nicht bestätigt – Ersatz: niedrigste Sollleistung")
+        }
+        if (setTargetPower(0)) return true
+        log("Niedrigste Sollleistung nicht bestätigt – Ersatz: Reset des Trainers")
+        val t = transport ?: return false
+        if (mode != Mode.FTMS) return false
+        return try {
+            val ok = command(t, FtmsCodec.reset())?.success == true
+            // Nach einem Reset muss die Kontrolle neu angefordert werden
+            hasControl = false
+            ok
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Reset nicht gesendet: ${e.message}")
+            false
+        }
     }
 
     override fun onNotification(characteristic: UUID, value: ByteArray) {
