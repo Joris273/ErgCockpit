@@ -484,6 +484,51 @@ class RideEngineTest {
     }
 
     @Test
+    fun `M9 nach einem Trainer-Funkloch blendet das Soll neu ein`() {
+        val workout = Workout(
+            id = "m9", name = "Konstant", source = WorkoutSource.FILE_ZWO,
+            steps = listOf(WorkoutStep("Hart", 900, PowerSpec.Watts(300.0))),
+        )
+        val engine = RideEngine(workout, EngineConfig(athlete))
+        engine.start()
+        var nowMs = 1_797_000_000_000L
+        val results = ArrayList<TickResult>()
+        repeat(200) { s ->
+            nowMs += 1000
+            // 20 s ohne Trainerdaten (Verbindung neu aufgebaut), danach wieder jede Sekunde
+            if (s !in 100 until 120) engine.onTrainerData(TrainerData(nowMs, 300, 90.0, null))
+            results += engine.tick(nowMs)
+        }
+        assertEquals("vor der Lücke volles Soll", 300, results.subList(30, 100).mapNotNull { it.targetCommandW }.last())
+        val after = results.subList(120, 130)
+        assertTrue("Sanftanlauf aktiv", after.first().state.softStartActive)
+        val firstCommand = after.firstNotNullOf { it.targetCommandW }
+        assertEquals("startet bei der Hälfte", 150, firstCommand)
+        assertEquals("nach 5 s wieder voll", 300, results.subList(125, 200).mapNotNull { it.targetCommandW }.last())
+    }
+
+    @Test
+    fun `M9 nach einer Pause vergleicht der Alpha-Trend nicht mit Werten von vor der Pause`() {
+        val workout = Workout(
+            id = "m9b", name = "Trend", source = WorkoutSource.FILE_ZWO,
+            steps = listOf(
+                WorkoutStep("Locker", 600, PowerSpec.PercentFtp(50.0)),
+                WorkoutStep("Hart", 900, PowerSpec.PercentFtp(95.0)),
+            ),
+        )
+        val engine = RideEngine(workout, EngineConfig(athlete))
+        val ride = SimRide(engine, withEcg = false)
+        engine.start()
+        ride.run(780)
+        engine.pause()
+        ride.run(600)
+        engine.resume()
+        // die ersten 30 s nach der Pause reichen nicht für einen Trend aus neuen Werten (7 Werte im 5-s-Takt)
+        val trends = (1..30).map { ride.second().state.alpha1Trend }
+        assertTrue("Trend nach der Pause: $trends", trends.all { it == 0 })
+    }
+
+    @Test
     fun `H4 fehlende Trainerleistung zaehlt in der Entkopplung nicht als 0 W`() {
         val workout = Workout(
             id = "dec0", name = "Konstant", source = WorkoutSource.FILE_ZWO,

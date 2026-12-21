@@ -102,6 +102,8 @@ data class EngineTiming(
     val pedalingMinFraction: Double = 0.5,
     val alphaTrendValues: Int = 7,
     val alphaTrendDelta: Double = 0.03,
+    /** kommen Trainerdaten nach einer längeren Lücke wieder (Reconnect), wird das Soll neu eingeblendet (Befund M9) */
+    val trainerGapSoftStartMs: Long = 5000L,
 )
 
 /**
@@ -385,6 +387,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
 
     // Sensor-Eingänge seit dem letzten Tick
     private var trainer: TrainerData? = null
+    private var trainerResumed = false
     private val heartPackets = ArrayList<HeartPacket>()
     private var lastHeartMs = Long.MIN_VALUE / 2
     private var lastBpm: Int? = null
@@ -431,6 +434,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     fun onTrainerData(data: TrainerData) {
         val clean = config.limits.sanitize(data)
         if (clean != data) implausibleTrainerValues++
+        trainer?.let { if (clean.timeMs - it.timeMs > config.timing.trainerGapSoftStartMs) trainerResumed = true }
         trainer = clean
     }
 
@@ -489,7 +493,11 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         softStart.trigger()
     }
 
-    fun pause() = player.pause()
+    fun pause() {
+        player.pause()
+        // Befund M9: der Trend vergleicht sonst nach der Pause mit Werten von vor der Pause
+        alphaHistory.clear()
+    }
 
     fun resume() {
         if (player.status == PlayerStatus.PAUSED) {
@@ -765,6 +773,11 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         // stand dadurch bis zu 12 s nach dem Ausfall (Befund M6).
         val shownBpm = filtered.bpm?.takeIf { heartFresh }?.roundToInt()
         val trainerNow = trainer?.takeIf { nowMs - it.timeMs <= config.timing.staleMs }
+        if (trainerResumed) {
+            trainerResumed = false
+            // Befund M9: nach einem Funkloch des Trainers nicht mit voller Last weiter, sondern neu einblenden
+            if (player.status == PlayerStatus.RUNNING) softStart.trigger()
+        }
         if (artifacts > 0) {
             filteredAgo = 0
             pendingEvents += RideEvent.ArtifactsFiltered(artifacts)
@@ -781,6 +794,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         val provisional = dfa.provisional?.takeIf {
             heartFresh && nowMs - it.wallEndMs <= (config.robustDfa.holdSeconds * 1000).toLong()
         }?.window
+        if (provisional == null) alphaHistory.clear() // Befund M9: Gurtausfall, kein Trend über die Lücke
         if (tickCount % config.timing.hrvUpdateSeconds == 0) {
             provisional?.exportedAlpha1?.let {
                 alphaHistory.addLast(it)
