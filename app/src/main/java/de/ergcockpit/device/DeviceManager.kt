@@ -36,7 +36,35 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+
+internal data class Selection(
+    val simulator: Boolean,
+    val trainerTransport: String,
+    val trainerAddress: String,
+    val trainerName: String,
+    val dirconHost: String,
+    val dirconPort: Int,
+    val dirconName: String,
+    val heartAddress: String,
+    val heartName: String,
+    val ftpW: Int,
+)
+
+/** welche Verbindungen nach einer Änderung der Auswahl neu aufgebaut werden */
+internal data class RebuildPlan(val trainer: Boolean, val heart: Boolean)
+
+internal fun rebuildPlan(old: Selection?, new: Selection): RebuildPlan {
+    // Simulator: ein Objekt für beide Geräte; nur Ein/Aus und die FTP (Herzfrequenz-Kurve) zählen
+    if (old == null || old.simulator != new.simulator) return RebuildPlan(trainer = true, heart = true)
+    if (new.simulator) return if (old.ftpW != new.ftpW) RebuildPlan(trainer = true, heart = true) else RebuildPlan(trainer = false, heart = false)
+    val trainer = old.trainerTransport != new.trainerTransport || old.trainerAddress != new.trainerAddress ||
+        old.trainerName != new.trainerName || old.dirconHost != new.dirconHost || old.dirconPort != new.dirconPort ||
+        old.dirconName != new.dirconName
+    val heart = old.heartAddress != new.heartAddress || old.heartName != new.heartName
+    return RebuildPlan(trainer, heart)
+}
 
 /**
  * Hält die Verbindungen zu Trainer und Pulsgurt passend zu den Einstellungen. Ändert sich die
@@ -51,22 +79,10 @@ class DeviceManager(
     private val log: AppLog,
     private val diagnostics: DiagnosticsRecorder,
 ) {
-    private data class Selection(
-        val simulator: Boolean,
-        val trainerTransport: String,
-        val trainerAddress: String,
-        val trainerName: String,
-        val dirconHost: String,
-        val dirconPort: Int,
-        val dirconName: String,
-        val heartAddress: String,
-        val heartName: String,
-        val ftpW: Int,
-    )
-
     private val trainerLink = MutableStateFlow<TrainerLink?>(null)
     private val heartLink = MutableStateFlow<HeartLink?>(null)
     private var simulated: SimulatedDevices? = null
+    private var current: Selection? = null
 
     // Diagnosemodus: jedes empfangene Paket unverändert mitschreiben (ohne laufendes Protokoll ohne Wirkung).
     // Steht vor dem init-Block, der die Verbindungen aufbaut.
@@ -117,18 +133,25 @@ class DeviceManager(
         if (simulator) ftpW else 0,
     )
 
+    /**
+     * Baut nur die Verbindungen neu auf, deren Auswahl sich geändert hat (Befund K2: ein Gurtwechsel trennt den
+     * Trainer nicht mehr). Ein abgewählter Trainer wird vor dem Trennen freigegeben.
+     */
     @Synchronized
     private fun rebuild(selection: Selection) {
-        trainerLink.value?.disconnect()
-        heartLink.value?.disconnect()
-        simulated = null
+        val plan = rebuildPlan(current, selection)
+        current = selection
+        if (!plan.trainer && !plan.heart) return
+        if (plan.trainer) retire(trainerLink.value)
+        if (plan.heart) heartLink.value?.disconnect()
+        if (plan.trainer && plan.heart) simulated = null
         if (selection.simulator) {
             val sim = SimulatedDevices(scope, ftpW = selection.ftpW, clock = RideClock::now)
             simulated = sim
             trainerLink.value = sim.trainer
             heartLink.value = sim.heart
             log.info(TAG, "Simulator aktiv")
-        } else {
+        } else if (plan.trainer) {
             trainerLink.value = when {
                 selection.trainerTransport == TrainerTransport.DIRCON && selection.dirconHost.isNotBlank() -> FtmsTrainerLink(
                     scope = scope,
@@ -152,6 +175,8 @@ class DeviceManager(
                 )
                 else -> null
             }
+        }
+        if (!selection.simulator && plan.heart) {
             heartLink.value = if (selection.heartAddress.isBlank()) {
                 null
             } else {
@@ -168,6 +193,20 @@ class DeviceManager(
         }
         heartLink.value?.setEcgEnabled(settings.settings.value.ecgEnabled)
         connectAll()
+    }
+
+    /** Trennt einen abgewählten Trainer; ist er verbunden, erst nach der Freigabe (höchstens [RELEASE_TIMEOUT_MS]). */
+    private fun retire(link: TrainerLink?) {
+        link ?: return
+        if (link.state.value != LinkState.CONNECTED) {
+            link.disconnect()
+            return
+        }
+        val s = settings.settings.value
+        scope.launch {
+            withTimeoutOrNull(RELEASE_TIMEOUT_MS) { runCatching { link.release(crr = s.crr, cwKgM = 0.5 * s.rho * s.cdA) } }
+            link.disconnect()
+        }
     }
 
     /** Stand der Verbindungen als Text für das Diagnosepaket. */
@@ -214,5 +253,8 @@ class DeviceManager(
 
         /** kommen so lange keine Daten, gilt die Verbindung als verloren (Trainer und Gurt senden mind. 1 Hz) */
         const val SILENCE_TIMEOUT_MS = 6_000L
+
+        /** so lange darf die Freigabe eines abgewählten Trainers dauern */
+        const val RELEASE_TIMEOUT_MS = 1_500L
     }
 }
