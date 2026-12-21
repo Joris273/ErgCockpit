@@ -123,6 +123,29 @@ class DiagnosticsRecorder(
         }
     }
 
+    /** Schreibt alle Puffer auf die Platte (z. B. am Fahrtende, bevor der Nachlauf beginnt). */
+    @Synchronized
+    fun flush() {
+        try {
+            ticks?.flush()
+            events?.flush()
+            rawOut?.flush()
+        } catch (e: Exception) {
+            fail(e)
+        }
+    }
+
+    /**
+     * Beendet das Protokoll nur, wenn es noch zu [sessionId] gehört – nach dem Nachlauf am Fahrtende darf eine
+     * inzwischen begonnene neue Fahrt nicht angetastet werden.
+     */
+    @Synchronized
+    fun endFor(sessionId: Long, timeMs: Long, note: String) {
+        if (session != sessionId) return
+        event(timeMs, "FAHRT", note)
+        end()
+    }
+
     @Synchronized
     fun end() {
         active = false

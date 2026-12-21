@@ -184,7 +184,10 @@ Fahrten ohne Debug-Build (Release ist nicht per `run-as` lesbar).
   `rohpakete_<n>.bin`; ein Schreibfehler beendet nur das Protokoll und wird für die Fahrt nicht wiederholt.
 - **`RideController`:** `recordDiagnostics` je Tick (Schalter wirkt sofort, auch mitten in der Fahrt), Ereignisse
   `BEDIENUNG` (`onEngine(action)`), `KOMMANDO` (mit Antwort und Dauer), `VERBINDUNG`, `EINSTELLUNG` (Diff),
-  `LOG/<Stufe>` (`AppLog.mirror`), `FAHRT`.
+  `LOG/<Stufe>` (`AppLog.mirror`), `FAHRT`. Nachlauf (21.12.): `finish()` schreibt die Puffer nur weg (`flush`),
+  das Protokoll bleibt `DIAGNOSTICS_TAIL_MS` (5 s) nach der Freigabe offen, damit Freigabe-Kommando und
+  Trainer-Antwort im Mitschnitt stehen; danach `endFor(id, …)` (wirkungslos, wenn schon eine neue Fahrt läuft).
+  Verworfene Fahrten schließen sofort.
 - **`app/data/DiagnosticsBundle`:** baut das Paket `ErgCockpit_Diagnose_<Start>_Fahrt<id>.zip` im Export-Cache
   (LIESMICH, Gerät, Einstellungen ohne Geheimnisse – die liegen getrennt im `SecretStore` –, App-Protokoll,
   Fahrtenliste, FIT, DB-Tabellen als CSV, `beschleunigung.acc`, Diagnoseordner). Weitergabe: `FitArchive.share`

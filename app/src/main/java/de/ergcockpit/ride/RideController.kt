@@ -703,7 +703,10 @@ class RideController(
         val throttled = e.hrPlusThrottledSeconds + e.dfaGuardThrottledSeconds
         accRecorder.close()
         diagnostics.event(RideClock.now(), "FAHRT", if (discardOnFinish) "Ende (verworfen)" else "Ende")
-        diagnostics.end()
+        // Diagnose-Nachlauf: Das Protokoll bleibt bis DIAGNOSTICS_TAIL_MS nach der Freigabe offen, damit das
+        // Freigabe-Kommando und die Antwort des Trainers mit aufgezeichnet werden. Verworfene Fahrten schließen sofort
+        // (ihr Ordner wird gelöscht).
+        if (discardOnFinish || id == null) diagnostics.end() else diagnostics.flush()
         engine = null
         sessionId = null
         log.sessionId = null
@@ -729,6 +732,12 @@ class RideController(
         // Befund K1: Erst wenn die Freigabe hinaus ist, gilt die Aufzeichnung als beendet; sonst könnte ein schnelles
         // Schließen der App (disconnectAll) die Verbindung vorher trennen. Höchstens FINISH_RELEASE_WAIT_MS.
         withTimeoutOrNull(FINISH_RELEASE_WAIT_MS) { releasesDone.first { it > releaseTicket } }
+        if (!discard && id != null) {
+            scope.launch {
+                delay(DIAGNOSTICS_TAIL_MS)
+                diagnostics.endFor(id, RideClock.now(), "Mitschnitt endet (Nachlauf ${DIAGNOSTICS_TAIL_MS / 1000} s nach der Freigabe)")
+            }
+        }
         isRecording.value = false
         loaded.value = null
         rideState.value = RideState()
@@ -865,6 +874,9 @@ class RideController(
         /** Notfreigabe: länger darf das Beenden nicht blockiert werden */
         const val RELEASE_TIMEOUT_MS = 800L
         const val FINISH_RELEASE_WAIT_MS = 3000L
+
+        /** Diagnosemodus: so lange schreibt das Protokoll nach der Freigabe am Fahrtende weiter (Antwort des Trainers) */
+        const val DIAGNOSTICS_TAIL_MS = 5000L
 
         /** die Stimme setzt nach dem Anschlag von Glocke/Gong ein */
         const val VOICE_AFTER_SIGNAL_MS = 450L

@@ -112,6 +112,37 @@ class DiagnosticsRecorderTest {
     }
 
     @Test
+    fun `Nachlauf - flush schreibt sofort, endFor schliesst nur die eigene Fahrt`() {
+        recorder.begin(7) { "x" }
+        recorder.tick(10_000, "erste")
+        recorder.tick(10_500, "zweite") // innerhalb der 5-s-Spanne noch gepuffert
+        recorder.raw(10_600, RawPacketLog.SOURCE_TRAINER, BleUuids.FTMS_CONTROL_POINT, byteArrayOf(0x80.toByte(), 0x01, 0x01))
+        recorder.flush()
+        assertEquals(listOf(TickCsv.headerLine, "erste", "zweite"), lines(DiagnosticsRecorder.TICK_FILE))
+        assertEquals(listOf(10_600L), file(DiagnosticsRecorder.RAW_FILE).inputStream().use(RawPacketLog::read).map { it.timeMs })
+        assertTrue("flush beendet das Protokoll nicht", recorder.active)
+
+        recorder.endFor(8, 11_000, "fremde Fahrt")
+        assertTrue("eine andere Fahrt darf dieses Protokoll nicht schliessen", recorder.active)
+
+        recorder.raw(12_000, RawPacketLog.SOURCE_TRAINER, BleUuids.FTMS_CONTROL_POINT, byteArrayOf(0x80.toByte(), 0x00, 0x01))
+        recorder.endFor(7, 15_000, "Mitschnitt endet")
+        assertFalse(recorder.active)
+        assertEquals("15000;FAHRT;Mitschnitt endet", lines(DiagnosticsRecorder.EVENT_FILE).last())
+        assertEquals(
+            listOf(10_600L, 12_000L),
+            file(DiagnosticsRecorder.RAW_FILE).inputStream().use(RawPacketLog::read).map { it.timeMs },
+        )
+
+        // Nachlauf einer alten Fahrt trifft auf eine schon begonnene neue: keine Wirkung
+        recorder.begin(8) { "acht" }
+        recorder.endFor(7, 16_000, "zu spät")
+        assertTrue(recorder.active)
+        assertTrue(recorder.isFor(8))
+        assertTrue(warnings.isEmpty())
+    }
+
+    @Test
     fun `Schreibfehler - das Protokoll endet still, wird fuer diese Fahrt nicht erneut versucht und stoert niemanden`() {
         File(root, "session_9").writeText("eine Datei, wo der Ordner hin soll")
         var asked = 0
