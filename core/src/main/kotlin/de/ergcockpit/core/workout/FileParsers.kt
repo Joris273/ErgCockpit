@@ -152,15 +152,22 @@ object ZwoParser {
                         skipped?.add("$where: ohne Dauer")
                         continue
                     }
-                    val on = node.pct("OnPower", where) ?: node.pct("PowerOnHigh", where) ?: node.pct("PowerOnLow", where) ?: 100.0
-                    val off = node.pct("OffPower", where) ?: node.pct("PowerOffHigh", where) ?: node.pct("PowerOffLow", where) ?: 50.0
+                    // OnPower gilt konstant; PowerOnLow/PowerOnHigh beschreiben eine Rampe von Low nach High (Befund M5)
+                    val onFixed = node.pct("OnPower", where)
+                    val onStart = onFixed ?: node.pct("PowerOnLow", where) ?: node.pct("PowerOnHigh", where) ?: 100.0
+                    val onEnd = onFixed ?: node.pct("PowerOnHigh", where) ?: onStart
+                    val offFixed = node.pct("OffPower", where)
+                    val offStart = offFixed ?: node.pct("PowerOffLow", where) ?: node.pct("PowerOffHigh", where) ?: 50.0
+                    val offEnd = offFixed ?: node.pct("PowerOffHigh", where) ?: offStart
                     for (i in 1..repeat) {
                         if (onDuration > 0) {
-                            steps += WorkoutStep("Intervall $i/$repeat", onDuration, PowerSpec.PercentFtp(on), kind = StepKind.WORK,
+                            steps += WorkoutStep("Intervall $i/$repeat", onDuration, PowerSpec.PercentFtp(onStart),
+                                end = PowerSpec.PercentFtp(onEnd), kind = StepKind.WORK,
                                 cadenceLow = cadence, cadenceHigh = cadence)
                         }
                         if (offDuration > 0) {
-                            steps += WorkoutStep("Erholung $i/$repeat", offDuration, PowerSpec.PercentFtp(off), kind = StepKind.RECOVERY,
+                            steps += WorkoutStep("Erholung $i/$repeat", offDuration, PowerSpec.PercentFtp(offStart),
+                                end = PowerSpec.PercentFtp(offEnd), kind = StepKind.RECOVERY,
                                 cadenceLow = node.intOrNull("CadenceResting", where), cadenceHigh = node.intOrNull("CadenceResting", where))
                         }
                     }
@@ -232,7 +239,11 @@ object ZwoParser {
  */
 object ErgMrcParser {
 
-    fun parse(text: String, id: String, fallbackName: String = "Workout", skipped: MutableList<String>? = null): Workout {
+    /** @param defaultPercent Einheit, wenn die Datei keine MINUTES-Zeile hat: `.mrc` ist % FTP, `.erg` Watt (Befund M5) */
+    fun parse(
+        text: String, id: String, fallbackName: String = "Workout", skipped: MutableList<String>? = null,
+        defaultPercent: Boolean = false,
+    ): Workout {
         val lines = text.trimStart('﻿').lines().map { it.trim() }
         var inHeader = false
         var inData = false
@@ -277,7 +288,7 @@ object ErgMrcParser {
             }
         }
         if (points.size < 2) throw WorkoutParseException("Datei enthält keine Kursdaten")
-        val percent = percentUnits ?: false
+        val percent = percentUnits ?: defaultPercent
 
         val steps = ArrayList<WorkoutStep>()
         for (i in 1 until points.size) {
@@ -318,9 +329,10 @@ object WorkoutFileImporter {
         val base = fileName.substringAfterLast('/').substringAfterLast('\\')
         val id = "file-" + base.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
         val name = base.substringBeforeLast('.')
-        return when (base.substringAfterLast('.', "").lowercase()) {
+        val ext = base.substringAfterLast('.', "").lowercase()
+        return when (ext) {
             "zwo" -> ZwoParser.parse(content, id, name, skipped)
-            "erg", "mrc" -> ErgMrcParser.parse(content, id, name, skipped)
+            "erg", "mrc" -> ErgMrcParser.parse(content, id, name, skipped, defaultPercent = ext == "mrc")
             else -> throw WorkoutParseException("Nicht unterstütztes Format: $base")
         }
     }

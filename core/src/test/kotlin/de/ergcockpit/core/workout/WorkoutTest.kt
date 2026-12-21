@@ -309,6 +309,45 @@ class WorkoutSourcesTest {
     }
 
     @Test
+    fun `mrc ohne MINUTES-Zeile gilt als Prozent, IntervalsT mit PowerOnLow und High als Rampe (Befund M5)`() {
+        val mrc = """
+            [COURSE HEADER]
+            DESCRIPTION = ohne Einheitenzeile
+            [END COURSE HEADER]
+            [COURSE DATA]
+            0.00	88
+            10.00	88
+            [END COURSE DATA]
+        """.trimIndent()
+        val m = WorkoutFileImporter.parse("ohne.mrc", mrc)
+        assertEquals(WorkoutSource.FILE_MRC, m.source)
+        assertEquals(PowerSpec.PercentFtp(88.0), m.steps[0].start)
+        // .erg ohne Einheitenzeile bleibt Watt
+        val e = WorkoutFileImporter.parse("ohne.erg", mrc)
+        assertEquals(WorkoutSource.FILE_ERG, e.source)
+        assertEquals(PowerSpec.Watts(88.0), e.steps[0].start)
+
+        val zwo = """
+            <workout_file><name>Rampenintervall</name><workout>
+              <IntervalsT Repeat="2" OnDuration="60" OffDuration="30" PowerOnLow="0.9" PowerOnHigh="1.2" PowerOffLow="0.6" PowerOffHigh="0.4"/>
+            </workout></workout_file>
+        """.trimIndent()
+        val z = WorkoutFileImporter.parse("r.zwo", zwo)
+        assertEquals(4, z.steps.size)
+        assertEquals(PowerSpec.PercentFtp(90.0), z.steps[0].start)
+        assertEquals(PowerSpec.PercentFtp(120.0), z.steps[0].end)
+        assertTrue(z.steps[0].isRamp)
+        assertEquals(StepKind.WORK, z.steps[0].kind)
+        assertEquals(PowerSpec.PercentFtp(60.0), z.steps[1].start)
+        assertEquals(PowerSpec.PercentFtp(40.0), z.steps[1].end)
+        assertEquals(StepKind.RECOVERY, z.steps[1].kind)
+        // OnPower allein bleibt konstant
+        val k = WorkoutFileImporter.parse("k.zwo", zwo.replace("""PowerOnLow="0.9" PowerOnHigh="1.2"""", """OnPower="1.1""""))
+        assertEquals(220.0, k.steps[0].targetW(30.0, 200)!!, 1e-9)
+        assertFalse(k.steps[0].isRamp)
+    }
+
+    @Test
     fun `fehlerhafte Dateien werden mit klarer Meldung abgelehnt`() {
         for ((name, content) in listOf("a.zwo" to "<kein xml", "b.zwo" to "<workout_file/>", "c.erg" to "nichts", "d.txt" to "x")) {
             try {
