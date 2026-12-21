@@ -811,7 +811,7 @@ internal fun MainButton(status: PlayerStatus, modifier: Modifier = Modifier, onS
             DockButton(Icons.Rounded.PlayArrow, "Weiter", Modifier.weight(1f).fillMaxHeight(), background = Palette.Ok, content = Palette.OnOk, onClick = onResume)
             DockButton(
                 Icons.Rounded.Stop, "Beenden", Modifier.weight(1f).fillMaxHeight(),
-                background = Palette.tinted(Palette.Error, 0.3f), content = Palette.Error, onClick = onStop,
+                background = Palette.tinted(Palette.Error, 0.3f), content = Palette.ErrorOnTint, onClick = onStop,
             )
         }
     }

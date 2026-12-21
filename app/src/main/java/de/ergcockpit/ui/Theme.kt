@@ -98,6 +98,8 @@ object Palette {
     val Ok = Color(0xFF4CD08A)
     val Warn = Color(0xFFFF9F45)
     val Error = Color(0xFFFF6B6B)
+    /** Schrift und Symbol auf rot getönten Tasten (Beenden, Verwerfen): ≥ 4,8 : 1 bis Tönung 0,42 (Befund N3 c) */
+    val ErrorOnTint = Color(0xFFFFC2C2)
     val Transition = Color(0xFFFFD257)
 
     /** Schrift auf den kräftigen Tasten (Start, Pause) */

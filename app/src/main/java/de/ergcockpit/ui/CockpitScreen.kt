@@ -922,7 +922,7 @@ private fun StopSheet(controller: RideController, onDismiss: () -> Unit) {
         TileRow {
             Tile(
                 Icons.Rounded.DeleteOutline, if (confirmDiscard) "Wirklich verwerfen" else "Verwerfen", if (confirmDiscard) "nochmal tippen" else "nichts speichern",
-                background = Palette.tinted(Palette.Error, if (confirmDiscard) 0.42f else 0.22f), content = Palette.Error,
+                background = Palette.tinted(Palette.Error, if (confirmDiscard) 0.42f else 0.22f), content = Palette.ErrorOnTint,
             ) {
                 if (confirmDiscard) {
                     onDismiss()
