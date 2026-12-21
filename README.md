@@ -5,7 +5,7 @@ Quer- und Hochformat: ERG-Steuerung eines FTMS-Trainers, Herzfrequenz-Regelung (
 Artefakt- und EKG-Diagnose, virtuelle Geschwindigkeit, eine FIT-Datei je Training, Upload zu
 Intervals.icu und Strava, dazu die Auswertung „Nach dem Training“ mit Ablage in Google Drive.
 
-**Stand 0.1.0:** Build und 336 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
+**Stand 0.2.0:** Build und 388 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
 geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“.
 
 | Cockpit (Querformat, Simulator) | Analyse einer Fahrt |
@@ -47,8 +47,8 @@ $env:JAVA_HOME = "$env:USERPROFILE\java\17.0.13+11"
 
 - Build-Ausgaben liegen außerhalb des Projekts unter `%LOCALAPPDATA%\ErgCockpit\build\<modul>`
   (`-PbuildInProject` hält sie im Projektordner).
-- Die fertige Debug-APK liegt zusätzlich unter `release\ErgCockpit-0.1.0-debug.apk`.
-- Installation: `adb install -r release\ErgCockpit-0.1.0-debug.apk` (als eigener Schritt, nicht mit dem Build
+- Die fertige Debug-APK liegt zusätzlich unter `release\ErgCockpit-0.2.0-debug.apk`.
+- Installation: `adb install -r release\ErgCockpit-0.2.0-debug.apk` (als eigener Schritt, nicht mit dem Build
   verketten).
 - Gradle führt Tests bei unveränderten Eingaben nicht erneut aus; für einen erzwungenen Lauf `--rerun` anhängen.
 
