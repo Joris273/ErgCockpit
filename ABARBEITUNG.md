@@ -5,14 +5,15 @@ Branch `fix/unabhaengige-analyse` (ab `eefb2ba`), Stand 21.12.2026. Grundlage: `
 ## 1. Zusammenfassung
 
 Alle 26 Befunde wurden am Code geprüft, Fehler wo möglich zuerst mit einem roten Test nachgestellt. Jeder Befund
-war ganz oder teilweise richtig. 20 sind behoben, 6 bleiben bewusst ohne Fix (H3, H6, M10, N4, N5, N8; Gründe in
-der Tabelle). Behoben sind auch beide kritischen: die Trainer-Freigabe hat jetzt
+war ganz oder teilweise richtig. 23 sind behoben. H3, H6, N4 und der Kontrastteil von N3 kamen nach deiner
+Entscheidung vom 21.12. dazu (Abschnitt 3). 3 bleiben bewusst ohne Fix (M10, N5, N8; Gründe in der Tabelle).
+Behoben sind auch beide kritischen: die Trainer-Freigabe hat jetzt
 Ersatzwege und wartet nicht mehr auf ein hängendes Kommando, ein Gurtwechsel trennt den Trainer nicht mehr. Dabei
 kam ein weiterer, ernster Fehler zutage (NB1): Ein Verbindungsabbruch während eines Kommandos beendete die
 Kommandoschleife, danach kam kein Sollwert mehr am Trainer an. Bei H2 lag der Bericht falsch, sein Vorschlag hätte
 einen Fehler eingebaut. Die App ist **einsatzbereit mit Auflagen**: alle Tests, Lint und beide Builds sind grün,
 die DFA-Referenz ist unverändert. Die Freigabe-Wege (K1, K2, NB1) liefen aber nur gegen nachgebildete Geräte und
-müssen am KICKR geprüft werden (Abschnitt 6). Die Release-APK muss noch signiert werden.
+müssen am KICKR geprüft werden (Abschnitt 6). Die Release-APK 0.2.0 ist gebaut und muss noch signiert werden.
 
 ## 2. Befunde
 
@@ -26,10 +27,10 @@ dem Fix fehl.
 | K2 | kritisch | bestätigt | `DeviceManager.rebuild()` baute bei jeder Auswahländerung alle Links neu, auch bei einem Gurtwechsel. Ein abgewählter Trainer wurde ohne Freigabe getrennt. | `rebuildPlan()` baut nur Geändertes neu; `retire()` gibt einen verbundenen Trainer vorher frei (≤ 1,5 s) | `RebuildPlanTest` (3 von 4 rot → grün) | 0e5350a |
 | H1 | hoch | bestätigt | Dicht folgende Pakete oder der Höchstwert 65535 erzeugten fallende Schlagzeitstempel. Live- und Final-DFA sortierten dadurch unterschiedlich. | Zeitstempel nie kleiner als der vorige; `RobustDfa.isUsable` unverändert (Gleichstand mit robust_dfa.py) | `HrvAnalyzerTest`, Szenario aus dem Bericht (rot → grün) | 4103ea7 |
 | H2 | hoch | teilweise bestätigt | Laut Polar BLE SDK (`PmdControlPointResponseCode`) ist 6 = ALREADY_IN_STATE. Die Laufzeitlogik war richtig. Falsch war nur die Texttabelle ab Code 4. Der Vorschlag des Berichts (5) wäre falsch gewesen. | Texte nach SDK; gemeinsame Konstante `PmdControlResponse.ALREADY_IN_STATE` | `CodecTest` korrigiert (hatte die falschen Texte festgeschrieben); `LinkTest` Code 6/5 (war schon grün) | 82fe62a |
-| H3 | hoch | teilweise bestätigt | Zahlen stimmen (`beispiel.fit`: 316 eingeschränkt, 19 ungültig, 2 gut, Kotlin-CLI = Python). Dass „eingeschränkt“ zählt, ist bewusst (Commit b5bdcfe). Der Wächter ist ab Werk aus, und Drosseln ist die sichere Richtung. Eine Änderung beträfe die Schwellen aus robust_dfa.py. | kein Fix | DFA-Referenzlauf (Abschnitt 7) | – |
+| H3 | hoch | teilweise bestätigt | Zahlen stimmen (`beispiel.fit`: 316 eingeschränkt, 19 ungültig, 2 gut, Kotlin-CLI = Python). Dass „eingeschränkt“ zählt, ist bewusst (Commit b5bdcfe). Der Wächter ist ab Werk aus. In der Z1-Fahrt liegt α1 im Median bei 0,64; fast jedes Fenster trägt „Atemrhythmus dominiert“, der Wächter hätte fälschlich gedrosselt. | nach deiner Entscheidung: Bei „Atemrhythmus dominiert“ friert der Wächter ein wie bei „ungültig“, „nicht linear“ zählt weiter. Schalter `DfaGuardConfig.freezeOnRhythmDominance` (Standard an), robust_dfa unverändert | `DfaGuardTest` (neu); DFA-Referenzlauf (Abschnitt 7) | 56c17a6 |
 | H4 | hoch | bestätigt | Fehlende Leistung ging als 0 W in die Entkopplung ein (+9,50 % nachgestellt). | NaN statt 0 W | `RideEngineTest` (rot → grün) | 71a89b1 |
 | H5 | hoch | bestätigt | Der Intervals-Parser prüfte `ImportLimits` nicht. Die Grenze liegt bei 2000 Schritten, nicht bei 500 wie im Bericht. | Abbruch ab `MAX_STEPS`, `ImportLimits.check` | `WorkoutSourcesTest`, 6 Fälle (rot → grün) | 1d326b3 |
-| H6 | hoch | teilweise bestätigt | apksigner auf `release/ErgCockpit-0.1.0.apk` (18.12.): v1/v2 fehlen. v3 für API 24–32 trägt das Debug-Zertifikat, v3.1 ab API 33 den Release-Schlüssel (Lineage-Rotation, bewusst). `signingConfigs` fehlt, weil du selbst signierst. versionCode ist noch 1. | kein Fix (braucht Passwort bzw. deine Entscheidung) | apksigner-Ausgabe | – |
+| H6 | hoch | teilweise bestätigt | apksigner auf `release/ErgCockpit-0.1.0.apk` (18.12.): v1/v2 fehlen. v3 für API 24–32 trägt das Debug-Zertifikat, v3.1 ab API 33 den Release-Schlüssel (Lineage-Rotation, bewusst). `signingConfigs` fehlt, weil du selbst signierst. versionCode war noch 1. | Version 0.2.0 / versionCode 2. Signieren bleibt Handarbeit (kein Passwort im Build) | `aapt2 dump badging`: versionCode 2, 0.2.0 | 2ff2193 |
 | M1 | mittel | bestätigt | Das Doppelfenster `rr/2` (300 ms bei 100 bpm) verwarf echte Folgepakete. | Fenster 60 ms (`EngineTiming.duplicateHeartWindowMs`) | `EngineSafetyTest` 250 ms (rot → grün) | 8869388 |
 | M2 | mittel | teilweise bestätigt | (a) Trennung während `requestMtu()` wurde verschluckt; (d) Notify vor Indicate am Control Point: beides am Code bestätigt. (b) BT-Aus erst nach 6–12 s und (c) parallele Scans: bestätigt, ohne Gerät nicht nachstellbar. | (a) Flag `disconnected`; (d) Indication am FTMS Control Point; (b) und (c) ohne Fix | ohne Unit-Test (Android-GATT); manuelle Testliste | 52d5fdc |
 | M3 | mittel | bestätigt | Ist `startForeground()` gescheitert, löste `onDestroy()` die Notfreigabe auf dem Main-Thread aus. | Notfreigabe nur, wenn der Dienst wirklich im Vordergrund war | ohne Unit-Test (Android-Dienst) | bbe26ba |
@@ -42,14 +43,14 @@ dem Fix fehl.
 | M10 | mittel | bestätigt | Die App-Schicht hat wenig Tests, detekt/ktlint sind nicht eingerichtet. | kein eigener Fix; neu sind `RebuildPlanTest`, `UploadFailureTest`, `FormatNumberTest` (`:app` 21 → 28 Tests). detekt bewusst nicht eingeführt (wäre ein Umbau) | – | – |
 | N1 | niedrig | bestätigt | `controller.chart` hat keinen Abnehmer mehr, `liveChart()` lief trotzdem alle 2 s. | Berechnung entfernt; `ChartData` bleibt für die Analyse | `:app` grün | f945354 |
 | N2 | niedrig | bestätigt | Der Hinweis „höchstens 3 % Artefakte“ stimmt seit der robusten DFA nicht mehr. | Text nach `dfaPoints()` | – | 85f5eb6 |
-| N3 | niedrig | teilweise bestätigt | (a) `formatNumber(∞)` zeigte „Infinity“; (b) Lint-Warnung zum Offset; (c) Kontrast nachgerechnet: #FF6B6B auf #653D43 = 3,29:1. | (a) `!isFinite()`; (b) `offset { IntOffset }`; (c) ohne Fix (Gestaltung) | `FormatNumberTest` (rot → grün); Lint-Warnung verschwunden | 30e090e |
-| N4 | niedrig | bestätigt | Das Display bleibt an, solange ein Workout geladen ist. Laut Code-Kommentar seit 0.1.0 so gewollt, passt zu deinem Wunsch, dass das Display nicht ausgeht. | kein Fix | – | – |
+| N3 | niedrig | teilweise bestätigt | (a) `formatNumber(∞)` zeigte „Infinity“; (b) Lint-Warnung zum Offset; (c) Kontrast nachgerechnet: #FF6B6B auf #653D43 = 3,29:1. | (a) `!isFinite()`; (b) `offset { IntOffset }`; (c) nach deiner Entscheidung: Schrift und Symbol in `Palette.ErrorOnTint` #FFC2C2. Beenden 5,97:1, Verwerfen 6,86:1, bestätigt 4,82:1 | `FormatNumberTest` (rot → grün); Lint-Warnung verschwunden; Kontrast nachgerechnet | 30e090e, ec3e748 |
+| N4 | niedrig | bestätigt | Das Display bleibt an, solange ein Workout geladen ist. Laut Code-Kommentar seit 0.1.0 so gewollt. Ein liegen gelassenes Tablet mit geladenem Workout blieb aber unbegrenzt an. | nach deiner Entscheidung: während der Fahrt immer an, bereit oder pausiert höchstens 20 min, danach gilt die Bildschirmsperre des Geräts (`screenOnMs`) | `ScreenOnTest` | 43e646f |
 | N5 | niedrig | bestätigt | Der OAuth-Client steht in `BuildConfig`, wenn `%USERPROFILE%\.intervalsai\oauth_client.json` existiert. `Log.*` bleibt im Release, `strictFullModeForKeepRules=false` bleibt. Für Eigengebrauch bewusst so. | kein Fix | – | – |
 | N6 | niedrig | bestätigt | `put()` ohne `catch` hätte die App beim Speichern abstürzen lassen; `has()` meldete nach Schlüsselverlust „hinterlegt“. | `put()` fängt ab und protokolliert; `has()` prüft die Entschlüsselung. Es wird nichts gelöscht | ohne Unit-Test (Android-Keystore) | e32d91a |
 | N7 | niedrig | teilweise bestätigt | (a) `reset()` wird seit K1 genutzt, `stopOrPause()` bleibt ein harmloser Rest; (b) namenlose Geräte mit FTMS/CPS/HRS fehlten in der Suche; (c) `maxCadence` fehlt im FIT (die Portale rechnen sie aus den Records); (d) die 8-s-Nachkontrolle läuft im Lock, darauf baut die RPE-Reihenfolge auf. | (b) Anzeige als „Gerät <Adresse>“; (a), (c), (d) ohne Fix | ohne Unit-Test (Android-Scan) | 32646ab |
 | N8 | niedrig | bestätigt | lifecycle 2.9.2 löst `ObsoleteLintCustomCheck` aus; 3 Warnungen „Unchecked cast“ in den `:plan`-Tests. | kein Fix (ein Abhängigkeits-Update gehört nicht in diese Runde) | – | – |
 
-Zusätzlich: `9467a73` (FIT-Prüftest 30/60 min mit Pause) und `8bb047d` (`docs/architecture.md`).
+Zusätzlich: `9467a73` (FIT-Prüftest 30/60 min mit Pause), `8bb047d` und `2999a0c` (`docs/architecture.md`).
 
 ## 3. Bewusste Verhaltensentscheidungen
 
@@ -69,7 +70,23 @@ Zusätzlich: `9467a73` (FIT-Prüftest 30/60 min mit Pause) und `8bb047d` (`docs/
 - **`.mrc` ohne Einheitenzeile = % FTP, `.erg` ohne Einheitenzeile = Watt (M5).**
 - **Einstellungen werden beim Start weiter synchron gelesen (M7 c):** lieber 10–50 ms Wartezeit als einige
   Millisekunden mit Standard-FTP.
-- **Keine Änderung an robust_dfa-Schwellen (H3).** `RobustDfa.isUsable` blieb unverändert.
+- **Keine Änderung an robust_dfa-Schwellen.** `RobustDfa.isUsable` blieb unverändert.
+
+Nach deiner Entscheidung vom 21.12. (umgesetzt nach meiner Empfehlung):
+
+- **DFA-Wächter (H3):** Bei „Atemrhythmus dominiert“ friert er ein: Eine bestehende Drosselung bleibt, es wird
+  weder weiter gedrosselt noch angehoben. Die Atemschwingung drückt α1 nach unten. In lockeren Fahrten würde der
+  Wächter sonst gerade dort eingreifen, wo er nicht soll. Folge: In Fahrten mit starker Atemmodulation greift er
+  kaum noch ein. „Nicht linear“ zählt weiter mit. Zurück zum alten Verhalten mit
+  `DfaGuardConfig(freezeOnRhythmDominance = false)`.
+- **Version 0.2.0 / versionCode 2 (H6):** Statt 0.1.1, weil seit 0.1.0 neue Funktionen dazukamen (robuste DFA,
+  neues Cockpit, Diagnosemodus).
+- **Beenden- und Verwerfen-Taste (N3 c):** Die rote Tönung bleibt, Schrift und Symbol sind hellrot (#FFC2C2). So
+  bleibt die Taste als „rot = Ende“ erkennbar und erreicht ≥ 4,5:1 auch in der dunkleren Bestätigungsstufe.
+- **Display (N4):** Während der Fahrt immer an. Vor dem Start und in Pausen 20 min, damit Aufbauen und Trinkpausen
+  nicht vom Sperrbildschirm unterbrochen werden. Danach greift die Bildschirmsperre des Tablets, die Aufzeichnung
+  läuft unberührt weiter.
+- **Uploads ohne Netz (M6) und Pause auf der Rundengrenze (M4):** bleiben wie umgesetzt.
 
 ## 4. Neu gefundene Probleme
 
@@ -88,18 +105,12 @@ Zusätzlich: `9467a73` (FIT-Prüftest 30/60 min mit Pause) und `8bb047d` (`docs/
 
 ## 5. Offen für dich
 
-1. **H3:** Soll der DFA-Wächter bei „eingeschränkt“ wegen Atemdominanz einfrieren statt zu drosseln? Das berührt
-   die Schwellen aus robust_dfa.py, die ich nicht still ändere.
-2. **H6 / Frage 3:** Bleibt die App beim Eigengebrauch? Dann reicht dein bisheriges Signieren. Willst du vor dem
-   nächsten Release versionCode/versionName anheben (z. B. 2 / 0.1.1)?
-3. **Frage 2 (Trainer):** Welche Trainer außer dem KICKR BIKE v2? Was die Firmware bei einem Funkabbruch mit dem
-   Widerstand macht, lässt sich nur am Gerät klären (Abschnitt 6, Schritt 4).
-4. **N3 c:** Den Kontrast des Beenden-Knopfs (3,29:1) anheben, z. B. mit heller Schrift? Das ist eine Frage der
-   Gestaltung.
-5. **N4 / Frage 5:** Bestätigen, dass das Display an bleibt, solange ein Workout geladen ist.
-6. **M6 und M4:** Die Entscheidungen aus Abschnitt 3 bestätigen.
-7. **N8:** lifecycle beim nächsten Abhängigkeits-Update anheben?
-8. **Branch:** Nicht gepusht und nicht nach `main` gemergt. Die neue Release-APK ist gebaut, aber nicht signiert
+Erledigt am 21.12.: H3, H6 (Version), N3 c, N4, M6 und M4 (Abschnitt 3). Offen bleibt:
+
+1. **Frage 2 (Trainer):** Welche Trainer außer dem KICKR BIKE v2? Was die Firmware bei einem Funkabbruch mit dem
+   Widerstand macht, lässt sich nur am Gerät klären (Abschnitt 6, Schritte 2 c und 4).
+2. **N8:** lifecycle beim nächsten Abhängigkeits-Update anheben?
+3. **Branch:** Nicht gepusht und nicht nach `main` gemergt. Die Release-APK 0.2.0 ist gebaut, aber nicht signiert
    und nicht am Tablet installiert.
 
 ## 6. Manuelle Testliste am Trainer
@@ -146,6 +157,14 @@ echte Trainingsfahrt gedacht.
     der Gesamtzeit.
 15. **DFA in Intervals.** Nach einer Fahrt mit H10. *Erwartet:* Der Stream „Alpha1“ ist sichtbar. Die
     Upload-Meldung lautet „DFA a1 erkannt“.
+16. **DFA-Wächter in lockerer Fahrt (H3).** Z1/Z2-Fahrt mit eingeschaltetem DFA-Wächter. *Erwartet:* Zeigt die
+    α1-Karte „Atemrhythmus ~3“, drosselt der Wächter nicht (Zustand ruhig oder eingefroren), auch wenn α1 unter
+    0,75 liegt. Ist der Hinweis weg und α1 stabil unter dem Ziel, drosselt er nach etwa 1 min um 3 W.
+17. **Display (N4).** Workout laden, nicht starten, Tablet liegen lassen. *Erwartet:* Etwa 20 min lang an, danach
+    greift die normale Bildschirmsperre. In der Fahrt geht das Display nie aus. In einer Pause bleibt es 20 min an.
+18. **Beenden-Taste (N3 c).** Pausieren. *Erwartet:* „Beenden“ steht hellrot auf rot getönter Fläche und ist aus
+    Fahrposition gut lesbar. Ebenso „Verwerfen“ im Beenden-Blatt.
+19. **Version.** Einstellungen bzw. App-Infos. *Erwartet:* 0.2.0. `adb install -r` klappt über 0.1.0 (versionCode 2 > 1).
 
 ## 7. Abschlussprüfung
 
@@ -154,10 +173,10 @@ Tests gibt es nicht.
 
 | Prüfung | Befehl | Ergebnis |
 |---|---|---|
-| Unit-Tests aller Module | `gradlew test :app:testDebugUnitTest --rerun-tasks` | 385 Tests, 0 Fehler, 1 übersprungen (`LiveIntervalsCheck`, wie vorher); danach FIT-Pausentest ergänzt: `:core` 232/0. Gesamt 386. Vorher 364. |
+| Unit-Tests aller Module | `gradlew test :app:testDebugUnitTest --rerun-tasks` (zuletzt nach den Entscheidungen vom 21.12.) | 388 Tests, 0 Fehler, 1 übersprungen (`LiveIntervalsCheck`, wie vorher). Vorher 364. |
 | Kotlin-Warnungen | dieselbe Ausgabe, Zeilen `w:` | nur die 3 bekannten „Unchecked cast“ in `ExportSupportGoldenTest` (N8), keine neuen |
 | Android Lint | `gradlew :app:lintDebug :app:lintRelease` | je 0 Fehler, 1 Warnung (`ObsoleteLintCustomCheck` lifecycle, N8). Vorher 2: `UseOfNonLambdaOffsetOverload` ist mit N3 behoben |
-| Builds | `gradlew :app:assembleDebug :app:assembleRelease` | erfolgreich: `app-debug.apk` (70,9 MB), `app-release-unsigned.apk` mit R8 (4,9 MB), nicht signiert |
+| Builds | `gradlew :app:assembleDebug :app:assembleRelease` | erfolgreich: `app-debug.apk` (70,4 MB), `app-release-unsigned.apk` mit R8 (4,9 MB), nicht signiert; `aapt2 dump badging`: versionCode 2, versionName 0.2.0 |
 | DFA-Referenz | `gradlew :core:robustDfa -Pfit=…\referenz\data\beispiel.fit -Pcsv=…` und `sollwerte.py data\beispiel.fit` | CSV bitgleich mit dem Lauf vor allen Änderungen. Extraschläge 193,2/193,9 s, 548,8/549,5 s, 920,9/921,6 s. Einbrüche 100,7–130,8, 755,1–781,1, 1129,5–1160,5, 1529,7–1556,6 s (+ Randeffekt 0,8–20,8 s). Median α1 13–15 min 0,643, 26–28 min 0,729 bei (lo, hi] bzw. 0,742 bei [lo, hi]. Qualität 316 eingeschränkt / 19 ungültig / 2 gut. Kotlin = Python |
 | FIT 30/60 min | `FitExporterTest` „30 und 60 min …“ | erster Record = `session.start_time`, letzter − erster = 1800 bzw. 3600 s, ein Record je Sekunde |
 | FIT mit Pause | `FitExporterTest` „30 und 60 min mit 2 min Pause …“, „M4 Pause auf der Rundengrenze …“ | erster Record = `start_time`, Timerzeit = geplante Dauer, Wanduhr = Dauer + Pause (± 1 s), Zeitstempel in Dateireihenfolge monoton, Runden lückenlos |
