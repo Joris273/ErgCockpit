@@ -435,6 +435,34 @@ class FitExporterTest {
     }
 
     @Test
+    fun `30 und 60 min mit 2 min Pause - erster Record bei start_time, Timerzeit gleich geplanter Dauer`() {
+        for (minutes in listOf(30, 60)) {
+            val planned = minutes * 60L
+            val pauseS = 120L
+            val ride = steadyRide(minutes)
+            val half = ride.samples.size / 2
+            // zweite Hälfte 2 min später (Pause in der Mitte), Fahrsekunden laufen weiter
+            val samples = ride.samples.mapIndexed { i, s -> if (i >= half) s.copy(timeMs = s.timeMs + pauseS * 1000) else s }
+            val file = temp.newFile("pause$minutes.fit")
+            FitExporter.write(file, ride.copy(samples = samples))
+            val fit = DecodedFit(file)
+            assertTrue(fit.integrityOk)
+            val session = fit.sessions.single()
+            val times = fit.records.map { it.timestamp.timestamp }
+            assertEquals(session.startTime.timestamp, times.first())
+            assertEquals(session.timestamp.timestamp, times.last())
+            assertEquals("$minutes min: Timerzeit = geplante Dauer", planned.toFloat(), session.totalTimerTime)
+            // nach der Pause setzt der Zeitstrahl an der Wanduhr an: die bis dahin aufgelaufene Taktdrift
+            // (hier −0,3 s) und der Startversatz landen in der Pause, daher ±1 s
+            assertEquals("$minutes min: Wanduhr ≈ Dauer + Pause", (planned + pauseS).toDouble(), session.totalElapsedTime.toDouble(), 1.0)
+            assertEquals(session.totalElapsedTime.toLong(), times.last() - times.first())
+            assertEquals(listOf(EventType.START, EventType.STOP_ALL, EventType.START, EventType.STOP_ALL),
+                fit.events.filter { it.event == Event.TIMER }.map { it.eventType })
+            assertEquals(fit.timestampsInFileOrder.sorted(), fit.timestampsInFileOrder)
+        }
+    }
+
+    @Test
     fun `Zeitachse - Pause setzt an der Wanduhr wieder auf, Marken bleiben zwischen ihren Nachbarn`() {
         // 10 s fahren, 20,4 s Pause, 5 s fahren; Ticks leicht versetzt
         val t0 = startMs + 300
