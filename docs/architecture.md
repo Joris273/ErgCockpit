@@ -149,6 +149,20 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
 - **Schrift:** `ui/FitText` (BasicText + `TextAutoSize.StepBased`, mindestens 70 %) für Werte und Beschriftungen,
   die bei großer Systemschrift/Dichte sonst abgeschnitten würden (M15); `AlphaAxis` (0,2–1,6) für alle α1-Achsen.
 
+## Unabhängige Analyse (21.12., Branch `fix/unabhaengige-analyse`, Details in ABARBEITUNG.md)
+
+- **Trainer-Freigabe (K1):** `TrainerLink.release(crr, cwKgM)` – FTMS: Simulation 0 % (falls Bit 13 nicht verneint),
+  sonst/abgelehnt Ziel 0 W, sonst Reset 0x01. `abortPendingCommand()` bricht ein hängendes Kommando vor der
+  Notfreigabe ab; ein Verbindungsabbruch beendet laufende Kommandos mit `IOException` (→ `false`), nie mit Cancel
+  (NB1, sonst starb die Kommandoschleife). `RideController.finish` wartet ≤ 3 s (`FINISH_RELEASE_WAIT_MS`) auf die Freigabe.
+- **Gerätewechsel (K2):** `DeviceManager.rebuildPlan(alt, neu)` baut nur geänderte Teile neu; ein abgewählter
+  verbundener Trainer wird vor dem Trennen freigegeben (`retire`, ≤ 1,5 s).
+- **Engine:** Sanftanlauf nach Trainerlücke > 5 s (`EngineTiming.trainerGapSoftStartMs`), α1-Trend nach Pause/Ausfall
+  leer (M9); HF-Doppel nur innerhalb 60 ms (`duplicateHeartWindowMs`, M1); Entkopplung ohne Leistung = NaN (H4);
+  Schlagzeitstempel nie fallend (`HrvAnalyzer`, H1).
+- **Uploads (M6):** `uploadFailureStatus` – Netzfehler, 5xx/429 → `PENDING` mit `WAITING_MESSAGE`, nachgeholt wie Drive.
+- **FIT (M4):** Pause auf einer Rundengrenze zählt zur Runde davor; Runden schließen lückenlos an.
+
 ## Diagnosemodus (20.12.)
 
 Zuschaltbar unter Einstellungen → Diagnose (`AppSettings.diagnostics`, Standard aus). Ziel: Fehlersuche an echten
