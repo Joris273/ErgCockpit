@@ -175,4 +175,25 @@ class HrvAnalyzerTest {
         val later = analyzer.addPacket(30_000L, listOf(400.0))
         assertEquals(30_000L, later.single().timeMs)
     }
+
+    @Test
+    fun `H1 verspaetetes Paket und kurz darauf das naechste - Schlagzeiten laufen nie zurueck`() {
+        val analyzer = HrvAnalyzer()
+        val times = ArrayList<Long>()
+        times += analyzer.addPacket(1_350L, listOf(500.0, 500.0)).map { it.timeMs }
+        times += analyzer.addPacket(1_550L, listOf(510.0, 490.0)).map { it.timeMs }
+        assertEquals("nicht fallend: $times", times.sorted(), times)
+        assertEquals(1_550L, times.last())
+        assertTrue(times.all { it <= 1_550L })
+    }
+
+    @Test
+    fun `H1 defekter Hoechstwert 65535 - der Schlag davor springt nicht zurueck`() {
+        val analyzer = HrvAnalyzer()
+        val before = analyzer.addPacket(10_000L, listOf(800.0)).single().timeMs
+        val beats = analyzer.addPacket(11_000L, listOf(800.0, 63_999.0234375))
+        val times = listOf(before) + beats.map { it.timeMs }
+        assertEquals("nicht fallend: $times", times.sorted(), times)
+        assertEquals(11_000L, times.last())
+    }
 }

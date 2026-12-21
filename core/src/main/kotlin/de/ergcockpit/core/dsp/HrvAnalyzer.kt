@@ -1,6 +1,7 @@
 package de.ergcockpit.core.dsp
 
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
@@ -43,6 +44,8 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
     private val beats = ArrayDeque<RrBeat>()
     /** ungerundet, sonst summiert sich das Abschneiden auf ganze ms zu etwa 1,8 s je Stunde (Befund N1) */
     private var lastBeatTimeMs: Double? = null
+    /** zuletzt ausgegebener Zeitstempel; die Zeitstempel fallen nie (Befund H1) */
+    private var lastStampMs = Long.MIN_VALUE
 
     /** Zahl aller bisher gesehenen Intervalle */
     var totalBeats: Int = 0
@@ -56,6 +59,7 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
         detector.reset()
         beats.clear()
         lastBeatTimeMs = null
+        lastStampMs = Long.MIN_VALUE
         totalBeats = 0
         totalArtifacts = 0
     }
@@ -85,7 +89,11 @@ class HrvAnalyzer(var config: HrvConfig = HrvConfig()) {
         val out = ArrayList<RrBeat>(rrMs.size)
         for (rr in rrMs) {
             t += if (rr.isFinite()) rr else 0.0
-            val beat = RrBeat(t.toLong(), rr, detector.classify(rr))
+            // Befund H1: Wird der Paketanfang zurückgezogen (dicht folgende Pakete, defekter Höchstwert 65535/1024 s),
+            // darf kein Schlag vor dem vorigen liegen; sonst sortieren Endauswertung und FIT die Schläge um.
+            val stamp = max(t.toLong(), lastStampMs)
+            lastStampMs = stamp
+            val beat = RrBeat(stamp, rr, detector.classify(rr))
             beats.addLast(beat)
             out.add(beat)
             totalBeats++
