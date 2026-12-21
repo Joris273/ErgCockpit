@@ -17,7 +17,12 @@ import de.ergcockpit.ride.RideController
 import de.ergcockpit.ui.AppRoot
 import de.ergcockpit.ui.ErgCockpitTheme
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
@@ -35,14 +40,21 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         if (savedInstanceState == null) handleRedirect(intent)
 
-        // Bildschirm anlassen, solange ein Workout im Cockpit geladen ist
+        // Bildschirm anlassen: während der Fahrt immer, mit geladenem Workout vor dem Start oder in einer Pause
+        // höchstens 20 min (Befund N4, screenOnMs)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                controller.workout.collect { workout ->
-                    if (workout != null) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    } else {
+                combine(controller.workout, controller.state.map { it.status }.distinctUntilChanged()) { workout, status ->
+                    screenOnMs(workout != null, status)
+                }.distinctUntilChanged().collectLatest { ms ->
+                    if (ms <= 0L) {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        if (ms != Long.MAX_VALUE) {
+                            delay(ms)
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
                     }
                 }
             }
