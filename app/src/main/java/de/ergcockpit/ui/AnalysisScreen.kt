@@ -386,7 +386,7 @@ private fun SessionDetail(
                         DfaScatter(a.dfaPoints, t.powerLine, { it.powerW }, "W", Palette.Power, box)
                     }
                 }
-                Hint("Jeder Punkt ist ein 30-s-Mittel mit höchstens 3 % Artefakten. Die Gerade nutzt nur Werte zwischen 0,5 und 1,0; außerhalb des gefahrenen Bereichs ist der Schnittpunkt eine Extrapolation.")
+                Hint("Jeder Punkt ist ein 30-s-Mittel der Sekunden mit gültigem α1 (gut oder eingeschränkt); ein Fenster zählt nur, wenn mindestens zwei Drittel davon gültig sind. Die Gerade nutzt nur Werte zwischen 0,5 und 1,0; außerhalb des gefahrenen Bereichs ist der Schnittpunkt eine Extrapolation.")
             }
 
             // ---------- EKG ----------
