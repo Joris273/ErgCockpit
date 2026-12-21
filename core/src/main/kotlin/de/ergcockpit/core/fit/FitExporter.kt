@@ -183,6 +183,7 @@ object FitExporter {
                 check(mark.startSampleIndex < end)
             }
 
+            var deferredLap: (() -> Unit)? = null
             for ((i, sample) in samples.withIndex()) {
                 if (time.pauseBefore(i)) {
                     // Pause: Timer anhalten und zum nächsten Sample wieder starten.
@@ -190,6 +191,10 @@ object FitExporter {
                     flushMarkers(sample.timeMs - 1000) // Marken aus der Pause zwischen Stopp und Start
                     encoder.write(timerEvent(time.sample(i) - 1000, EventType.START))
                 }
+                // Runde, die bis zum Ende einer Pause auf ihrer Grenze reicht: erst jetzt, damit die Zeitstempel
+                // in Dateireihenfolge nicht zurückspringen
+                deferredLap?.invoke()
+                deferredLap = null
                 // Marken in Zeitreihenfolge vor dem Record, zu dessen Sekunde sie gehören
                 flushMarkers(sample.timeMs)
                 val record = RecordMesg().apply {
@@ -221,8 +226,13 @@ object FitExporter {
 
                 lapEnds[i]?.let { (lapIndex, stats) ->
                     val mark = lapStats[lapIndex].first
-                    val span = time.sample(mark.startSampleIndex) - 1000..time.sample(i)
-                    encoder.write(lap(lapIndex, stats, span, mark.manual, last = i == samples.lastIndex))
+                    val last = i == samples.lastIndex
+                    // Befund M4: Eine Pause auf der Rundengrenze zählt zur Runde davor; die Runden schließen lückenlos
+                    // aneinander an (Summe der Rundenzeiten = Sitzungszeit). Die Timer-Zeit bleibt die gefahrene Zeit.
+                    val endMs = if (last) time.sample(i) else time.sample(i + 1) - 1000
+                    val span = time.sample(mark.startSampleIndex) - 1000..endMs
+                    val write = { encoder.write(lap(lapIndex, stats, span, mark.manual, last)) }
+                    if (!last && time.pauseBefore(i + 1)) deferredLap = write else write()
                 }
             }
 

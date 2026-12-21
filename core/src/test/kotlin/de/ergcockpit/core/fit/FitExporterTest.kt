@@ -56,6 +56,9 @@ class DecodedFit(file: File) {
     val developerIds = ArrayList<DeveloperDataIdMesg>()
     val fieldDescriptions = ArrayList<FieldDescriptionMesg>()
     val events = ArrayList<EventMesg>()
+
+    /** Zeitstempel von Record, Runde und Ereignis in der Reihenfolge der Datei */
+    val timestampsInFileOrder = ArrayList<Long>()
     val integrityOk: Boolean
 
     init {
@@ -63,13 +66,13 @@ class DecodedFit(file: File) {
         val decode = Decode()
         val broadcaster = MesgBroadcaster(decode)
         broadcaster.addListener(FileIdMesgListener { fileIds.add(it) })
-        broadcaster.addListener(RecordMesgListener { records.add(it) })
+        broadcaster.addListener(RecordMesgListener { records.add(it); timestampsInFileOrder.add(it.timestamp.timestamp) })
         broadcaster.addListener(HrvMesgListener { hrv.add(it) })
-        broadcaster.addListener(LapMesgListener { laps.add(it) })
+        broadcaster.addListener(LapMesgListener { laps.add(it); timestampsInFileOrder.add(it.timestamp.timestamp) })
         broadcaster.addListener(SessionMesgListener { sessions.add(it) })
         broadcaster.addListener(DeveloperDataIdMesgListener { developerIds.add(it) })
         broadcaster.addListener(FieldDescriptionMesgListener { fieldDescriptions.add(it) })
-        broadcaster.addListener(EventMesgListener { events.add(it) })
+        broadcaster.addListener(EventMesgListener { events.add(it); timestampsInFileOrder.add(it.timestamp.timestamp) })
         FileInputStream(file).use { decode.read(it, broadcaster) }
     }
 
@@ -293,9 +296,10 @@ class FitExporterTest {
         assertEquals(150, fit.laps[0].avgPower)
         assertEquals(220, fit.laps[1].avgPower)
         assertEquals(startMs, fit.laps[0].startTime.date.time)
-        assertEquals(startMs + 600_000, fit.laps[0].timestamp.date.time)
+        // Befund M4: die Pause auf der Rundengrenze zählt zur ersten Runde, Runde 2 schließt lückenlos an
+        assertEquals(startMs + 660_000, fit.laps[0].timestamp.date.time)
         assertEquals(startMs + 660_000, fit.laps[1].startTime.date.time)
-        assertEquals(listOf(600f, 300f, 300f), fit.laps.map { it.totalElapsedTime })
+        assertEquals(listOf(660f, 300f, 300f), fit.laps.map { it.totalElapsedTime })
         assertEquals(distances.last(), fit.laps.sumOf { it.totalDistance.toDouble() }, 0.1)
         // Trittfrequenz 0 zählt nicht in den Rundenschnitt
         assertEquals(90.toShort(), fit.laps[0].avgCadence)
@@ -326,6 +330,24 @@ class FitExporterTest {
             listOf(EventType.START, EventType.STOP_ALL, EventType.START, EventType.STOP_ALL),
             fit.events.filter { it.event == Event.TIMER }.map { it.eventType },
         )
+    }
+
+    @Test
+    fun `M4 Pause auf der Rundengrenze - Runden schliessen lueckenlos an, Summe gleich Sitzungszeit`() {
+        val file = temp.newFile("rundengrenze.fit")
+        FitExporter.write(file, ride()) // 60 s Pause genau zwischen Runde 1 (bis Sample 600) und Runde 2
+        val fit = DecodedFit(file)
+        assertTrue(fit.integrityOk)
+        val session = fit.sessions.single()
+        assertEquals(session.totalElapsedTime, fit.laps.sumOf { it.totalElapsedTime.toDouble() }.toFloat())
+        assertEquals("Timer-Zeit unverändert", session.totalTimerTime, fit.laps.sumOf { it.totalTimerTime.toDouble() }.toFloat())
+        assertEquals(listOf(660f, 300f, 300f), fit.laps.map { it.totalElapsedTime })
+        for ((a, b) in fit.laps.zipWithNext()) assertEquals(a.timestamp.timestamp, b.startTime.timestamp)
+        assertEquals(session.startTime.timestamp, fit.laps.first().startTime.timestamp)
+        assertEquals(session.timestamp.timestamp, fit.laps.last().timestamp.timestamp)
+        // Zeitstempel in Dateireihenfolge nie fallend (Runde nach dem START-Ereignis der Pause)
+        val stamps = fit.timestampsInFileOrder
+        assertEquals(stamps.sorted(), stamps)
     }
 
     @Test
