@@ -35,6 +35,11 @@ class LocalFitBackup(private val context: Context) {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             },
         ) ?: throw IOException("Der Ordner $DISPLAY_DIR ist nicht beschreibbar.")
+        // Befund M8b: auch eine vorhandene Kopie vor dem Überschreiben verbergen; bricht das Schreiben ab, bleibt sie
+        // „pending“ (unsichtbar) statt halb geschrieben sichtbar, und find() greift sie beim nächsten Versuch wieder auf
+        if (existing != null) {
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 1) }, null, null)
+        }
         try {
             // Befund M12: vor dem Freigeben (IS_PENDING = 0) auf die Platte zwingen
             val written = resolver.openFileDescriptor(uri, "wt")?.use { pfd ->
