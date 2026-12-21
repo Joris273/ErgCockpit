@@ -261,7 +261,8 @@ private fun SessionDetail(
                                 for (b in a.ride.beats) append(b.timeMs).append(';').append(String.format(Locale.ROOT, "%.3f", b.rrMs)).append(';').append(b.artifact.name).append('\n')
                             }
                         }
-                        archive.share(archive.exportText("rr_${session.startMs}.csv", csv), "text/csv")
+                        val file = withContext(Dispatchers.IO) { archive.exportText("rr_${session.startMs}.csv", csv) }
+                        archive.share(file, "text/csv")
                     }
                 }) { Text("R-R als CSV") }
             }
@@ -407,8 +408,20 @@ private fun SessionDetail(
                     Hint("HF ${formatInt(snapshot.heartRate)} bpm · ${formatInt(snapshot.powerW)} W", color = Palette.Text)
                     val marked = snapshot.beats.count { it.isArtifact }
                     Hint("${snapshot.beats.size} R-R-Intervalle, davon $marked markiert", color = if (marked > 0) Palette.Warn else Palette.TextDim)
-                    OutlinedButton(onClick = { archive.share(archive.exportText("ekg_${snapshot.eventTimeMs}.csv", snapshot.toCsv()), "text/csv") }) { Text("Als CSV") }
-                    OutlinedButton(onClick = { archive.share(archive.exportBytes("ekg_${snapshot.eventTimeMs}.png", ecgPng(snapshot)), "image/png") }) { Text("Als PNG") }
+                    // Export und PNG-Erzeugung abseits des Main-Threads (Befund M7), Teilen danach wieder im Main-Thread
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            val file = withContext(Dispatchers.IO) { archive.exportText("ekg_${snapshot.eventTimeMs}.csv", snapshot.toCsv()) }
+                            archive.share(file, "text/csv")
+                        }
+                    }) { Text("Als CSV") }
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            val file = withContext(Dispatchers.Default) { ecgPng(snapshot) }
+                                .let { png -> withContext(Dispatchers.IO) { archive.exportBytes("ekg_${snapshot.eventTimeMs}.png", png) } }
+                            archive.share(file, "image/png")
+                        }
+                    }) { Text("Als PNG") }
                 }
                 Hint(snapshot.beats.joinToString("  ") { (if (it.isArtifact) "[" else "") + formatNumber(it.rrMs) + (if (it.isArtifact) "]" else "") } + "  ms  ·  [ ] = als Artefakt markiert")
             }
