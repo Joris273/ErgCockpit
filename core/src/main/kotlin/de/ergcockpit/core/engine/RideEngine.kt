@@ -907,6 +907,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                     quality = provisional?.quality,
                     maxReductionW = room,
                     active = dfaActive,
+                    rhythmDominates = provisional?.reasons?.any { it is QualityReason.RhythmDominates } == true,
                 )
                 dfaState = dfaOut.state
                 dfaReduction = dfaOut.reductionW

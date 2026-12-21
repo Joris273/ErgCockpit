@@ -26,6 +26,27 @@ class DfaGuardTest {
     }
 
     @Test
+    fun `dominierender Atemrhythmus friert ein statt zu drosseln (Befund H3)`() {
+        val guard = DfaGuard()
+        // Z1-Fahrt wie beispiel.fit: α1 um 0,65, fast jedes Fenster „Atemrhythmus dominiert“
+        repeat(600) {
+            val out = guard.update(0.65, LIMITED, 100.0, true, rhythmDominates = true)
+            assertEquals(0.0, out.reductionW, 0.0)
+            assertEquals(LimiterState.IDLE, out.state)
+        }
+        // eine bestehende Drosselung wird gehalten, nicht verändert
+        repeat(200) { guard.update(0.60, GOOD, 100.0, true) }
+        val reduced = guard.reductionW
+        assertTrue(reduced > 0.0)
+        repeat(600) { assertEquals(reduced, guard.update(0.95, LIMITED, 100.0, true, rhythmDominates = true).reductionW, 1e-9) }
+        assertEquals(LimiterState.FROZEN, guard.update(0.95, LIMITED, 100.0, true, rhythmDominates = true).state)
+        // abschaltbar über die Konfiguration: dann zählt das Fenster wie bisher mit
+        val old = DfaGuard(DfaGuardConfig(freezeOnRhythmDominance = false))
+        repeat(60) { old.update(0.65, LIMITED, 100.0, true, rhythmDominates = true) }
+        assertEquals(3.0, old.reductionW, 1e-9)
+    }
+
+    @Test
     fun `kurzer Einbruch drosselt nicht`() {
         val guard = DfaGuard()
         repeat(20) {

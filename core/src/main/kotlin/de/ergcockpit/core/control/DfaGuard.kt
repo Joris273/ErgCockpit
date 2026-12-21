@@ -11,6 +11,9 @@ import kotlin.math.min
  * @param hysteresis erst oberhalb von `targetAlpha + hysteresis` wird wieder angehoben
  * @param stableLowS so lange muss DFA a1 unter dem Ziel liegen, bevor gedrosselt wird
  * @param stableHighS so lange muss DFA a1 über Ziel + Hysterese liegen, bevor angehoben wird
+ * @param freezeOnRhythmDominance Fenster mit „Atemrhythmus dominiert“ frieren den Stand ein statt mitzuzählen:
+ *   die Atemschwingung drückt α1 nach unten, in lockeren Fahrten (beispiel.fit: Median 0,64 in Z1) würde der
+ *   Wächter sonst fälschlich drosseln (Befund H3)
  */
 data class DfaGuardConfig(
     val targetAlpha: Double = 0.75,
@@ -21,6 +24,7 @@ data class DfaGuardConfig(
     val stableHighS: Int = 120,
     val stepUpW: Double = 2.0,
     val stepUpIntervalS: Int = 45,
+    val freezeOnRhythmDominance: Boolean = true,
 )
 
 data class DfaGuardOutput(val reductionW: Double, val state: LimiterState)
@@ -28,8 +32,9 @@ data class DfaGuardOutput(val reductionW: Double, val state: LimiterState)
 /**
  * Drosselt nach demselben sanften Prinzip wie HR+, wenn der gleitende 2-Minuten-DFA-a1 stabil
  * unter den Zielwert fällt. Bei Qualität „ungültig“ oder fehlendem Wert bleibt der Stand
- * eingefroren – ein unzuverlässiger DFA-Wert darf die Leistung nie verändern. „Eingeschränkt“ zählt
- * mit: Atemrhythmus und gekrümmte log-log-Gerade betreffen fast jedes Fenster unter Last.
+ * eingefroren – ein unzuverlässiger DFA-Wert darf die Leistung nie verändern. Ebenso bei dominierendem
+ * Atemrhythmus ([DfaGuardConfig.freezeOnRhythmDominance]). Sonst zählt „eingeschränkt“ mit (z. B. gekrümmte
+ * log-log-Gerade, die fast jedes Fenster unter Last betrifft).
  */
 class DfaGuard(var config: DfaGuardConfig = DfaGuardConfig()) {
 
@@ -60,8 +65,12 @@ class DfaGuard(var config: DfaGuardConfig = DfaGuardConfig()) {
      * @param quality Qualität seines Fensters oder `null`
      * @param maxReductionW noch verfügbarer Spielraum bis zur Untergrenze
      * @param active `true`, wenn der Wächter eingeschaltet ist
+     * @param rhythmDominates das Fenster trägt den Grund „Atemrhythmus dominiert“
      */
-    fun update(alpha1: Double?, quality: Alpha1Quality?, maxReductionW: Double, active: Boolean): DfaGuardOutput {
+    fun update(
+        alpha1: Double?, quality: Alpha1Quality?, maxReductionW: Double, active: Boolean,
+        rhythmDominates: Boolean = false,
+    ): DfaGuardOutput {
         val cfg = config
         if (sinceStepDown < Int.MAX_VALUE / 2) sinceStepDown++
         if (sinceStepUp < Int.MAX_VALUE / 2) sinceStepUp++
@@ -75,7 +84,8 @@ class DfaGuard(var config: DfaGuardConfig = DfaGuardConfig()) {
         reductionW = min(reductionW, max(0.0, maxReductionW))
 
         val usable = alpha1 != null && alpha1.isFinite() &&
-            quality != null && quality != Alpha1Quality.INVALID
+            quality != null && quality != Alpha1Quality.INVALID &&
+            !(rhythmDominates && cfg.freezeOnRhythmDominance)
         val state: LimiterState
         if (!usable) {
             lowSeconds = 0
