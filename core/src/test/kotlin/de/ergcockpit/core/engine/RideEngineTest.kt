@@ -484,6 +484,35 @@ class RideEngineTest {
     }
 
     @Test
+    fun `H4 fehlende Trainerleistung zaehlt in der Entkopplung nicht als 0 W`() {
+        val workout = Workout(
+            id = "dec0", name = "Konstant", source = WorkoutSource.FILE_ZWO,
+            steps = listOf(
+                WorkoutStep("Grundlage", 1200, PowerSpec.Watts(200.0)),
+                WorkoutStep("Ausfahren", 30, PowerSpec.Watts(100.0), kind = StepKind.COOLDOWN),
+            ),
+        )
+        val engine = RideEngine(workout, EngineConfig(athlete))
+        engine.start()
+        var nowMs = 1_797_000_000_000L
+        val results = ArrayList<TickResult>()
+        repeat(1230) { s ->
+            nowMs += 1000
+            // 60 s Funkloch des Trainers in der zweiten Hälfte, Puls und Leistung sonst völlig konstant
+            if (s !in 900 until 960) engine.onTrainerData(TrainerData(nowMs, 200, 90.0, null))
+            engine.onHeartRate(HeartPacket(nowMs, de.ergcockpit.core.protocol.HeartRateMeasurement(140, null, null, listOf(428.0))))
+            results += engine.tick(nowMs)
+        }
+        assertTrue("Lücke angekommen", engine.samples.subList(910, 955).all { it.powerW == null })
+        val live = results[1199].state.decouplingPct
+        assertNotNull(live)
+        assertEquals("live", 0.0, live!!, 0.5)
+        val hint = results.flatMap { it.events }.filterIsInstance<RideEvent.DecouplingHint>().singleOrNull()
+        assertNotNull(hint)
+        assertEquals("Hinweis am Blockende", 0.0, hint!!.percent, 0.5)
+    }
+
+    @Test
     fun `Lastwechsel werden mit ihrer Richtung angekuendigt - auch das Ende des Workouts`() {
         val workout = Workout(
             id = "cue", name = "Lastwechsel", source = WorkoutSource.FILE_ZWO,

@@ -714,7 +714,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         val block = _samples.subList(lap.startSampleIndex, _samples.size)
         if (block.size < config.timing.steadyBlockSeconds) return
         val percent = Decoupling.percent(
-            DoubleArray(block.size) { block[it].powerW?.toDouble() ?: 0.0 },
+            DoubleArray(block.size) { block[it].powerW?.toDouble() ?: Double.NaN }, // Befund H4: Lücke ≠ 0 W
             DoubleArray(block.size) { block[it].heartRate?.toDouble() ?: 0.0 },
         ) ?: return
         pendingEvents += RideEvent.DecouplingHint(step.name, percent)
@@ -1085,7 +1085,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     private fun liveDecoupling(): Double? {
         if (_samples.size < Decoupling.MIN_SECONDS) return null
         return Decoupling.percent(
-            DoubleArray(_samples.size) { _samples[it].powerW?.toDouble() ?: 0.0 },
+            DoubleArray(_samples.size) { _samples[it].powerW?.toDouble() ?: Double.NaN }, // Befund H4: Lücke ≠ 0 W
             DoubleArray(_samples.size) { _samples[it].heartRate?.toDouble() ?: 0.0 },
         )
     }
