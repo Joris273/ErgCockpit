@@ -139,10 +139,15 @@ class SecretStore(context: Context) : Secrets {
         if (value.isNullOrEmpty()) {
             prefs.edit().remove(name).apply()
         } else {
-            val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
-            val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-            val blob = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP)
-            prefs.edit().putString(name, blob).apply()
+            try {
+                val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
+                val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+                val blob = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP)
+                prefs.edit().putString(name, blob).apply()
+            } catch (e: Exception) {
+                // Keystore nicht nutzbar: nichts speichern statt abstürzen; has() zeigt dann „nicht hinterlegt“ (Befund N6)
+                Log.w("SecretStore", "Eintrag $name nicht gespeichert: ${e.javaClass.simpleName}")
+            }
         }
         changes.value++
     }
@@ -161,7 +166,8 @@ class SecretStore(context: Context) : Secrets {
         }
     }
 
-    fun has(name: String): Boolean = prefs.contains(name)
+    /** `true` nur, wenn der Eintrag auch entschlüsselt werden kann (nach Schlüsselverlust sonst irreführend, Befund N6) */
+    fun has(name: String): Boolean = !get(name).isNullOrEmpty()
 
     companion object {
         const val INTERVALS_API_KEY = "intervals_api_key"
