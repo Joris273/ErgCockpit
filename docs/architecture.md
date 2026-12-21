@@ -162,6 +162,11 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
   Schlagzeitstempel nie fallend (`HrvAnalyzer`, H1).
 - **Uploads (M6):** `uploadFailureStatus` – Netzfehler, 5xx/429 → `PENDING` mit `WAITING_MESSAGE`, nachgeholt wie Drive.
 - **FIT (M4):** Pause auf einer Rundengrenze zählt zur Runde davor; Runden schließen lückenlos an.
+- **DFA-Wächter (H3):** Fenster mit `QualityReason.RhythmDominates` frieren den Stand ein wie „ungültig“
+  (`DfaGuardConfig.freezeOnRhythmDominance`, Standard an); „nicht linear“ zählt weiter. robust_dfa unverändert.
+- **Display (N4):** `screenOnMs()` – Fahrt immer an, bereit/pausiert höchstens 20 min, ohne Workout nicht.
+- **Farben (N3):** `Palette.ErrorOnTint` (#FFC2C2) für Schrift auf rot getönten Tasten (≥ 4,8 : 1).
+- **Version:** 0.2.0 / versionCode 2 (21.12.).
 
 ## Diagnosemodus (20.12.)
 
