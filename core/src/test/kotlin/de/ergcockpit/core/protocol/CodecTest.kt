@@ -235,9 +235,19 @@ class PolarPmdCodecTest {
         val ok = PolarPmdCodec.parseControlResponse(bytes(0xF0, 0x02, 0x00, 0x00, 0x00))!!
         assertTrue(ok.success)
         assertEquals(0x02, ok.opcode)
-        val busy = PolarPmdCodec.parseControlResponse(bytes(0xF0, 0x02, 0x00, 0x05))!!
+        // Fehlercodes laut Polar BLE SDK (PmdControlPointResponseCode): 5 = ungültiger Parameter, 6 = läuft bereits
+        val busy = PolarPmdCodec.parseControlResponse(bytes(0xF0, 0x02, 0x00, 0x06))!!
         assertFalse(busy.success)
         assertEquals("Messung läuft bereits", busy.errorText)
+        assertEquals(PmdControlResponse.ALREADY_IN_STATE, busy.errorCode)
+        val texts = (3..10).map { PolarPmdCodec.parseControlResponse(bytes(0xF0, 0x02, 0x00, it))!!.errorText }
+        assertEquals(
+            listOf(
+                "Einstellung nicht unterstützt", "ungültige Länge", "ungültiger Parameter", "Messung läuft bereits",
+                "ungültige Auflösung", "ungültige Abtastrate", "ungültiger Bereich", "ungültige MTU",
+            ),
+            texts,
+        )
         assertNull(PolarPmdCodec.parseControlResponse(bytes(0x0F, 0x00, 0x00, 0x00)))
     }
 }

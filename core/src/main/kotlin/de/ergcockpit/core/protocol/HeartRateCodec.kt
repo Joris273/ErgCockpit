@@ -85,15 +85,22 @@ data class PmdControlResponse(val opcode: Int, val measurementType: Int, val err
             0 -> "Erfolg"
             1 -> "Kommando nicht unterstützt"
             2 -> "Messart nicht unterstützt"
+            // Werte laut Polar BLE SDK (PmdControlPointResponseCode); Befund H2: vorher ab 4 um eins verschoben
             3 -> "Einstellung nicht unterstützt"
-            4 -> "ungültiger Parameter"
-            5 -> "Messung läuft bereits"
-            6 -> "ungültige Auflösung"
-            7 -> "ungültige Abtastrate"
-            8 -> "ungültiger Bereich"
-            9 -> "ungültige MTU"
+            4 -> "ungültige Länge"
+            5 -> "ungültiger Parameter"
+            ALREADY_IN_STATE -> "Messung läuft bereits"
+            7 -> "ungültige Auflösung"
+            8 -> "ungültige Abtastrate"
+            9 -> "ungültiger Bereich"
+            10 -> "ungültige MTU"
             else -> "Fehler $errorCode"
         }
+
+    companion object {
+        /** Messung läuft bereits (bzw. ist bereits aus): für den Aufrufer gleichbedeutend mit Erfolg */
+        const val ALREADY_IN_STATE = 6
+    }
 }
 
 /**

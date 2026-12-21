@@ -408,6 +408,22 @@ class LinkTest {
     }
 
     @Test
+    fun `H2 Pulsgurt - Code 6 (laeuft bereits) gilt als gestartet, Code 5 (ungueltiger Parameter) nicht`() = runTest {
+        for ((code, expected) in listOf(6 to true, 5 to false)) {
+            val device = heartDevice(withPmd = true).apply {
+                respond = { uuid, value ->
+                    if (uuid == BleUuids.PMD_CONTROL_POINT) bytes(0xF0, value[0].toInt(), value[1].toInt(), code, 0x00) else null
+                }
+            }
+            val link = GattHeartLink(backgroundScope, "Polar H10", { device })
+            link.connect()
+            runCurrent()
+            assertEquals("Code $code", expected, link.accActive.value)
+            link.disconnect()
+        }
+    }
+
+    @Test
     fun `Pulsgurt - EKG startet nach einem Abbruch von selbst wieder, Gurt ohne PMD bleibt ohne EKG`() = runTest {
         val first = heartDevice(withPmd = true)
         val second = heartDevice(withPmd = true)

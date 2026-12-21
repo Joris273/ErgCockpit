@@ -155,7 +155,7 @@ class GattHeartLink(
                 }
                 when {
                     response == null -> log("${stream.label}: keine Antwort des Gurts")
-                    response.success || response.errorCode == PMD_ALREADY_IN_STATE -> {
+                    response.success || response.errorCode == PmdControlResponse.ALREADY_IN_STATE -> {
                         running.value = on
                         log("${stream.label} ${if (on) "gestartet" else "gestoppt"}")
                     }
@@ -170,7 +170,6 @@ class GattHeartLink(
     }
 
     private companion object {
-        const val PMD_ALREADY_IN_STATE = 6
         val ECG = PmdStream("EKG", PolarPmdCodec.startEcg(), PolarPmdCodec.stopEcg())
         val ACC = PmdStream("Beschleunigung", PolarPmdCodec.startAcc(), PolarPmdCodec.stopAcc())
     }
