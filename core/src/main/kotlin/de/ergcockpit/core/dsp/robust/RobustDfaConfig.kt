@@ -3,6 +3,7 @@ package de.ergcockpit.core.dsp.robust
 /**
  * Alle Parameter der robusten DFA-α1-Auswertung an einer Stelle. Die Werte stammen unverändert aus dem
  * Prototyp `robust_dfa.py` (Auftrag vom 20.12.2026); dort fest im Code stehende Zahlen sind hier benannt.
+ * Am 21.12.2026 in beiden geändert: [rhythmBeatsMin] 2,5 → 2,0.
  * Laut Prototyp sind alle Schwellen Startwerte, die an eigenen Daten zu kalibrieren sind.
  */
 data class RobustDfaConfig(
@@ -59,7 +60,17 @@ data class RobustDfaConfig(
     val maxExcludedPct: Double = 40.0,
     /** regelmäßige Schwingung bestimmt das Signal → eingeschränkt */
     val rhythmDominanceWarn: Double = 0.35,
-    val rhythmBeatsMin: Double = 2.5,
+    /**
+     * App (nicht im Prototyp): ab dieser Dominanz sagt α1 nichts mehr über die Belastung und wird grau gezeigt.
+     * In der Simulation macht eine Dominanz von 0,5 aus einem wahren α1 von 1,0 etwa 0,78, eine von 0,6 etwa 0,69.
+     * Die Qualität bleibt „eingeschränkt“ (FIT-Feld unverändert).
+     */
+    val rhythmDominanceUnreliable: Double = 0.50,
+    /**
+     * Kleinste Periode, die sich mit einem Wert je Schlag abtasten lässt. Bis 21.12.2026 galt 2,5: schnelle Atmung
+     * mit 2,4–2,5 Schlägen je Atemzug blieb unerkannt, solche Fenster galten zu Unrecht als „gut“.
+     */
+    val rhythmBeatsMin: Double = 2.0,
     val rhythmBeatsMax: Double = 8.0,
     /** log-log-Gerade weniger linear → eingeschränkt */
     val minR2: Double = 0.90,
@@ -114,8 +125,12 @@ sealed class QualityReason {
         override fun shortText() = "Artefakte erhöht"
     }
 
-    /** @param beatsPerCycle Periode der dominierenden Schwingung in Schlägen */
-    data class RhythmDominates(val beatsPerCycle: Double) : QualityReason() {
+    /**
+     * @param beatsPerCycle Periode der dominierenden Schwingung in Schlägen
+     * @param unreliable die Schwingung ist so stark, dass α1 nichts mehr über die Belastung sagt
+     *   ([RobustDfaConfig.rhythmDominanceUnreliable])
+     */
+    data class RhythmDominates(val beatsPerCycle: Double, val unreliable: Boolean = false) : QualityReason() {
         /** Periode mit einer Nachkommastelle, gerundet wie Python (`{:.1f}`: halbe Stelle zur geraden Ziffer) */
         val roundedBeats: String
             get() = java.math.BigDecimal(beatsPerCycle).setScale(1, java.math.RoundingMode.HALF_EVEN).toPlainString()

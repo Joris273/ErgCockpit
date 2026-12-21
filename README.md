@@ -204,15 +204,18 @@ Keystore auf dem Gerät. Sie stehen weder im Quellcode noch in der Datensicherun
   FIT-Datei den finalen (rund drei Minuten später, nach der Fahrt vollständig neu gerechnet). Bei „ungültig“
   steuert der Wert nichts.
   Optionaler Guard bei 0,75. Die Karte zeigt die Qualität: Wert in Bandfarbe = gut, gedimmt = eingeschränkt
-  (mit Kurzgrund), „–“ = ungültig. Das Diagramm schattiert ausgeschlossene HF-Einbrüche, markiert Extraschläge
+  (mit Kurzgrund), grau „ohne Aussage“ = der Atemrhythmus bestimmt das Signal und drückt α1 unabhängig von der
+  Belastung, „–“ = ungültig. Bei dominierendem Atemrhythmus drosselt der Guard nicht. Das Diagramm schattiert ausgeschlossene HF-Einbrüche, markiert Extraschläge
   rot am oberen Rand und zieht Linien bei 0,75 und 0,5. **Marken:** Taste „Marke“ oder Tasten 1–4 einer
   Bluetooth-Tastatur: 1 Seufzer, 2 Atem anhalten, 3 Trinken, 4 Metronom an/aus; sie erscheinen gepunktet im
   Diagramm. Alle Parameter: `core/.../dsp/robust/RobustDfaConfig.kt`. Eine FIT-Datei lässt
   sich mit demselben Code auswerten: `gradlew :core:robustDfa -Pfit=<datei.fit> [-Pcsv=<ausgabe.csv>]`.
 - **Aufzeichnung:** alle 5 s in die lokale Datenbank. Nach einem Absturz bietet die App an, die Sitzung als
   FIT-Datei wiederherzustellen oder zu sichern und am letzten Schritt fortzusetzen.
-- **Analyse:** Intervall-Tabelle, DFA-Schwellen-Diagramm mit Regression auf 0,75, EKG-Inspektor,
-  Export als CSV und PNG.
+- **Analyse:** Intervall-Tabelle, DFA-Schwellen-Diagramm mit Regression auf 0,75 (nur ohne dominierenden
+  Atemrhythmus und ab R² 0,5, sonst „nicht auswertbar“ mit Grund), EKG-Inspektor, Export als CSV und PNG.
+- **Pw:Hr (Entkopplung):** nur im gleichmäßigen Grundlagenblock (konstantes Ziel bis 85 % FTP), ohne dessen erste
+  5 Minuten; sichtbar ab Minute 15 des Blocks, danach bleibt der Wert stehen. Ohne solchen Block „–“.
 - **Zusätze:** Sanftanlauf der Sollleistung nach Start und Pause (Intervallwechsel setzen das volle Soll
   sofort, damit kurze Intervalle ihre ganze Zeit in der Zone behalten), Entkopplungs-Hinweis, Kontrolle nach
   dem Upload, ob Intervals.icu den DFA-Stream erkannt hat. Beim Beenden lässt sich eine Fahrt verwerfen.

@@ -46,12 +46,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.ergcockpit.core.ecg.SnapshotReason
 import de.ergcockpit.core.engine.Alpha1Final
+import de.ergcockpit.core.engine.AlphaSeconds
 import de.ergcockpit.core.engine.LapMark
 import de.ergcockpit.core.engine.RangeStats
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideSummary
 import de.ergcockpit.core.metrics.DfaPoint
-import de.ergcockpit.core.metrics.ThresholdEstimate
+import de.ergcockpit.core.metrics.ThresholdIssue
+import de.ergcockpit.core.metrics.ThresholdOutcome
 import de.ergcockpit.core.metrics.ThresholdRegression
 import de.ergcockpit.data.FitArchive
 import de.ergcockpit.data.SessionRepository
@@ -79,37 +81,32 @@ private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.GERMANY
 
 /** Aufbereitete Fahrt für die Analyse; wird einmal je Sitzung im Hintergrund berechnet. */
 private class Analysis(val ride: StoredRide) {
-    /** Einbrüche und Extraschläge aus derselben Vollrechnung wie die α1-Werte der Fahrt */
-    private val alphaMarks = Alpha1Final.analysis(ride.beats, ride.samples).marks
-    val chart: ChartData = ChartData.of(ride.samples, AlphaOverlay(marks = alphaMarks, markers = ride.markers), maxPoints = 720)
+    /** Fenster, Einbrüche und Extraschläge aus derselben Vollrechnung wie die α1-Werte der Fahrt */
+    private val alpha = Alpha1Final.analysis(ride.beats, ride.samples)
+    val alphaSeconds = AlphaSeconds(ride.samples, alpha.windows)
+    val chart: ChartData = ChartData.of(ride.samples, AlphaOverlay(marks = alpha.marks, markers = ride.markers), maxPoints = 720)
     val total: RangeStats? = RideSummary.of(ride.samples, ftpW = ride.session.ftpW)
     val laps: List<Pair<LapMark, RangeStats>> = RideSummary.laps(ride.samples, ride.laps, ride.session.ftpW)
-    val dfaPoints: List<DfaPoint> = dfaPoints(ride.samples)
-    val thresholds: ThresholdEstimate? = ThresholdRegression.estimate(dfaPoints)
+    val dfaPoints: List<DfaPoint> = alphaSeconds.points
+    val thresholds: ThresholdOutcome = ThresholdRegression.evaluate(dfaPoints)
+    /** α1-Mittel ohne Aussage, weil der Atemrhythmus das Signal bestimmt: ganze Fahrt und je Runde */
+    val alphaUnreliable: Boolean = alphaSeconds.unreliable()
+    val lapAlphaUnreliable: List<Boolean> = laps.map { (mark, s) -> alphaSeconds.unreliable(mark.startSampleIndex, mark.startSampleIndex + s.timerS) }
     val maxPower: Float = ride.samples.maxOfOrNull { it.powerW ?: 0 }?.toFloat() ?: 0f
     val maxHr: Float = ride.samples.maxOfOrNull { it.heartRate ?: 0 }?.toFloat() ?: 0f
 
-    companion object {
-        private const val WINDOW_S = 30
+}
 
-        /**
-         * Mittelwerte über 30-s-Fenster; Fenster mit Lücken fallen heraus. α1 ist bei Qualität „ungültig“
-         * schon leer, zu viele Artefakte schließen ein Fenster also über die Lückenregel aus.
-         */
-        fun dfaPoints(samples: List<RideSample>): List<DfaPoint> {
-            val out = ArrayList<DfaPoint>()
-            var from = 0
-            while (from + WINDOW_S <= samples.size) {
-                val window = samples.subList(from, from + WINDOW_S)
-                val valid = window.filter { it.alpha1 != null && it.heartRate != null && it.powerW != null }
-                if (valid.size >= WINDOW_S * 2 / 3) {
-                    out += DfaPoint(valid.map { it.heartRate!!.toDouble() }.average(), valid.map { it.powerW!!.toDouble() }.average(), valid.map { it.alpha1!! }.average())
-                }
-                from += WINDOW_S
-            }
-            return out
-        }
+/** Warum keine Schwellen angezeigt werden; [rhythmSkipped] = 30-s-Abschnitte, die nur wegen des Atemrhythmus fehlen. */
+internal fun thresholdIssueText(outcome: ThresholdOutcome, rhythmSkipped: Int): String {
+    val reason = when (outcome.issue) {
+        ThresholdIssue.TOO_FEW_POINTS, null -> (if (outcome.points == 0) "keine brauchbaren" else "nur ${outcome.points} brauchbare") +
+            " 30-s-Abschnitte mit α1 zwischen 0,5 und 1,0, nötig sind ${ThresholdRegression.MIN_POINTS}."
+        ThresholdIssue.SPAN_TOO_SMALL -> "α1 hat sich in dieser Fahrt kaum verändert."
+        ThresholdIssue.NO_CLEAR_RELATION -> "α1 fällt in dieser Fahrt nicht erkennbar mit der Belastung (R² unter ${formatNumber(ThresholdRegression.MIN_R2, 1)})."
     }
+    val rhythm = if (rhythmSkipped > 0) " In $rhythmSkipped weiteren Abschnitten bestimmt der Atemrhythmus das Signal." else ""
+    return "Nicht auswertbar: $reason$rhythm Am besten eignet sich der DFA-Stufentest."
 }
 
 /** Verlauf aller Fahrten und Post-Ride-Analyse der ausgewählten. */
@@ -295,7 +292,7 @@ private fun SessionDetail(
                 Stat("Arbeit", formatNumber(session.workKj), unit = "kJ")
                 Stat("Ø HF", formatNumber(total?.avgHeartRate), unit = "bpm", color = Palette.HeartRate)
                 Stat("Max HF", formatInt(total?.maxHeartRate), unit = "bpm", color = Palette.HeartRate)
-                Stat("Ø α1", formatNumber(total?.avgAlpha1, 2), color = Palette.Alpha)
+                Stat("Ø α1", formatNumber(total?.avgAlpha1, 2), color = if (a.alphaUnreliable) Palette.TextDim else Palette.Alpha)
                 Stat("HR+ aktiv", formatDuration(session.throttledS))
                 Stat("Artefakte", formatNumber(if (session.beatCount > 0) session.artifactCount * 100.0 / session.beatCount else null, 1), unit = "%")
             }
@@ -354,18 +351,22 @@ private fun SessionDetail(
                         Cell(formatNumber(s.avgHeartRate), LAP_COLUMNS[5].second, Palette.HeartRate)
                         Cell(formatInt(s.maxHeartRate), LAP_COLUMNS[6].second)
                         Cell(formatNumber(s.avgCadence), LAP_COLUMNS[7].second, Palette.Cadence)
-                        Cell(formatNumber(s.avgAlpha1, 2), LAP_COLUMNS[8].second, Palette.dfa(s.avgAlpha1))
+                        Cell(formatNumber(s.avgAlpha1, 2), LAP_COLUMNS[8].second, if (a.lapAlphaUnreliable[i]) Palette.TextDim else Palette.dfa(s.avgAlpha1))
                         Cell(formatNumber(s.avgRespiration), LAP_COLUMNS[9].second)
                         Cell(if (s.throttledSeconds > 0) formatDuration(s.throttledSeconds) else "–", LAP_COLUMNS[10].second)
                     }
                 }
             }
 
+            if (a.alphaUnreliable || a.lapAlphaUnreliable.any { it }) {
+                Hint("α1 in Grau: Der Atemrhythmus bestimmt das Signal, der Wert sagt nichts über die Belastung.")
+            }
+
             // ---------- Schwellen ----------
             SectionTitle("DFA-α1-Schwellen")
-            val t = a.thresholds
-            if (t == null || a.dfaPoints.size < 6) {
-                Hint("Zu wenige verwertbare DFA-Werte für eine Schätzung (${a.dfaPoints.size} Fenster). Am besten eignet sich der DFA-Stufentest.")
+            val t = a.thresholds.estimate
+            if (t == null) {
+                Hint(thresholdIssueText(a.thresholds, a.alphaSeconds.rhythmSkipped))
             } else {
                 UmbruchReihe(layout.narrow, abstand = 28.dp, zeilenAbstand = 8.dp) {
                     Stat("α1 0,75 · HF", formatNumber(t.hrAtVt1), unit = "bpm", color = Palette.Ok)
@@ -386,7 +387,7 @@ private fun SessionDetail(
                         DfaScatter(a.dfaPoints, t.powerLine, { it.powerW }, "W", Palette.Power, box)
                     }
                 }
-                Hint("Jeder Punkt ist ein 30-s-Mittel der Sekunden mit gültigem α1 (gut oder eingeschränkt); ein Fenster zählt nur, wenn mindestens zwei Drittel davon gültig sind. Die Gerade nutzt nur Werte zwischen 0,5 und 1,0; außerhalb des gefahrenen Bereichs ist der Schnittpunkt eine Extrapolation.")
+                Hint("Jeder Punkt ist ein 30-s-Mittel der Sekunden mit gültigem α1, in denen nicht der Atemrhythmus dominiert; nötig sind mindestens zwei Drittel davon. Die Gerade nutzt nur Werte zwischen 0,5 und 1,0; außerhalb des gefahrenen Bereichs ist der Schnittpunkt eine Extrapolation.")
             }
 
             // ---------- EKG ----------

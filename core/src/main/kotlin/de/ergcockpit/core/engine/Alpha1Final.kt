@@ -6,6 +6,7 @@ import de.ergcockpit.core.dsp.robust.AlphaWindow
 import de.ergcockpit.core.dsp.robust.RobustDfa
 import de.ergcockpit.core.dsp.robust.RobustDfaConfig
 import de.ergcockpit.core.dsp.robust.TimedAlphaWindow
+import de.ergcockpit.core.metrics.DfaPoint
 
 /**
  * Finale α1-Werte einer Fahrt aus ihren gespeicherten Schlägen. Die Schlagfolge ist genau die der
@@ -52,6 +53,61 @@ object Alpha1Final {
      */
     fun isLegacy(samples: List<RideSample>, beats: List<RrBeat>): Boolean =
         beats.isNotEmpty() && samples.any { it.alpha1 != null } && samples.none { it.alpha1Quality != null }
+}
+
+/**
+ * Fenster je Sekunde einer Fahrt, aufbereitet für Schwellenschätzung und Anzeige der Analyse.
+ *
+ * @param windows finale Fenster aus [Alpha1Final.analysis]
+ */
+class AlphaSeconds(private val samples: List<RideSample>, windows: List<TimedAlphaWindow>, cfg: RobustDfaConfig = RobustDfaConfig()) {
+
+    private val perSecond: List<AlphaWindow?> = WindowLookup(windows, cfg).let { lookup -> samples.map { lookup.at(it.timeMs) } }
+
+    /** Punkte für die Schwellenschätzung (30-s-Mittel) ohne Sekunden, in denen der Atemrhythmus dominiert */
+    val points: List<DfaPoint>
+
+    /** Abschnitte von 30 s, die nur wegen des Atemrhythmus herausfallen */
+    val rhythmSkipped: Int
+
+    init {
+        val out = ArrayList<DfaPoint>()
+        var skipped = 0
+        var from = 0
+        while (from + POINT_S <= samples.size) {
+            val valid = (from until from + POINT_S).filter {
+                perSecond[it]?.exportedAlpha1 != null && samples[it].heartRate != null && samples[it].powerW != null
+            }
+            val usable = valid.filterNot { perSecond[it]!!.rhythmDominates }
+            if (usable.size >= MIN_VALID_S) {
+                out += DfaPoint(
+                    hr = usable.map { samples[it].heartRate!!.toDouble() }.average(),
+                    powerW = usable.map { samples[it].powerW!!.toDouble() }.average(),
+                    alpha1 = usable.map { perSecond[it]!!.exportedAlpha1!! }.average(),
+                )
+            } else if (valid.size >= MIN_VALID_S) {
+                skipped++
+            }
+            from += POINT_S
+        }
+        points = out
+        rhythmSkipped = skipped
+    }
+
+    /**
+     * `true`, wenn in mindestens der Hälfte der Sekunden mit α1 der Atemrhythmus so stark ist, dass der Mittelwert
+     * des Bereichs nichts über die Belastung sagt.
+     */
+    fun unreliable(from: Int = 0, to: Int = samples.size): Boolean {
+        val valid = perSecond.subList(from.coerceIn(0, perSecond.size), to.coerceIn(from.coerceIn(0, perSecond.size), perSecond.size))
+            .filter { it?.exportedAlpha1 != null }
+        return valid.isNotEmpty() && valid.count { it!!.rhythmUnreliable } * 2 >= valid.size
+    }
+
+    private companion object {
+        const val POINT_S = 30
+        const val MIN_VALID_S = 20
+    }
 }
 
 /**

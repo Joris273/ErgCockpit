@@ -65,6 +65,7 @@ import de.ergcockpit.core.domain.AthleteProfile
 import de.ergcockpit.core.domain.DfaBand
 import de.ergcockpit.core.domain.WorkoutStep
 import de.ergcockpit.core.dsp.robust.Alpha1Quality
+import de.ergcockpit.core.dsp.robust.QualityReason
 import de.ergcockpit.core.engine.RideState
 import de.ergcockpit.core.workout.PlayerStatus
 import de.ergcockpit.data.AppSettings
@@ -389,6 +390,8 @@ internal fun alphaView(state: RideState): MetricView {
     // Die erste Zeile nennt bei gut den Trend, sonst den Grund (Kurzform; die Analyse zeigt den Verlauf).
     val quality = state.alpha1Quality
     val reason = state.alpha1Reasons.firstOrNull { it.lowersQuality }
+    // Starker Atemrhythmus: Der Wert sagt nichts über die Belastung und bekommt deshalb weder Warnfarbe noch Band.
+    val unreliable = quality == Alpha1Quality.LIMITED && state.alpha1Reasons.any { it is QualityReason.RhythmDominates && it.unreliable }
     val first = when (quality) {
         null, Alpha1Quality.GOOD -> trend.takeIf { it.isNotEmpty() }?.let { Line(it) }
         Alpha1Quality.LIMITED -> Line(reason?.shortText() ?: quality.label)
@@ -399,13 +402,13 @@ internal fun alphaView(state: RideState): MetricView {
     } else {
         null
     }
-    val valueColor = when (quality) {
+    val valueColor = when (quality.takeUnless { unreliable }) {
         Alpha1Quality.GOOD -> Palette.dfa(state.alpha1)
         // gedämpft, aber lesbar: ≥ 3,4 : 1 für alle Bandfarben (Großschrift, Befund N9)
         Alpha1Quality.LIMITED -> Palette.dfa(state.alpha1).copy(alpha = 0.72f)
         else -> Palette.TextDim
     }
-    val shown = state.alpha1?.takeIf { quality != Alpha1Quality.INVALID }
+    val shown = state.alpha1?.takeIf { quality != Alpha1Quality.INVALID && !unreliable }
     val band = shown?.let { DfaBand.of(it) }
     val at = { value: Float -> ((value - ALPHA_MIN) / (ALPHA_MAX - ALPHA_MIN)).coerceIn(0f, 1f) }
     val bands = listOf(
@@ -425,10 +428,10 @@ internal fun alphaView(state: RideState): MetricView {
         value = if (quality == Alpha1Quality.INVALID) "–" else formatNumber(state.alpha1, 2), valueColor = valueColor, unit = "",
         chip = quality?.let {
             Chip(
-                it.label,
+                if (unreliable) "ohne Aussage" else it.label,
                 when (it) {
                     Alpha1Quality.GOOD -> Palette.Ok
-                    Alpha1Quality.LIMITED -> Palette.Transition
+                    Alpha1Quality.LIMITED -> if (unreliable) Palette.TextDim else Palette.Transition
                     Alpha1Quality.INVALID -> Palette.Warn
                 },
             )

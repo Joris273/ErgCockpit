@@ -83,6 +83,7 @@ data class EngineConfig(
  * @param commandRefreshSeconds das ERG-Soll wird spätestens nach so vielen Sekunden erneut gesendet
  * @param filterNoticeSeconds so lange zeigt das Cockpit „gefiltert“ nach einem verworfenen Wert
  * @param steadyBlockSeconds ab dieser Dauer gilt ein gleichmäßiger Abschnitt als Block für den Entkopplungs-Hinweis
+ * @param decouplingSettleSeconds Anfang eines Blocks, der in der Entkopplung nicht zählt: die Herzfrequenz schwingt erst ein
  * @param accFreshMs so lange nach dem letzten Beschleunigungspaket gilt die Atemfrequenz aus der Bewegung
  * @param accHoldMs so lange zählt eine gültige Atemschätzung für den angezeigten Median
  * @param pedalingMinW unter dieser Leistung …
@@ -96,6 +97,7 @@ data class EngineTiming(
     val commandRefreshSeconds: Int = 10,
     val filterNoticeSeconds: Int = 8,
     val steadyBlockSeconds: Int = 1200,
+    val decouplingSettleSeconds: Int = 300,
     val accFreshMs: Long = 5000L,
     val accHoldMs: Long = 30_000L,
     val pedalingMinW: Double = 30.0,
@@ -296,6 +298,7 @@ data class RideState(
     val intensityFactor: Double? = null,
     val tss: Double? = null,
     val workKj: Double = 0.0,
+    /** Entkopplung des laufenden, sonst des letzten gleichmäßigen Grundlagenblocks (ohne Ein- und Ausfahren) */
     val decouplingPct: Double? = null,
     val lapIndex: Int = 0,
     val lapElapsedS: Int = 0,
@@ -721,14 +724,27 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         val stepIndex = lap.stepIndex ?: return
         if (stepIndex == nextIndex) return
         val step = workout.steps.getOrNull(stepIndex) ?: return
-        if (!isSteadyEndurance(step)) return
-        val block = _samples.subList(lap.startSampleIndex, _samples.size)
-        if (block.size < config.timing.steadyBlockSeconds) return
-        val percent = Decoupling.percent(
-            DoubleArray(block.size) { block[it].powerW?.toDouble() ?: Double.NaN }, // Befund H4: Lücke ≠ 0 W
-            DoubleArray(block.size) { block[it].heartRate?.toDouble() ?: 0.0 },
-        ) ?: return
-        pendingEvents += RideEvent.DecouplingHint(step.name, percent)
+        val block = steadyBlock(stepIndex) ?: return
+        val percent = blockDecoupling(block) ?: return
+        decoupling = percent
+        if (block.size >= config.timing.steadyBlockSeconds) pendingEvents += RideEvent.DecouplingHint(step.name, percent)
+    }
+
+    /** Die letzten zusammenhängenden Sekunden im Schritt [stepIndex], wenn er ein gleichmäßiger Grundlagenblock ist. */
+    private fun steadyBlock(stepIndex: Int): List<RideSample>? {
+        val step = workout.steps.getOrNull(stepIndex) ?: return null
+        if (!isSteadyEndurance(step)) return null
+        val from = _samples.indexOfLast { it.stepIndex != stepIndex } + 1
+        return _samples.subList(from, _samples.size)
+    }
+
+    /** Entkopplung eines Blocks ohne dessen Einschwingzeit – für Anzeige und Hinweis dieselbe Rechnung. */
+    private fun blockDecoupling(block: List<RideSample>): Double? {
+        val b = block.drop(config.timing.decouplingSettleSeconds)
+        return Decoupling.percent(
+            DoubleArray(b.size) { b[it].powerW?.toDouble() ?: Double.NaN }, // Befund H4: Lücke ≠ 0 W
+            DoubleArray(b.size) { b[it].heartRate?.toDouble() ?: 0.0 },
+        )
     }
 
     private fun isSteadyEndurance(step: WorkoutStep): Boolean {
@@ -862,7 +878,8 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             )
             _samples += sample
             assignFinals()
-            if (_samples.size % 10 == 0) decoupling = liveDecoupling()
+            // Außerhalb eines Blocks bleibt der Wert des letzten stehen
+            if (_samples.size % 10 == 0) steadyBlock(sample.stepIndex)?.let(::blockDecoupling)?.let { decoupling = it }
             handle(player.tick())
             announce()
         }
@@ -907,7 +924,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
                     quality = provisional?.quality,
                     maxReductionW = room,
                     active = dfaActive,
-                    rhythmDominates = provisional?.reasons?.any { it is QualityReason.RhythmDominates } == true,
+                    rhythmDominates = provisional?.rhythmDominates == true,
                 )
                 dfaState = dfaOut.state
                 dfaReduction = dfaOut.reductionW
@@ -1098,14 +1115,6 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             delta < -config.timing.alphaTrendDelta -> -1
             else -> 0
         }
-    }
-
-    private fun liveDecoupling(): Double? {
-        if (_samples.size < Decoupling.MIN_SECONDS) return null
-        return Decoupling.percent(
-            DoubleArray(_samples.size) { _samples[it].powerW?.toDouble() ?: Double.NaN }, // Befund H4: Lücke ≠ 0 W
-            DoubleArray(_samples.size) { _samples[it].heartRate?.toDouble() ?: 0.0 },
-        )
     }
 
     /** Daten für die FIT-Datei. */

@@ -71,8 +71,22 @@ class RobustDfaReferenceTest {
     fun synthetischeReihenGleichDemPrototyp() {
         val text = javaClass.getResource("/robustdfa/synthetisch_referenz.json")!!.readText()
         val all = Json.parseToJsonElement(text).jsonObject
-        assertEquals(setOf("atmung", "extraschlaege", "einbruch", "rauschen"), all.keys)
+        assertEquals(setOf("atmung", "extraschlaege", "einbruch", "rauschen", "schnelle_atmung"), all.keys)
         for ((name, ref) in all) assertTrue(compare(name, ref.jsonObject) > 100)
+    }
+
+    @Test
+    fun schnelleAtmungWirdErkannt() {
+        val text = javaClass.getResource("/robustdfa/synthetisch_referenz.json")!!.readText()
+        val rr = Json.parseToJsonElement(text).jsonObject["schnelle_atmung"]!!.jsonObject["rr"]!!.jsonArray.map { it.jsonPrimitive.double }.toDoubleArray()
+        val windows = RobustDfa.analyse(rr).windows
+        assertTrue(windows.all { it.rhythm!!.beatsPerCycle in 2.3..2.5 })
+        assertTrue("alle Fenster atemdominiert", windows.all { it.rhythmDominates && it.quality == Alpha1Quality.LIMITED })
+        // Bis 21.12.2026 lag die Untergrenze bei 2,5: dieselben Fenster trugen den Grund nicht
+        assertTrue(RobustDfa.analyse(rr, RobustDfaConfig(rhythmBeatsMin = 2.5)).windows.none { it.rhythmDominates })
+        // Stufe „nicht aussagekräftig“ genau ab der Schwelle
+        for (w in windows) assertEquals(w.rhythm!!.dominance >= 0.50, w.rhythmUnreliable)
+        assertTrue(windows.any { it.rhythmUnreliable })
     }
 
     @Test

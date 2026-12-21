@@ -479,8 +479,43 @@ class RideEngineTest {
         val hints = ride.results.flatMap { it.events }.filterIsInstance<RideEvent.DecouplingHint>()
         assertEquals(1, hints.size)
         assertEquals("Grundlage", hints.single().stepName)
-        // Die HF steigt in der ersten Hälfte noch an (Einschwingen + Drift) → positive Entkopplung
-        assertTrue("Entkopplung ${hints.single().percent}", hints.single().percent in 0.5..25.0)
+        // Das Einschwingen der HF zählt nicht mehr mit (erste 5 min), übrig bleibt die leichte Drift des Simulators
+        assertTrue("Entkopplung ${hints.single().percent}", hints.single().percent in 0.05..3.0)
+    }
+
+    @Test
+    fun `Live-Entkopplung zaehlt nur den gleichmaessigen Block`() {
+        val workout = Workout(
+            id = "dec2", name = "Mit Ein- und Ausfahren", source = WorkoutSource.FILE_ZWO,
+            steps = listOf(
+                WorkoutStep("Einfahren", 600, PowerSpec.Watts(100.0), kind = StepKind.WARMUP),
+                WorkoutStep("Grundlage", 1500, PowerSpec.Watts(180.0)),
+                WorkoutStep("Ausfahren", 600, PowerSpec.Watts(90.0), kind = StepKind.COOLDOWN),
+            ),
+        )
+        val engine = RideEngine(workout, EngineConfig(athlete))
+        engine.start()
+        var nowMs = 1_797_000_000_000L
+        val results = ArrayList<TickResult>()
+        repeat(2700) { s ->
+            nowMs += 1000
+            // im Block konstanter Puls (Entkopplung 0), in dessen ersten 5 min noch einschwingend
+            val (watts, bpm) = when {
+                s < 600 -> 100 to 100
+                s < 900 -> 180 to 100 + (s - 600) / 10
+                s < 2100 -> 180 to 130
+                else -> 90 to 115
+            }
+            engine.onTrainerData(TrainerData(nowMs, watts, 90.0, null))
+            engine.onHeartRate(HeartPacket(nowMs, de.ergcockpit.core.protocol.HeartRateMeasurement(bpm, null, null, listOf(60_000.0 / bpm))))
+            results += engine.tick(nowMs)
+        }
+        assertNull("beim Einfahren kein Wert", results[1000].state.decouplingPct)
+        assertNull("zu kurzer Block", results[600 + 300 + 550].state.decouplingPct)
+        assertEquals("im Block", 0.0, results[2095].state.decouplingPct!!, 0.2)
+        assertEquals("Ausfahren ändert nichts mehr", 0.0, results.last().state.decouplingPct!!, 0.2)
+        val hint = results.flatMap { it.events }.filterIsInstance<RideEvent.DecouplingHint>().single()
+        assertEquals("Hinweis und Anzeige stimmen überein", hint.percent, results.last().state.decouplingPct!!, 1e-9)
     }
 
     @Test

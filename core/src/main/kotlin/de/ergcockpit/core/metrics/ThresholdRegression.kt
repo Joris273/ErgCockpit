@@ -25,6 +25,21 @@ data class ThresholdEstimate(
     val powerAtVt2: Double?,
 )
 
+/** Warum sich aus den Punkten keine Schwelle ablesen lässt. */
+enum class ThresholdIssue {
+    /** zu wenige Punkte im Übergangsbereich */
+    TOO_FEW_POINTS,
+
+    /** α1 hat sich kaum verändert (gleichmäßige Fahrt) */
+    SPAN_TOO_SMALL,
+
+    /** α1 fällt nicht erkennbar mit der Belastung */
+    NO_CLEAR_RELATION,
+}
+
+/** Ergebnis der Auswertung: entweder [estimate] oder der Grund, warum es keine gibt. */
+data class ThresholdOutcome(val estimate: ThresholdEstimate?, val issue: ThresholdIssue?, val points: Int)
+
 /**
  * Lineare Regression von DFA a1 über Herzfrequenz und Leistung im Übergangsbereich
  * (Standard 1,0 bis 0,5) zur Ablesung der Schwellen bei 0,75 und 0,5.
@@ -33,21 +48,33 @@ object ThresholdRegression {
 
     const val VT1_ALPHA = 0.75
     const val VT2_ALPHA = 0.50
-    private const val MIN_POINTS = 8
+    const val MIN_POINTS = 8
     private const val MIN_ALPHA_SPAN = 0.15
 
-    fun estimate(points: List<DfaPoint>, lower: Double = 0.5, upper: Double = 1.0): ThresholdEstimate? {
+    /**
+     * Mindestgüte jeder Geraden (Startwert vom 21.12.2026, eigene Festlegung ohne Literaturbeleg). Ohne sie ergab
+     * eine lockere Fahrt mit R² ≈ 0 eine zweite Schwelle weit über der maximalen Herzfrequenz.
+     */
+    const val MIN_R2 = 0.5
+
+    fun estimate(points: List<DfaPoint>, lower: Double = 0.5, upper: Double = 1.0): ThresholdEstimate? =
+        evaluate(points, lower, upper).estimate
+
+    /** Wie [estimate], nennt aber den Grund, wenn nichts abzulesen ist. */
+    fun evaluate(points: List<DfaPoint>, lower: Double = 0.5, upper: Double = 1.0): ThresholdOutcome {
         val band = points.filter {
             it.alpha1.isFinite() && it.alpha1 in lower..upper && it.hr.isFinite() && it.powerW.isFinite()
         }
-        if (band.size < MIN_POINTS) return null
-        if (band.maxOf { it.alpha1 } - band.minOf { it.alpha1 } < MIN_ALPHA_SPAN) return null
+        fun none(issue: ThresholdIssue) = ThresholdOutcome(null, issue, band.size)
+        if (band.size < MIN_POINTS) return none(ThresholdIssue.TOO_FEW_POINTS)
+        if (band.maxOf { it.alpha1 } - band.minOf { it.alpha1 } < MIN_ALPHA_SPAN) return none(ThresholdIssue.SPAN_TOO_SMALL)
 
-        // Nur eine fallende Gerade ist physiologisch sinnvoll: DFA a1 sinkt mit der Belastung.
-        val hrLine = fit(band.map { it.hr }, band.map { it.alpha1 })?.takeIf { it.slope < 0.0 }
-        val powerLine = fit(band.map { it.powerW }, band.map { it.alpha1 })?.takeIf { it.slope < 0.0 }
-        if (hrLine == null && powerLine == null) return null
-        return ThresholdEstimate(
+        // Nur eine deutlich fallende Gerade ist sinnvoll: DFA a1 sinkt mit der Belastung.
+        fun usable(line: RegressionLine?) = line?.takeIf { it.slope < 0.0 && it.r2 >= MIN_R2 }
+        val hrLine = usable(fit(band.map { it.hr }, band.map { it.alpha1 }))
+        val powerLine = usable(fit(band.map { it.powerW }, band.map { it.alpha1 }))
+        if (hrLine == null && powerLine == null) return none(ThresholdIssue.NO_CLEAR_RELATION)
+        val estimate = ThresholdEstimate(
             points = band.size,
             hrLine = hrLine,
             powerLine = powerLine,
@@ -56,6 +83,7 @@ object ThresholdRegression {
             hrAtVt2 = hrLine?.xAt(VT2_ALPHA),
             powerAtVt2 = powerLine?.xAt(VT2_ALPHA),
         )
+        return ThresholdOutcome(estimate, null, band.size)
     }
 
     /** Ausgleichsgerade y über x; `null`, wenn x keine Streuung hat. */

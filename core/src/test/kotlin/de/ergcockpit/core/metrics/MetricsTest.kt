@@ -119,6 +119,19 @@ class MetricsTest {
     }
 
     @Test
+    fun `Regression verweigert ohne klaren Zusammenhang und nennt den Grund`() {
+        // lockere Fahrt: α1 streut unabhängig von der Belastung, die Gerade fällt nur zufällig leicht
+        val r = Random(3)
+        val cloud = List(120) { DfaPoint(105.0 + it % 12, 180.0 + it % 12, 0.72 - 0.002 * (it % 12) + 0.08 * r.nextGaussian()) }
+        assertTrue(ThresholdRegression.fit(cloud.map { it.hr }, cloud.map { it.alpha1 })!!.r2 < 0.1)
+        val none = ThresholdRegression.evaluate(cloud)
+        assertNull(none.estimate)
+        assertEquals(ThresholdIssue.NO_CLEAR_RELATION, none.issue)
+        assertEquals(ThresholdIssue.TOO_FEW_POINTS, ThresholdRegression.evaluate(emptyList()).issue)
+        assertEquals(ThresholdIssue.SPAN_TOO_SMALL, ThresholdRegression.evaluate(List(30) { DfaPoint(140.0 + it, 200.0 + it, 0.80 + it * 0.001) }).issue)
+    }
+
+    @Test
     fun `Zonenzuordnung fuer Leistung, HF und DFA`() {
         val athlete = AthleteProfile(ftpW = 200, lthr = 160)
         assertEquals(1, athlete.powerZone(100.0))

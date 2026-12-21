@@ -515,7 +515,7 @@ private fun HrTuningPanel(s: AppSettings, narrow: Boolean, half: Modifier, updat
 private fun DfaPanel(s: AppSettings, narrow: Boolean, half: Modifier, update: ((AppSettings) -> AppSettings) -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
         SectionTitle("DFA α1")
-        SwitchRow("DFA-Wächter", s.dfaGuardEnabled, { v -> update { it.copy(dfaGuardEnabled = v) } }, hint = "Senkt die Leistung zusätzlich, wenn α1 stabil unter dem Zielwert liegt – nicht bei Qualität „ungültig“.")
+        SwitchRow("DFA-Wächter", s.dfaGuardEnabled, { v -> update { it.copy(dfaGuardEnabled = v) } }, hint = "Senkt die Leistung zusätzlich, wenn α1 stabil unter dem Zielwert liegt – nicht bei Qualität „ungültig“ und nicht, wenn der Atemrhythmus das Signal bestimmt.")
         UmbruchReihe(narrow, Modifier.padding(top = 4.dp), zeilenAbstand = 6.dp) {
             DecimalField("Zielwert", s.dfaGuardTarget, 0.4..1.2, { v -> update { it.copy(dfaGuardTarget = v) } }, half, decimals = 2)
         }

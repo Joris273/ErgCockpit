@@ -51,7 +51,7 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | `control` | `HrSpikeFilter`, `HrPlusController`, `DfaGuard`, `SoftStart` |
 | `dsp` | `RrArtifactDetector` (schneller Detektor: EKG-Auslöser, Filter der Atemschätzung), `HrvAnalyzer` (Atmung aus R-R, RMSSD – kein α1 mehr), `RespirationEstimator` (aus R-R, nur noch Ersatz), `AccRespiration` + `AccRespirationEstimator` (Atmung aus der Brustkorbbewegung) |
 | `dsp.robust` | Robuster DFA α1 (Port von `robust_dfa.py`, 20.12.): `RobustDfaConfig` (ALLE Parameter + `Alpha1Quality`/`QualityReason`), `RobustDfa` (Artefakte → Interpolation → Einbrüche → DFA mit Box-Ausschluss, Atemdominanz, Qualität; Batch `analyse`), `RobustDfaStream` (live zweistufig: vorläufig kausal nur mit Artefakt-Ausschluss; final, sobald ein Ruhepunkt der Einbruch-Abweichung ≥ Rand hinter dem Fenster endgültig ist → bitgleich zur Gesamtauswertung), `RobustDfaCli` (`gradlew :core:robustDfa -Pfit=… [-Pcsv=…]`) |
-| `metrics` | NP/IF/TSS/kJ/Entkopplung, `ThresholdRegression` (α1 → 0,75) |
+| `metrics` | NP/IF/TSS/kJ/Entkopplung, `ThresholdRegression` (α1 → 0,75; `evaluate` nennt den Grund, `MIN_R2` 0,5) |
 | `workout` | `WorkoutPlayer`, `RampTestGenerator`, `SeriesIndex` (kurze Serien), Parser für `.zwo/.erg/.mrc` und Intervals-`workout_doc` |
 | `sound` | `CueSounds` (Klangsynthese), `Announcements` (Ansagetexte) |
 | `protocol` | `BleUuids`, `FtmsCodec`, `HeartRateCodec` (inkl. Polar PMD), `Dircon` |
@@ -163,7 +163,13 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
 - **Uploads (M6):** `uploadFailureStatus` – Netzfehler, 5xx/429 → `PENDING` mit `WAITING_MESSAGE`, nachgeholt wie Drive.
 - **FIT (M4):** Pause auf einer Rundengrenze zählt zur Runde davor; Runden schließen lückenlos an.
 - **DFA-Wächter (H3):** Fenster mit `QualityReason.RhythmDominates` frieren den Stand ein wie „ungültig“
-  (`DfaGuardConfig.freezeOnRhythmDominance`, Standard an); „nicht linear“ zählt weiter. robust_dfa unverändert.
+  (`DfaGuardConfig.freezeOnRhythmDominance`, Standard an); „nicht linear“ zählt weiter.
+- **Atemrhythmus (21.12., nach Forschungsbericht):** `rhythmBeatsMin` 2,5 → 2,0 in Kotlin **und** `robust_dfa.py`, Referenzen neu
+  (Fall `schnelle_atmung`). Ab `rhythmDominanceUnreliable` 0,50 (nur App) ist `RhythmDominates.unreliable` gesetzt: Kachel, Ø α1 und
+  Rundentabelle grau, Chip „ohne Aussage“; Qualitätscode und FIT bleiben „eingeschränkt“.
+- **Schwellenschätzung:** Punkte aus `AlphaSeconds` (finale Fenster ohne Atemdominanz), nicht mehr aus den gespeicherten Sekundenwerten.
+- **Entkopplung:** Anzeige und Hinweis nutzen dieselbe Rechnung `blockDecoupling` (ein gleichmäßiger Grundlagenschritt ohne die ersten
+  `decouplingSettleSeconds` 300 s); außerhalb eines Blocks bleibt der letzte Wert stehen, ohne Block keiner.
 - **Display (N4):** `screenOnMs()` – Fahrt immer an, bereit/pausiert höchstens 20 min, ohne Workout nicht.
 - **Farben (N3):** `Palette.ErrorOnTint` (#FFC2C2) für Schrift auf rot getönten Tasten (≥ 4,8 : 1).
 - **Version:** 0.2.1 / versionCode 3 (21.12., Diagnose-Nachlauf); 0.2.0 / versionCode 2 (21.12.).

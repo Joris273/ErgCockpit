@@ -37,6 +37,12 @@ data class AlphaWindow(
 ) {
     /** Wert für Anzeige und Export: bei „ungültig“ keiner */
     val exportedAlpha1: Double? get() = alpha1.takeIf { quality != Alpha1Quality.INVALID }
+
+    /** der Atemrhythmus bestimmt das Signal; solche Fenster steuern nichts und zählen in keiner Schwellenschätzung */
+    val rhythmDominates: Boolean get() = reasons.any { it is QualityReason.RhythmDominates }
+
+    /** der Atemrhythmus ist so stark, dass α1 nichts über die Belastung sagt (graue Anzeige) */
+    val rhythmUnreliable: Boolean get() = reasons.any { it is QualityReason.RhythmDominates && it.unreliable }
 }
 
 /** Auswertung einer ganzen Aufzeichnung. */
@@ -460,7 +466,7 @@ object RobustDfa {
                 rhythm.beatsPerCycle >= cfg.rhythmBeatsMin && rhythm.beatsPerCycle <= cfg.rhythmBeatsMax
             ) {
                 quality = Alpha1Quality.LIMITED
-                reasons += QualityReason.RhythmDominates(rhythm.beatsPerCycle)
+                reasons += QualityReason.RhythmDominates(rhythm.beatsPerCycle, rhythm.dominance >= cfg.rhythmDominanceUnreliable)
             }
             if (fit.r2 < cfg.minR2) {
                 quality = Alpha1Quality.LIMITED
