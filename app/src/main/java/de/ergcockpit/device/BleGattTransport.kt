@@ -59,6 +59,10 @@ class BleGattTransport(private val context: Context, private val address: String
     @Volatile
     private var gatt: BluetoothGatt? = null
     private val link = CompletableDeferred<Int>()
+
+    /** Trennung gemeldet; `link` ist dann womöglich schon mit Erfolg abgeschlossen (Befund M2a) */
+    @Volatile
+    private var disconnected = false
     private val lock = Mutex()
 
     @Volatile
@@ -76,6 +80,7 @@ class BleGattTransport(private val context: Context, private val address: String
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                 link.complete(BluetoothGatt.GATT_SUCCESS)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                disconnected = true
                 link.complete(if (status == BluetoothGatt.GATT_SUCCESS) BluetoothGatt.GATT_FAILURE else status)
                 isConnected.value = false
                 pending?.completeExceptionally(IOException("Verbindung getrennt (Status $status)"))
@@ -137,7 +142,8 @@ class BleGattTransport(private val context: Context, private val address: String
         try {
             operation(Op.MTU) { it.requestMtu(PREFERRED_MTU) }
         } catch (e: IOException) {
-            if (link.isCompleted && link.getCompleted() != BluetoothGatt.GATT_SUCCESS) throw e
+            // Befund M2a: eine Trennung während der MTU-Aushandlung nicht verschlucken (sonst 8 s bis zum Timeout)
+            if (disconnected || (link.isCompleted && link.getCompleted() != BluetoothGatt.GATT_SUCCESS)) throw e
         }
         val discovered = operation(Op.DISCOVER) { it.discoverServices() }
         if (discovered.status != BluetoothGatt.GATT_SUCCESS) throw IOException("Dienste nicht lesbar (Status ${discovered.status})")
@@ -254,7 +260,11 @@ class BleGattTransport(private val context: Context, private val address: String
         val g = gatt ?: throw IOException("nicht verbunden")
         if (!g.setCharacteristicNotification(c, true)) throw IOException("Notification nicht einschaltbar")
         val descriptor = c.getDescriptor(BleUuids.CCC_DESCRIPTOR) ?: throw IOException("Characteristic ohne CCC-Descriptor")
-        val enable = if (c.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) {
+        // Befund M2d: Control Points antworten laut FTMS-Spezifikation per Indication; setzt ein Gerät beide Bits,
+        // Indication wählen. Sonst wie bisher Notification vor Indication.
+        val indicate = c.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
+        val notify = c.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0
+        val enable = if (notify && !(indicate && characteristic == BleUuids.FTMS_CONTROL_POINT)) {
             BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         } else {
             BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
