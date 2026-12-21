@@ -33,6 +33,9 @@ class RideService : LifecycleService() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var started = false
 
+    /** erst nach erfolgreichem startForeground(): nur dann bedeutet onDestroy ein Ende durch das System (Befund M3) */
+    private var inForeground = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (started) return START_NOT_STICKY
@@ -45,6 +48,7 @@ class RideService : LifecycleService() {
         )
         try {
             startForeground(NOTIFICATION_ID, notification(controller.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            inForeground = true
         } catch (e: RuntimeException) {
             // z. B. Start aus dem Hintergrund verweigert: Aufzeichnung läuft weiter, aber ohne Schutz
             log.warn(TAG, "Vordergrunddienst nicht gestartet: ${e.message}")
@@ -102,7 +106,8 @@ class RideService : LifecycleService() {
 
     override fun onDestroy() {
         // Befund H4: endet der Dienst, obwohl noch aufgezeichnet wird (vom System beendet), den Trainer freigeben
-        if (controller.recording.value) controller.emergencyRelease("Aufzeichnungsdienst beendet")
+        // Befund M3: Scheiterte schon startForeground(), läuft die Fahrt weiter – dann keine Freigabe
+        if (inForeground && controller.recording.value) controller.emergencyRelease("Aufzeichnungsdienst beendet")
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()
