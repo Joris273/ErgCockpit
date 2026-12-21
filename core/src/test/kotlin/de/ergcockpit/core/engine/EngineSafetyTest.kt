@@ -93,6 +93,19 @@ class EngineSafetyTest {
     }
 
     @Test
+    fun `M1 echtes Folgepaket mit gleichem Inhalt nach BLE-Buendelung bleibt erhalten`() {
+        val e = engine(WorkoutStep("Grundlage", 600, PowerSpec.Watts(150.0), kind = StepKind.STEADY))
+        e.start()
+        nowMs += 1000
+        val m = HeartRateMeasurement(100, true, null, listOf(600.0))
+        e.onHeartRate(HeartPacket(nowMs, m))
+        e.onHeartRate(HeartPacket(nowMs + 250, m)) // nächster Schlag, gleiches Intervall, gebündelt zugestellt
+        val r = e.tick(nowMs + 250)
+        assertEquals(0, e.duplicateHeartPackets)
+        assertEquals(listOf(600.0, 600.0), r.newBeats.map { it.rrMs })
+    }
+
+    @Test
     fun `ohne frische HF bleibt die Anzeige leer (Befund M6)`() {
         val e = engine(WorkoutStep("Grundlage", 600, PowerSpec.Watts(150.0), kind = StepKind.STEADY))
         e.start()

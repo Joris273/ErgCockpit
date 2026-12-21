@@ -104,6 +104,8 @@ data class EngineTiming(
     val alphaTrendDelta: Double = 0.03,
     /** kommen Trainerdaten nach einer längeren Lücke wieder (Reconnect), wird das Soll neu eingeblendet (Befund M9) */
     val trainerGapSoftStartMs: Long = 5000L,
+    /** so dicht hintereinander gilt ein inhaltsgleiches HF-Paket als Doppel (Befund M1) */
+    val duplicateHeartWindowMs: Long = 60L,
 )
 
 /**
@@ -440,9 +442,10 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
 
     /**
      * Nimmt ein HF-Paket an. Unbrauchbare R-R-Werte (NaN, ≤ 0, ≥ 65 s) fallen schon hier heraus (Befund N4).
-     * Ein Paket, das ein unmittelbar zuvor angekommenes wiederholt (gleiche HF, gleiche Intervalle, kürzer als die
-     * halbe Intervallsumme danach), ist ein Doppel – etwa über eine zweite Verbindung – und wird verworfen
-     * (Befund M7). Ein echtes Folgepaket kann frühestens nach seinen eigenen Intervallen kommen.
+     * Ein Paket, das ein unmittelbar zuvor angekommenes wiederholt (gleiche HF, gleiche Intervalle, höchstens
+     * [EngineTiming.duplicateHeartWindowMs] danach), ist ein Doppel – etwa über eine zweite Verbindung – und wird
+     * verworfen (Befund M7). Befund M1: Früher galt die halbe Intervallsumme; ein echtes Folgepaket mit gleichem
+     * Inhalt kann durch BLE-Bündelung aber 100–300 ms nach dem vorigen ankommen und ging dann verloren.
      */
     fun onHeartRate(packet: HeartPacket) {
         val usable = packet.measurement.rrMs.filter { de.ergcockpit.core.dsp.robust.RobustDfa.isUsable(it) }
@@ -453,7 +456,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         if (previous != null && clean.measurement.rrMs.isNotEmpty() &&
             clean.measurement.bpm == previous.measurement.bpm &&
             clean.measurement.rrMs == previous.measurement.rrMs &&
-            clean.timeMs - previous.timeMs in 0..(clean.measurement.rrMs.sum() / 2).toLong()
+            clean.timeMs - previous.timeMs in 0..config.timing.duplicateHeartWindowMs
         ) {
             duplicateHeartPackets++
             return
