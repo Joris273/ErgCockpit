@@ -166,7 +166,7 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
   (`DfaGuardConfig.freezeOnRhythmDominance`, Standard an); „nicht linear“ zählt weiter. robust_dfa unverändert.
 - **Display (N4):** `screenOnMs()` – Fahrt immer an, bereit/pausiert höchstens 20 min, ohne Workout nicht.
 - **Farben (N3):** `Palette.ErrorOnTint` (#FFC2C2) für Schrift auf rot getönten Tasten (≥ 4,8 : 1).
-- **Version:** 0.2.0 / versionCode 2 (21.12.).
+- **Version:** 0.2.1 / versionCode 3 (21.12., Diagnose-Nachlauf); 0.2.0 / versionCode 2 (21.12.).
 
 ## Diagnosemodus (20.12.)
 
