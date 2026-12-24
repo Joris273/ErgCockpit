@@ -213,7 +213,7 @@ class WorkoutPlayerTest {
 
     @Test
     fun `freies ERG laeuft offen mit manueller Leistung`() {
-        val p = WorkoutPlayer(RampTestGenerator.freeErg(150), 250)
+        val p = WorkoutPlayer(FreeErg.workout(150), 250)
         p.start()
         repeat(500) { assertTrue(p.tick().isEmpty()) }
         var s = p.snapshot()
@@ -229,24 +229,6 @@ class WorkoutPlayerTest {
 }
 
 class WorkoutSourcesTest {
-
-    @Test
-    fun `Stufentest - Einfahren, 6-Minuten-Stufen mit fester Steigerung, Ausfahren`() {
-        val w = RampTestGenerator.generate(250, RampTestConfig(stepWatts = 20))
-        assertEquals(StepKind.WARMUP, w.steps.first().kind)
-        assertEquals(600, w.steps.first().durationS)
-        assertEquals(StepKind.COOLDOWN, w.steps.last().kind)
-        val stages = w.steps.filter { it.kind == StepKind.WORK }
-        assertTrue(stages.all { it.durationS == 360 })
-        val watts = stages.map { it.start!!.watts(250) }
-        assertEquals(130.0, watts.first(), 1e-9) // 52,5 % von 250 W, auf 5 W gerundet
-        assertTrue(watts.zipWithNext().all { (a, b) -> b - a == 20.0 })
-        assertTrue(watts.last() <= 325.0 && watts.last() > 300.0)
-        assertTrue(w.steps.all { it.hrPlus == false })
-
-        val w15 = RampTestGenerator.generate(250, RampTestConfig(stepWatts = 15))
-        assertTrue(w15.steps.size > w.steps.size)
-    }
 
     @Test
     fun `ZWO mit Rampen, Intervallblock und freier Fahrt`() {

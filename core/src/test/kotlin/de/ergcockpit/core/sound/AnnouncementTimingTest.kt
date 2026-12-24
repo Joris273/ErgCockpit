@@ -12,6 +12,7 @@ import de.ergcockpit.core.engine.RideEngine
 import de.ergcockpit.core.engine.RideEvent
 import de.ergcockpit.core.engine.SeriesPreview
 import de.ergcockpit.core.engine.StepPreview
+import de.ergcockpit.core.ftptest.FtpTestProtocols
 import de.ergcockpit.core.workout.PlayerStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -45,7 +46,7 @@ class AnnouncementTimingTest {
             now += 1000
             for (e in engine.tick(now).events) when (e) {
                 is RideEvent.Upcoming -> AnnouncementTiming.text(e, speechMs)?.let { open = Said(second, it, second + e.secondsLeft, null) }
-                is RideEvent.Countdown -> if (CueSounds.countIn(LoadChange.UP, e.secondsLeft) != null) {
+                is RideEvent.Countdown -> if (CueSounds.countIn(LoadChange.UP, e.secondsLeft, e.phaseChange) != null) {
                     open?.let { if (it.firstTickAt == null) open = it.copy(firstTickAt = second) }
                 }
                 is RideEvent.StepStarted, RideEvent.Finished -> {
@@ -104,6 +105,35 @@ class AnnouncementTimingTest {
         val slow = { t: String -> (SpeechEstimate.ms(t) * 1.4).toLong() }
         val longest = ride(w, slow).maxBy { it.text.length }
         assertTrue("${longest.changeAt - longest.at} s", longest.changeAt - longest.at > 12)
+    }
+
+    @Test
+    fun `FTP-Tests - angesagt wird jede Phase, auch vor dem laengeren Einzaehlen rechtzeitig`() {
+        for (factor in listOf(0.7, 1.0, 1.4)) {
+            val speech = { t: String -> (SpeechEstimate.ms(t) * factor).toLong() }
+            val rpo = ride(FtpTestProtocols.rpo(250), speech)
+            assertEquals(
+                listOf(
+                    "Gleich 3 Intervalle: 15 Sekunden, 244 Watt. Pause: 45 Sekunden, 125 Watt.",
+                    "Weiter: 2 Minuten, 125 Watt.",
+                    "Gleich geht's los: 1 Minute.",
+                    "Gleich Erholung: 20 Minuten, 100 Watt.",
+                    "Gleich geht's los: 12 Minuten.",
+                    "Gleich Ausfahren: 5 Minuten, 100 Watt.",
+                    "Noch zehn Sekunden – gleich geschafft!",
+                ),
+                rpo.map { it.text },
+            )
+            // „Weiter“ kündigt keinen Lastwechsel an und wird deshalb nicht eingezählt
+            assertNoOverlap(rpo.filter { !it.text.startsWith("Weiter") }, speech)
+
+            val ramp = ride(FtpTestProtocols.ramp(250), speech) { e, s -> if (s == 300 + 3 * 60 + 20) e.endTest() }
+            assertEquals(
+                listOf("Gleich geht's los: 100 Watt.", "Weiter: 120 Watt.", "Weiter: 140 Watt.", "Weiter: 160 Watt.", "Noch zehn Sekunden – gleich geschafft!"),
+                ramp.map { it.text },
+            )
+            assertNoOverlap(ramp, speech)
+        }
     }
 
     @Test

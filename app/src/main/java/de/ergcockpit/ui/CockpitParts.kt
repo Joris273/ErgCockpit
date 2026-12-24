@@ -53,7 +53,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -161,13 +160,19 @@ internal fun hrLimitValue(state: RideState, settings: AppSettings): String = whe
     HrLimitSource.RECOVERY -> "ruht"
 }
 
+/** Steigung einer freien Fahrt, auch bergab mit richtigem Minuszeichen */
+internal fun gradeText(pct: Double?): String = "${formatNumber(pct, 1).replace('-', '−')} %"
+
 /**
  * Ziel eines Schritts als Text. Das Soll kommt vom Player und enthält die eingestellte Leistungskorrektur – dieselbe
  * Zahl, die auch die Stimme ansagt.
+ *
+ * @param gradePct Steigung, wenn der Schritt gegen eine Steigung statt im ERG-Modus gefahren wird
  */
-internal fun stepTarget(step: WorkoutStep, target: StepTarget?): String {
+internal fun stepTarget(step: WorkoutStep, target: StepTarget?, gradePct: Double? = step.free?.gradePct): String {
     val parts = ArrayList<String>()
     parts += when {
+        gradePct != null -> "Steigung ${gradeText(gradePct)}"
         target == null -> "freie Fahrt"
         target.fromW != target.toW -> "${target.fromW} → ${target.toW} W"
         else -> "${target.fromW} W"
@@ -189,8 +194,17 @@ private fun zoneBar(count: Int, active: Int?, marker: Float? = null, tick: Float
     marker = marker, tick = tick, tickColor = tickColor, gapped = true,
 )
 
-/** Abweichung vom Soll: Mitte = Soll, die Ränder entsprechen ± [POWER_BAR_SPAN] (nur Anzeigemaßstab, keine Toleranz). */
-private const val POWER_BAR_SPAN = 0.20f
+/** Die Ränder des Abweichungsbalkens entsprechen ± diesem Anteil (nur Anzeigemaßstab, keine Toleranz). */
+private const val DEVIATION_SPAN = 0.20f
+
+/** Abweichung eines Werts von seinem Bezug (Mitte des Balkens). */
+internal fun deviationBar(value: Double, reference: Double, color: Color): Bar {
+    val marker = (0.5f + ((value - reference) / reference).toFloat() / (2 * DEVIATION_SPAN)).coerceIn(0f, 1f)
+    return Bar(
+        listOf(Bar.Segment(0f, 1f, Palette.Outline), Bar.Segment(min(0.5f, marker), max(0.5f, marker), color)),
+        marker = marker, tick = 0.5f, tickColor = Palette.Target,
+    )
+}
 
 /** Eingestellte Leistungskorrektur als Text („+2 % +5 W“); `null` ohne Korrektur. */
 internal fun biasText(state: RideState): String? {
@@ -217,8 +231,11 @@ internal fun powerView(state: RideState): MetricView {
     )
     val stateLine = stateTexts.takeIf { it.isNotEmpty() }?.let { Line(it.joinToString(" · "), color = if (reduction != 0) Palette.HeartRate else Palette.Accent) }
     val smooth = state.power3sW?.let { Line("3 s", "${formatNumber(it)} W") }
+    // In den All-outs eines FTP-Tests gibt es kein Soll; dort steht der Mittelwert des laufenden Blocks
+    val blockMean = blockMeanW(state)?.let { formatNumber(it) }
     val first = when {
         target != null -> Line("Soll", "$target W" + (bias?.let { " · $it" } ?: ""))
+        blockMean != null -> Line("Ø Block", "$blockMean W")
         bias != null -> Line("Bias", bias)
         else -> null
     }
@@ -229,11 +246,7 @@ internal fun powerView(state: RideState): MetricView {
     }
     val zoneColor = Palette.zone(state.powerZone)
     val bar = if (target != null && target > 0 && power != null) {
-        val marker = (0.5f + (power - target).toFloat() / target / (2 * POWER_BAR_SPAN)).coerceIn(0f, 1f)
-        Bar(
-            listOf(Bar.Segment(0f, 1f, Palette.Outline), Bar.Segment(min(0.5f, marker), max(0.5f, marker), zoneColor)),
-            marker = marker, tick = 0.5f, tickColor = Palette.Target,
-        )
+        deviationBar(power.toDouble(), target.toDouble(), zoneColor)
     } else {
         zoneBar(7, state.powerZone)
     }
@@ -244,8 +257,9 @@ internal fun powerView(state: RideState): MetricView {
         bar = bar,
         cardLines = listOfNotNull(first, smooth, stateLine),
         flatLines = listOfNotNull(first, stateLine, smooth).take(2),
-        ringUnit = if (target != null) Line("Watt · Soll", "$target") else Line("Watt"),
-        ringLines = listOfNotNull(ringSmooth, stateLine),
+        ringUnit = if (target != null) Line("Watt · Soll", "$target") else if (blockMean != null) Line("Watt · Ø", blockMean) else Line("Watt"),
+        // Im Sanftanlauf enthält das 3-s-Mittel noch den Stand davor; ohne die Zeile springt der Ring dort nicht
+        ringLines = listOfNotNull(ringSmooth.takeIf { !state.softStartActive }, stateLine),
     )
 }
 
@@ -272,11 +286,14 @@ private class HrScale(athlete: AthleteProfile) {
 internal fun heartView(state: RideState, athlete: AthleteProfile): MetricView {
     val source = state.hrLimitSource
     val enabled = state.hrPlusEnabled
-    val hasLimit = enabled && (source == HrLimitSource.ZONE || source == HrLimitSource.WORKOUT || source == HrLimitSource.MANUAL)
+    // Im FTP-Test ruht HR+; eine Grenze im Bild ließe das Gegenteil vermuten
+    val testing = state.ftpTest != null
+    val hasLimit = enabled && !testing && (source == HrLimitSource.ZONE || source == HrLimitSource.WORKOUT || source == HrLimitSource.MANUAL)
     val throttling = state.hrReductionW != 0
     // Befund M8: Ohne Puls friert HR+ die Drosselung ein (vorsichtige Richtung); das soll sichtbar sein
     val frozen = state.hrPlusActive && state.hrPlusState == LimiterState.FROZEN
     val status = when {
+        testing -> "im FTP-Test"
         frozen && state.hrReductionW > 0 -> "kein Puls · hält −${state.hrReductionW} W"
         state.hrPlusActive -> limiterText(state.hrPlusState)
         source == HrLimitSource.NO_LIMIT -> "keine Grenze"
@@ -294,16 +311,17 @@ internal fun heartView(state: RideState, athlete: AthleteProfile): MetricView {
         state.filteredRecently -> Line("gefiltert", color = Palette.Warn)
         else -> null
     }
-    val head = when (source) {
-        HrLimitSource.ZONE -> "HR+ ${state.hrLimitBpm} · Z${state.hrLimitZone ?: "?"}"
-        HrLimitSource.WORKOUT -> "HR+ ${state.hrLimitBpm} · Plan"
-        HrLimitSource.MANUAL -> "HR+ ${state.hrLimitBpm} fest"
-        HrLimitSource.NO_LIMIT -> "HR+ frei"
-        HrLimitSource.RECOVERY -> "HR+ ruht"
+    val head = when {
+        testing || source == HrLimitSource.RECOVERY -> "HR+ ruht"
+        source == HrLimitSource.ZONE -> "HR+ ${state.hrLimitBpm} · Z${state.hrLimitZone ?: "?"}"
+        source == HrLimitSource.WORKOUT -> "HR+ ${state.hrLimitBpm} · Plan"
+        source == HrLimitSource.MANUAL -> "HR+ ${state.hrLimitBpm} fest"
+        else -> "HR+ frei"
     }
     // Kurzform in einer Zeile für flache Karte und Ring; die hohe Karte zeigt Grenze und Zustand getrennt
     val combined = when {
         !enabled -> Line("HR+ aus")
+        testing -> Line("HR+ ruht ·", "Test")
         state.hrPlusActive || hasLimit -> Line("HR+ ${state.hrLimitBpm} ·", status, valueColor = statusColor)
         source == HrLimitSource.RECOVERY -> Line("HR+ ruht ·", "Zone 1")
         else -> Line("HR+ frei ·", "ohne Grenze")
@@ -457,7 +475,7 @@ internal fun timeView(state: RideState): MetricView {
     val step = player?.step
     val next = player?.nextStep
     val running = state.status == PlayerStatus.RUNNING
-    val current = step?.let { Line(stepTarget(it, player.stepTarget)) }
+    val current = step?.let { Line(stepTarget(it, player.stepTarget, player.gradePct)) }
     val following = next?.let { "${stepTarget(it, player.nextTarget)} · ${formatDuration(it.durationS)}" } ?: ""
     val duration = player?.stepDurationS
     val progress = if (player != null && duration != null && duration > 0) (player.elapsedInStepS.toFloat() / duration).coerceIn(0f, 1f) else 0f
@@ -514,6 +532,9 @@ internal fun detailValues(state: RideState): Pair<List<DetailValue>, List<Detail
 // ---------------------------------------------------------------------------------------------------------------
 // Bausteine
 // ---------------------------------------------------------------------------------------------------------------
+
+/** Höhe eines Zeilenplatzes als Vielfaches der Schriftgröße (natürliche Zeilenhöhe der Schrift) */
+private const val LINE_SLOT = 1.2f
 
 /** Schriftstil der Nebenzeilen: Tabellenziffern, etwas Luft zwischen den Zeilen. */
 private fun lineStyle(size: TextUnit, weight: FontWeight = FontWeight.Medium) = numberStyle(size, weight).copy(lineHeight = safeTextSize(size) * 1.36f)
@@ -651,8 +672,12 @@ internal fun MetricCard(
             Spacer(Modifier.weight(1f))
             MetricBar(view.bar)
             Spacer(Modifier.height(8.dp))
-            // feste Zeilenplätze: Balken und Zeilen stehen in allen Karten auf gleicher Höhe
-            repeat(lines) { index -> LineText(view.cardLines.getOrNull(index) ?: Line(""), 15.sp, Modifier.fillMaxWidth()) }
+            // feste Zeilenplätze: Balken und Zeilen stehen in allen Karten auf gleicher Höhe, auch wenn eine lange
+            // Zeile ihre Schrift verkleinert
+            val slot = with(LocalDensity.current) { (15.sp * LINE_SLOT).toDp() }
+            repeat(lines) { index ->
+                Box(Modifier.fillMaxWidth().height(slot), contentAlignment = Alignment.CenterStart) { view.cardLines.getOrNull(index)?.let { LineText(it, 15.sp) } }
+            }
         }
     }
 }
@@ -726,43 +751,51 @@ internal fun MetricRing(view: MetricView, progress: Float, arcColor: Color, diam
     }
 }
 
-/** Schritte der Randflächen in Prozent, von oben nach unten */
-private val EDGE_STEPS = listOf(5, 1)
+/** Was die Randflächen verstellen: die zwei Schrittweiten in Prozent (bei der Steigung Prozentpunkte), oben die große. */
+internal enum class EdgeControl(val label: String, val steps: List<Double>) {
+    POWER("Leistung", listOf(5.0, 1.0)),
+
+    /** All-outs eines FTP-Tests: kein ERG, der Widerstand folgt der Steigung */
+    GRADE("Steigung", listOf(1.0, 0.2)),
+}
 
 /** darunter passen Zeichen, Zahl und Beschriftung nicht mehr übereinander (halbe Breite im Splitscreen) */
 private val EDGE_ROOMY = 124.dp
 
 /**
- * Randfläche über die ganze Höhe, in zwei gleich große Tasten geteilt: oben die Leistung um 5 %, unten um 1 % senken
- * oder anheben. Groß genug für den Griff ohne Hinsehen, links und rechts spiegelbildlich.
+ * Randfläche über die ganze Höhe, in zwei gleich große Tasten geteilt: oben der große, unten der kleine Schritt nach
+ * unten oder oben (Leistung 5 % und 1 %). Groß genug für den Griff ohne Hinsehen, links und rechts spiegelbildlich.
  *
+ * @param enabled `false`: Das Soll liegt fest (Rampe eines FTP-Tests)
  * @param onStep Änderung in Prozent mit Vorzeichen
  */
 @Composable
-internal fun EdgeButtons(plus: Boolean, gap: Dp, modifier: Modifier = Modifier, onStep: (Double) -> Unit) {
+internal fun EdgeButtons(plus: Boolean, gap: Dp, modifier: Modifier = Modifier, control: EdgeControl = EdgeControl.POWER, enabled: Boolean = true, onStep: (Double) -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-        for (percent in EDGE_STEPS) {
-            EdgeButton(plus, percent, Modifier.weight(1f).fillMaxWidth()) { onStep(if (plus) percent.toDouble() else -percent.toDouble()) }
+        for (step in control.steps) {
+            EdgeButton(plus, step, control.label, enabled, Modifier.weight(1f).fillMaxWidth()) { onStep(if (plus) step else -step) }
         }
     }
 }
 
 @Composable
-private fun EdgeButton(plus: Boolean, percent: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun EdgeButton(plus: Boolean, step: Double, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val text = "${formatNumber(step, if (step < 1) 1 else 0)} %"
+    val tint = if (enabled) Palette.Text else Palette.TextFaint.copy(alpha = 0.55f)
     BoxWithConstraints(
         modifier
             .clip(RoundedCornerShape(Radius.Card))
             .background(Palette.Surface)
-            .clickable(onClickLabel = "Leistung um $percent % ${if (plus) "anheben" else "senken"}", onClick = onClick),
+            .clickable(enabled, onClickLabel = "$label um $text ${if (plus) "anheben" else "senken"}", onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         val roomy = maxHeight >= EDGE_ROOMY
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(if (plus) Icons.Rounded.Add else Icons.Rounded.Remove, contentDescription = null, tint = Palette.Text, modifier = Modifier.size(if (roomy) 44.dp else 28.dp))
-            Text("$percent %", style = numberStyle(if (roomy) 26.sp else 20.sp, FontWeight.ExtraBold), maxLines = 1, softWrap = false)
+            Icon(if (plus) Icons.Rounded.Add else Icons.Rounded.Remove, contentDescription = null, tint = tint, modifier = Modifier.size(if (roomy) 44.dp else 28.dp))
+            Text(text, style = numberStyle(if (roomy) 26.sp else 20.sp, FontWeight.ExtraBold, tint), maxLines = 1, softWrap = false)
             if (roomy) {
                 Spacer(Modifier.height(4.dp))
-                Text("Leistung", color = Palette.TextDim, style = lineStyle(13.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
+                Text(label, color = if (enabled) Palette.TextDim else tint, style = lineStyle(13.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -820,6 +853,18 @@ internal fun DockButton(
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
         FitText(label, lineStyle(13.sp, FontWeight.Bold).copy(color = tint))
+    }
+}
+
+/** Breite Taste der Leiste für die Aktion einer Testphase: Beschriftung über einer erklärenden Zeile, beides mittig. */
+@Composable
+internal fun ActionButton(label: String, hint: String, modifier: Modifier = Modifier, background: Color = Palette.SurfaceHigh, content: Color = Palette.Text, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(Radius.Button)).background(background).clickable(onClick = onClick).padding(horizontal = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        FitText(label, lineStyle(18.sp, FontWeight.Bold).copy(color = content))
+        FitText(hint, lineStyle(13.sp, FontWeight.SemiBold).copy(color = if (background == Palette.SurfaceHigh) Palette.TextDim else content.copy(alpha = 0.8f)))
     }
 }
 

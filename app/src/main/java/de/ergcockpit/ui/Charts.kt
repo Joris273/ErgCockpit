@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.ergcockpit.core.domain.AthleteProfile
 import de.ergcockpit.core.domain.Workout
+import de.ergcockpit.core.domain.WorkoutStep
 import de.ergcockpit.core.ecg.EcgSnapshot
 import de.ergcockpit.core.ecg.RPeakDetector
 import de.ergcockpit.core.engine.MarkerKind
@@ -37,7 +38,7 @@ import de.ergcockpit.ride.ChartData
 import kotlin.math.max
 import kotlin.math.min
 
-/** Ein Abschnitt des geplanten Leistungsverlaufs. `fromW`/`toW` sind NaN bei freier Fahrt. */
+/** Ein Abschnitt des geplanten Leistungsverlaufs. `fromW`/`toW` sind NaN bei freier Fahrt ohne erwartete Leistung. */
 data class PlanSegment(val fromS: Int, val toS: Int, val fromW: Float, val toW: Float, val zone: Int?)
 
 /**
@@ -60,16 +61,24 @@ fun planFrom(
         val step = workout.steps[i]
         val duration = if (i == stepIndex) currentStepDurationS ?: step.durationS else step.durationS
         val offset = if (i == stepIndex) elapsedInStepS.coerceAtMost(duration) else 0
-        // Schritte ohne festes Ende (freies ERG) bekommen eine Anzeigebreite von zehn Minuten
-        val remaining = if (step.openEnded || duration <= 0) 600 else duration - offset
+        val remaining = if (step.openEnded || duration <= 0) step.shownSeconds() else duration - offset
         if (remaining <= 0) continue
-        val from = step.targetW(offset.toDouble(), athlete.ftpW, max(duration, 1))
-        val to = step.targetW((offset + remaining).toDouble(), athlete.ftpW, max(duration, 1))
-        val mean = if (from != null && to != null) (from + to) / 2 else null
-        out += PlanSegment(t, t + remaining, from?.toFloat() ?: Float.NaN, to?.toFloat() ?: Float.NaN, mean?.let(athlete::powerZone))
+        out += step.segment(athlete, t, remaining, offset, max(duration, 1))
         t += remaining
     }
     return out
+}
+
+/** Anzeigebreite eines Schritts; ohne Dauer (freies ERG) [OPEN_STEP_SECONDS] */
+private fun WorkoutStep.shownSeconds(): Int = if (durationS > 0) durationS else OPEN_STEP_SECONDS
+
+/** Abschnitt ab Sekunde [offset] des Schritts; die All-outs eines FTP-Tests zeigen ihre erwartete Leistung. */
+private fun WorkoutStep.segment(athlete: AthleteProfile, atS: Int, seconds: Int, offset: Int, duration: Int): PlanSegment {
+    val expected = free?.expectedW?.toDouble()
+    val from = targetW(offset.toDouble(), athlete.ftpW, duration) ?: expected
+    val to = targetW((offset + seconds).toDouble(), athlete.ftpW, duration) ?: expected
+    val mean = if (from != null && to != null) (from + to) / 2 else null
+    return PlanSegment(atS, atS + seconds, from?.toFloat() ?: Float.NaN, to?.toFloat() ?: Float.NaN, mean?.let(athlete::powerZone))
 }
 
 private fun DrawScope.planArea(segments: List<PlanSegment>, x: (Float) -> Float, y: (Float) -> Float, alpha: Float) {
@@ -137,11 +146,8 @@ fun PlanTimeline(
     val segments = remember(workout, athlete) {
         var t = 0
         workout.steps.map { step ->
-            val duration = if (step.openEnded || step.durationS <= 0) OPEN_STEP_SECONDS else step.durationS
-            val from = step.targetW(0.0, athlete.ftpW, duration)
-            val to = step.targetW(duration.toDouble(), athlete.ftpW, duration)
-            val mean = if (from != null && to != null) (from + to) / 2 else null
-            PlanSegment(t, t + duration, from?.toFloat() ?: Float.NaN, to?.toFloat() ?: Float.NaN, mean?.let(athlete::powerZone)).also { t += duration }
+            val duration = step.shownSeconds()
+            step.segment(athlete, t, duration, 0, duration).also { t += duration }
         }
     }
     Canvas(modifier) {

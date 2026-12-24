@@ -2,17 +2,22 @@
 
 Native Android-App (Kotlin, Jetpack Compose, Material 3) als Indoor-Cycling-Cockpit für ein 8,8"-Tablet im
 Quer- und Hochformat: ERG-Steuerung eines FTMS-Trainers, Herzfrequenz-Regelung (HR+), DFA α1 in Echtzeit mit
-Artefakt- und EKG-Diagnose, virtuelle Geschwindigkeit, eine FIT-Datei je Training, Upload zu
+Artefakt- und EKG-Diagnose, zwei geführte FTP-Tests, virtuelle Geschwindigkeit, eine FIT-Datei je Training, Upload zu
 Intervals.icu und Strava, dazu die Auswertung „Nach dem Training“ mit Ablage in Google Drive.
 
-**Stand 0.2.4:** Build und 433 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
-geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“.
+**Stand nach 0.2.4:** Build und 501 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und
+Polar H10 geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“. Die FTP-Tests sind
+neu, noch in keinem Release enthalten und bisher nur im Simulator gefahren.
 
 | Cockpit (Querformat, Simulator) | Analyse einer Fahrt |
 |---|---|
 | ![Cockpit im Querformat](docs/screenshots/cockpit.png) | ![Analyse](docs/screenshots/analyse.png) |
 
-Die Bilder stammen aus dem eingebauten Simulator (Stufentest), nicht aus einer echten Fahrt.
+| Auswahl der FTP-Tests | RPO 1–12: das 12-min-Zeitfahren |
+|---|---|
+| ![Auswahl der FTP-Tests](docs/screenshots/ftp-tests.png) | ![FTP-Test im Cockpit](docs/screenshots/ftp-test-cockpit.png) |
+
+Die Bilder stammen aus dem eingebauten Simulator, nicht aus einer echten Fahrt.
 
 **Was die App während der Fahrt zeigt:** in der Mitte ein Ring mit der Leistung (Soll, Zone, 3-s-Mittel), dessen
 Bogen den Fortschritt des Abschnitts zeigt; daneben Karten für Herzfrequenz mit HR+-Grenze, DFA α1 mit Trend und
@@ -183,9 +188,40 @@ Läuft keine Fahrt, gibt die App Trainer und Gurt frei, sobald sie 5 Minuten nic
 API-Key, Client-Secret und Tokens liegen AES-256-GCM-verschlüsselt mit einem Schlüssel aus dem Android
 Keystore auf dem Gerät. Sie stehen weder im Quellcode noch in der Datensicherung.
 
+## FTP-Tests
+
+Startseite → „FTP-Tests“. Beide Tests laufen als geführte Einheit: Die Kopfzeile sagt, was zu tun ist, vor jedem
+Phasenwechsel zählen Ton und Anzeige fünf Sekunden herunter, und jede Phase bzw. Stufe beginnt eine Runde.
+Aufgezeichnet, gespeichert und hochgeladen wird wie bei jedem Training. HR+ und DFA-Wächter ruhen.
+
+| | RPO 1–12 (Universität Mailand / GCN) | FTP-Stufentest (Ramp Test) |
+|---|---|---|
+| Ablauf | 10 min Einfahren mit drei Spin-ups, 1 min All-out, 20 min locker, 12 min All-out, 5 min Ausfahren | 5 min Einfahren, dann ab 100 W jede Minute +20 W bis zur Ausbelastung, 5 min Ausfahren |
+| Trainer | All-outs gegen eine Steigung, alles andere im ERG-Modus | durchgehend ERG-Modus |
+| FTP | Ø 12 min minus 5 % von Ø 1 min | 75 % der besten gleitenden Minute |
+| Einstellbar | Leistung beim Einfahren, Startsteigung | Startleistung (80–200 W), Steigerung (15, 20, 25 W) |
+
+- **All-outs:** Die Leistung bestimmen Gang, Trittfrequenz und Steigung. Die Startsteigung ist für die erwartete
+  Leistung bei etwa 36 km/h gerechnet; Randflächen (1 % und 0,2 %) und Leiste (0,5 %) verstellen sie sofort. Ob der
+  Trainer Steigungen annimmt, prüft die App schon beim Laden des Tests und warnt sonst vor dem Start.
+- **Während des Tests** steht am Platz von α1 die Testkarte mit dem Mittelwert des Blocks bzw. der besten Minute und der
+  daraus hochgerechneten FTP. In den Testblöcken liegen Dauer und Soll fest. Die Erholung lässt sich nach einer
+  Rückfrage verkürzen, das Ergebnis trägt dann einen Hinweis.
+- **Ende der Rampe:** Taste „Ausbelastung / Test beenden“, oder von selbst, wenn die Leistung länger als 10 s unter
+  einem Viertel des Solls liegt.
+- **Gültig** ist ein Test nur, wenn die Testblöcke ganz gefahren sind (Rampe mindestens 60 s), nicht länger als 5 s
+  unterbrochen waren, höchstens 10 % der Leistungswerte fehlen und die FTP zwischen 50 und 700 W liegt. Fehlende Werte
+  zählen nicht als 0 W. Sonst nennt das Ergebnis den Grund, und es gibt keine Übernahme.
+- **Übernahme:** Das Ergebnis steht im Ausfahren und später in der Analyse. „Neue FTP übernehmen“ ändert nach einer
+  Rückfrage die FTP in der App, nicht die bei Intervals.icu. Der Profilabgleich lässt die Test-FTP stehen, bis dort ein
+  neuer Wert eingetragen ist.
+- **Genauigkeit:** In der Studie zum RPO 1–12 ([Gotti u. a. 2026](https://doi.org/10.1055/a-2974-4845), 23 trainierte
+  Radfahrer) hing das Ergebnis eng mit den Schwellen aus dem Labor zusammen (r = 0,87 bis 0,99), im Einzelfall wichen
+  beide aber spürbar voneinander ab. Am aussagekräftigsten ist der Vergleich mit den eigenen früheren Tests.
+
 ## Funktionen in Kürze
 
-- **Workouts:** Intervals.icu-Kalender, Dateien `.zwo`, `.erg`, `.mrc`, Stufentest-Generator, freies ERG und
+- **Workouts:** Intervals.icu-Kalender, Dateien `.zwo`, `.erg`, `.mrc`, FTP-Tests, freies ERG und
   freie Fahrt. Pause, Schritt vor/zurück, ±1 min, Leistungskorrektur in % und Watt, manuelle Runde.
 - **HR+:** hält die Herzfrequenz an der Grenze – nimmt die Sollleistung in kleinen Schritten zurück, wenn der
   geglättete Puls darüber liegt, und hebt sie an, wenn er dauerhaft darunter bleibt (nur während getreten wird
@@ -278,6 +314,8 @@ Noch nicht geprüft:
 4. Dateiimport (`.zwo`, `.erg`, `.mrc`) und Exporte am Gerät.
 5. Die neu gestaltete Oberfläche am Tablet in Hochformat und Splitscreen; diese beiden Fenstergrößen sind bisher nur
    im Emulator gesichtet.
+6. FTP-Tests am echten Trainer: Umschalten zwischen ERG und Steigung und ob die Startsteigung zum eigenen Gang passt.
+   Bisher belegt sind Ablauf, Kommandos (FTMS 0x05 und 0x11) und Auswertung nur per Test und im Simulator.
 
 ## Bekannte Einschränkungen
 
@@ -285,7 +323,8 @@ Noch nicht geprüft:
 - Beim Treten findet die Atemmessung aus der Brustkorbbewegung fast nie einen gültigen Wert; dann gilt die Schätzung
   aus den R-R-Intervallen.
 - ±1 min ändert nur den laufenden Schritt.
-- „Sichern und fortsetzen“ nach einem Absturz ergibt zwei FIT-Dateien.
+- „Sichern und fortsetzen“ nach einem Absturz ergibt zwei FIT-Dateien; ein FTP-Test lässt sich danach nur sichern.
+- Die All-outs der FTP-Tests fahren gegen eine Steigung (FTMS-Simulation), nicht gegen feste Widerstandsstufen.
 - Die aufgezeichnete Herzfrequenz ist der plausibilisierte Wert (Störimpulse ausgefiltert). Die
   R-R-Intervalle stehen immer unverändert in der Datei.
 - Die Oberflächentexte stehen deutsch im Kotlin-Code, nicht in `strings.xml`.

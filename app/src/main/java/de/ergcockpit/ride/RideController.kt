@@ -11,6 +11,7 @@ import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.dsp.robust.AlphaMarks
 import de.ergcockpit.core.dsp.robust.RobustDfaConfig
 import de.ergcockpit.core.dsp.robust.TimedAlphaWindow
+import de.ergcockpit.core.engine.LinkState
 import de.ergcockpit.core.engine.LoadChange
 import de.ergcockpit.core.engine.MarkerKind
 import de.ergcockpit.core.engine.RideEngine
@@ -22,6 +23,10 @@ import de.ergcockpit.core.engine.SeriesPreview
 import de.ergcockpit.core.engine.StepPreview
 import de.ergcockpit.core.engine.TickResult
 import de.ergcockpit.core.engine.WindowLookup
+import de.ergcockpit.core.link.CommandDelivery
+import de.ergcockpit.core.link.TrainerCommand
+import de.ergcockpit.core.link.execute
+import de.ergcockpit.core.link.trainerCommand
 import de.ergcockpit.core.sound.AnnouncementTiming
 import de.ergcockpit.core.sound.Announcements
 import de.ergcockpit.core.sound.CueSounds
@@ -183,18 +188,6 @@ class RideController(
     private val log: AppLog,
     private val diagnostics: DiagnosticsRecorder,
 ) {
-    private sealed interface Command {
-        val text: String
-
-        data class Erg(val watts: Int) : Command {
-            override val text get() = "ERG $watts"
-        }
-
-        data object FreeRide : Command {
-            override val text get() = "FREI"
-        }
-    }
-
     private sealed interface WriteJob {
         class Append(val sessionId: Long, val chunk: RecordingChunk) : WriteJob
         class Barrier(val done: CompletableDeferred<Unit>) : WriteJob
@@ -211,7 +204,7 @@ class RideController(
     private var persistedSnapshots = 0
     private var persistedMarkers = 0
     private var sinceFlush = 0
-    private var freeRide = false
+    private var released = false
     private var tickFailures = 0
     private var tabletBatteryPct: Int? = null
 
@@ -221,7 +214,7 @@ class RideController(
 
     /** zuletzt an den Trainer gegebenes Kommando, damit ein neu gewählter Trainer es sofort bekommt (Befund M14) */
     @Volatile
-    private var lastCommand: Command? = null
+    private var lastCommand: TrainerCommand? = null
 
     private val loaded = MutableStateFlow<Workout?>(null)
     val workout: StateFlow<Workout?> get() = loaded
@@ -250,10 +243,13 @@ class RideController(
     /** `true`, solange das Zwischenspeichern in die Datenbank fehlschlägt (Befund H5); die Blöcke warten im Speicher */
     val storageProblem: StateFlow<Boolean> get() = saveFailing
 
-    private val commands = Channel<Command>(Channel.CONFLATED)
-
     /** zählt die abgearbeiteten Freigaben, damit das Fahrtende darauf warten kann (Befund K1) */
     private val releasesDone = MutableStateFlow(0L)
+    private val commands = CommandDelivery(::send) { command, ok ->
+        if (command is TrainerCommand.Slope && !isRecording.value && ok != null && ok != accepted.value) slopeProbed(ok)
+        if (ok != null) accepted.value = ok
+        if (command == TrainerCommand.FreeRide) releasesDone.update { it + 1 }
+    }
     private val writes = Channel<WriteJob>(Channel.UNLIMITED)
     private val accRecorder = AccRecorder(sessions::accFile)
     private val ducker = AudioDucker(context)
@@ -291,24 +287,7 @@ class RideController(
                 }
             }
         }
-        scope.launch {
-            for (command in commands) {
-                lastCommand = command
-                val link = devices.trainer.value
-                if (link == null) {
-                    diagnostics.event(RideClock.now(), "KOMMANDO", "${command.text} – kein Trainer gewählt")
-                } else {
-                    val began = SystemClock.elapsedRealtime()
-                    val ok = send(link, command)
-                    accepted.value = ok
-                    diagnostics.event(
-                        RideClock.now(), "KOMMANDO",
-                        "${command.text} → ${if (ok) "bestätigt" else "nicht bestätigt"} nach ${SystemClock.elapsedRealtime() - began} ms",
-                    )
-                }
-                if (command == Command.FreeRide) releasesDone.update { it + 1 }
-            }
-        }
+        scope.launch { commands.run() }
         // Diagnosemodus: App-Protokoll und Verbindungswechsel in das Protokoll der laufenden Fahrt
         log.mirror = { level, tag, message -> diagnostics.event(RideClock.now(), "LOG/$level", "$tag: $message") }
         scope.launch { devices.trainerState.collect { diagnostics.event(RideClock.now(), "VERBINDUNG", "Trainer $it") } }
@@ -321,19 +300,53 @@ class RideController(
                 val command = lastCommand
                 if (link != null && previous != null && link !== previous && isRecording.value && command != null) {
                     log.info(TAG, "Trainer gewechselt – letztes Kommando erneut gesendet")
-                    commands.trySend(command)
+                    commands.offer(command)
                 }
                 previous = link
             }
         }
     }
 
-    private suspend fun send(link: TrainerLink, command: Command): Boolean = when (command) {
-        is Command.Erg -> link.setTargetPower(command.watts)
-        Command.FreeRide -> {
-            // Befund K1: Kaskade im Link (freie Fahrt, sonst niedrigste Sollleistung, sonst Reset)
-            val s = settings.settings.value
-            link.release(crr = s.crr, cwKgM = 0.5 * s.rho * s.cdA)
+    /** Ein Zustellversuch samt Eintrag im Diagnoseprotokoll; `null`, wenn kein Trainer gewählt ist. */
+    private suspend fun send(command: TrainerCommand): Boolean? {
+        lastCommand = command
+        val link = devices.trainer.value
+        if (link == null) {
+            diagnostics.event(RideClock.now(), "KOMMANDO", "${command.text} – kein Trainer gewählt")
+            return null
+        }
+        val began = SystemClock.elapsedRealtime()
+        val ok = execute(link, command)
+        diagnostics.event(
+            RideClock.now(), "KOMMANDO",
+            "${command.text} → ${if (ok) "bestätigt" else "nicht bestätigt"} nach ${SystemClock.elapsedRealtime() - began} ms",
+        )
+        return ok
+    }
+
+    private suspend fun execute(link: TrainerLink, command: TrainerCommand): Boolean {
+        val s = settings.settings.value
+        return link.execute(command, crr = s.crr, cwKgM = 0.5 * s.rho * s.cdA)
+    }
+
+    /**
+     * Fragt den Trainer vor einem Test mit freien Blöcken, ob er eine Steigung annimmt: nach dem Laden und nach jedem
+     * Verbinden bis zum Start. Seine Feature-Angabe allein belegt das nicht, und im All-out wäre es zu spät.
+     */
+    private suspend fun probeSlope() {
+        devices.trainerState.collect {
+            if (it == LinkState.CONNECTED && !isRecording.value && devices.trainerInfo.value?.supportsErg != false) {
+                commands.offer(TrainerCommand.Slope(0.0))
+            }
+        }
+    }
+
+    private fun slopeProbed(ok: Boolean) {
+        if (ok) {
+            log.info(TAG, "Trainer nimmt Steigungen an")
+        } else {
+            log.warn(TAG, "Trainer nimmt keine Steigung an")
+            notices.tryEmit("Der Trainer nimmt keine Steigung an – die All-outs würden im ERG-Modus laufen")
         }
     }
 
@@ -375,7 +388,7 @@ class RideController(
         // Befund K1: ein Kommando, das noch auf Antwort wartet, hielte die Sperre bis zu 2,5 s
         link.abortPendingCommand()
         runBlocking {
-            withTimeoutOrNull(RELEASE_TIMEOUT_MS) { runCatching { send(link, Command.FreeRide) } }
+            withTimeoutOrNull(RELEASE_TIMEOUT_MS) { runCatching { execute(link, TrainerCommand.FreeRide) } }
         }
     }
 
@@ -411,7 +424,7 @@ class RideController(
             engine = e
             sessionId = null
             resumeStep = resumeAtStep
-            freeRide = false
+            released = false
             tickFailures = 0
             lastCommand = null
             accepted.value = null
@@ -434,6 +447,7 @@ class RideController(
                     before = s
                 }
             }
+            if (workout.steps.any { it.free != null }) launch { probeSlope() }
             tickLoop(e)
             coroutineContext.cancelChildren()
         }
@@ -475,8 +489,8 @@ class RideController(
                 tickFailures++
                 log.warn(TAG, "Fehler im Sekundentakt ($tickFailures. in Folge): ${ex.javaClass.simpleName}: ${ex.message}")
                 if (tickFailures == 1) {
-                    freeRide = true
-                    commands.trySend(Command.FreeRide)
+                    released = true
+                    commands.offer(TrainerCommand.FreeRide)
                     notices.tryEmit("Interner Fehler im Fahrtakt – Trainer freigegeben, Aufzeichnung läuft weiter")
                 }
                 if (tickFailures >= MAX_TICK_FAILURES) {
@@ -490,18 +504,11 @@ class RideController(
             rideState.value = result.state
             result.events.forEach(::onEvent)
 
-            val target = result.targetCommandW
-            val status = result.state.status
-            var sent: Command? = null
-            if (target != null) {
-                freeRide = false
-                sent = Command.Erg(target)
-            } else if (!freeRide && (status == PlayerStatus.PAUSED || (status == PlayerStatus.RUNNING && result.state.targetW == null))) {
-                // Befund M9: in der Pause bleibt kein ERG-Soll am Trainer stehen
-                freeRide = true
-                sent = Command.FreeRide
+            val sent = result.trainerCommand(released)
+            if (sent != null) {
+                released = sent == TrainerCommand.FreeRide
+                commands.offer(sent)
             }
-            sent?.let { commands.trySend(it) }
             recordDiagnostics(e, nowMs, lateMs, ticks, result, sent)
 
             if (result.sample != null && ++sinceFlush >= FLUSH_EVERY_S) flush(e)
@@ -517,7 +524,7 @@ class RideController(
      * Diagnosemodus: schaltet das Protokoll passend zur Einstellung ein oder aus (auch mitten in der Fahrt) und
      * schreibt die Zeile dieses Takts. Ohne Diagnosemodus kostet das einen Vergleich je Sekunde.
      */
-    private fun recordDiagnostics(e: RideEngine, nowMs: Long, lateMs: Long, tick: Int, result: TickResult, sent: Command?) {
+    private fun recordDiagnostics(e: RideEngine, nowMs: Long, lateMs: Long, tick: Int, result: TickResult, sent: TrainerCommand?) {
         val id = sessionId
         val wanted = id != null && settings.settings.value.diagnostics
         if (!wanted) {
@@ -592,7 +599,7 @@ class RideController(
         // Ein Sprung macht die laufende Ansage hinfällig, und das Einzählen hat immer Vorrang: Hineinreden könnte die
         // Stimme, wenn der Abschnitt währenddessen gekürzt wurde oder die Gerätestimme langsamer spricht als geschätzt.
         val jumped = event is RideEvent.StepStarted && event.manual
-        val countIn = event is RideEvent.Countdown && event.secondsLeft <= CueSounds.COUNT_IN_SECONDS
+        val countIn = event is RideEvent.Countdown && event.secondsLeft <= CueSounds.countInSeconds(event.phaseChange)
         if (jumped || countIn) voice.hush()
         // Sprachansage zum Ereignis (Ankündigung, Mitzählen in Serien, Halbzeit, Ende)
         val announcement = if (event is RideEvent.Upcoming) AnnouncementTiming.text(event, voice::durationMs) else Announcements.forEvent(event)
@@ -608,7 +615,7 @@ class RideController(
                 cue(CueSounds.stepStart(event.change))
             }
             // Einzählen: steigende Töne vor mehr Last, fallende vor weniger Last und vor dem Ende
-            is RideEvent.Countdown -> cue(CueSounds.countIn(event.change, event.secondsLeft))
+            is RideEvent.Countdown -> cue(CueSounds.countIn(event.change, event.secondsLeft, event.phaseChange))
             is RideEvent.LimiterChanged -> {
                 // positiv = gedrosselt, negativ = über das Workout-Soll angehoben
                 fun text(w: Int) = when {
@@ -755,7 +762,7 @@ class RideController(
         log.sessionId = null
         // Trainer aus dem ERG-Modus entlassen, damit nach dem Ende kein Sollwert stehen bleibt
         val releaseTicket = releasesDone.value
-        commands.trySend(Command.FreeRide)
+        commands.offer(TrainerCommand.FreeRide)
         val discard = discardOnFinish
         discardOnFinish = false
         val done = if (discard) {
@@ -850,6 +857,12 @@ class RideController(
     fun adjustBiasWatts(delta: Double) = onEngine("Bias $delta W") { it.adjustBiasWatts(delta) }
 
     fun resetBias() = onEngine("Bias zurücksetzen") { it.resetBias() }
+
+    /** Steigung der freien Fahrt (All-outs des FTP-Tests) */
+    fun adjustGrade(deltaPct: Double) = onEngine("Steigung $deltaPct %") { it.adjustGrade(deltaPct) }
+
+    /** FTP-Test: Ausbelastung erreicht oder Testblock abgebrochen, es geht ins Ausfahren. */
+    fun endTest() = onEngine("Test beenden") { it.endTest() }
 
     fun lap() = onEngine("Runde") { it.lap() }
 

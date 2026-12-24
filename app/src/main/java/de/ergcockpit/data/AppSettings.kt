@@ -4,6 +4,8 @@ import de.ergcockpit.core.control.DfaGuardConfig
 import de.ergcockpit.core.control.HrPlusConfig
 import de.ergcockpit.core.domain.AthleteProfile
 import de.ergcockpit.core.engine.EngineConfig
+import de.ergcockpit.core.ftptest.RampConfig
+import de.ergcockpit.core.ftptest.RpoConfig
 import de.ergcockpit.core.physics.PhysicsParams
 import kotlinx.serialization.Serializable
 import kotlin.math.max
@@ -22,6 +24,10 @@ object TrainerTransport {
 data class AppSettings(
     // Athlet
     val ftpW: Int = 250,
+    /** [ftpW] stammt aus einem FTP-Test und ist neuer als der Wert im Profil bei Intervals.icu */
+    val ftpFromTest: Boolean = false,
+    /** FTP, die Intervals.icu zuletzt gemeldet hat; 0 = unbekannt */
+    val profileFtpW: Int = 0,
     val maxHr: Int = 185,
     val lthr: Int = 165,
     val restingHr: Int = 50,
@@ -89,10 +95,15 @@ data class AppSettings(
     /** laufende Musik (z. B. Spotify) während Ton und Ansage leiser regeln */
     val duckMusic: Boolean = true,
     val softStartS: Int = 5,
-    val rampStepMinutes: Int = 6,
-    val rampStepWatts: Int = 20,
     /** Cockpit: Nebenwerte (Distanz, NP, TSS …) eingeblendet – Zustand der Taste „Werte“ */
     val cockpitDetails: Boolean = false,
+
+    // FTP-Tests (Auswahl auf der Übersicht)
+    val rpoWarmupPct: Int = RpoConfig().warmupPct,
+    /** Verschiebung der Startsteigung beider All-outs in Prozentpunkten */
+    val rpoGradeShiftPct: Double = RpoConfig().gradeShiftPct,
+    val rampStartW: Int = RampConfig().startW,
+    val rampStepW: Int = RampConfig().stepW,
 
     // Intervals.icu
     val intervalsBaseUrl: String = "https://intervals.icu",
@@ -133,6 +144,24 @@ data class AppSettings(
         )
         return if (powerZonesPct.isEmpty()) base else base.copy(powerZoneUpperPct = powerZonesPct)
     }
+
+    /** Übernimmt die FTP aus einem Test. */
+    fun withTestFtp(watts: Int): AppSettings = copy(ftpW = watts, ftpFromTest = true)
+
+    /**
+     * Übernimmt die FTP aus dem Profil. Eine Test-FTP bleibt stehen, bis das Profil einen neuen Wert meldet – sonst
+     * machte der nächste Abgleich das Testergebnis unbemerkt rückgängig.
+     */
+    fun withProfileFtp(watts: Int): AppSettings {
+        val unchanged = profileFtpW == 0 || watts == profileFtpW
+        return if (ftpFromTest && unchanged && watts != ftpW) copy(profileFtpW = watts) else copy(ftpW = watts, ftpFromTest = false, profileFtpW = watts)
+    }
+
+    fun withManualFtp(watts: Int): AppSettings = copy(ftpW = watts, ftpFromTest = false)
+
+    fun rpoConfig() = RpoConfig(warmupPct = rpoWarmupPct, gradeShiftPct = rpoGradeShiftPct)
+
+    fun rampConfig() = RampConfig(startW = rampStartW, stepW = rampStepW)
 
     fun physics() = PhysicsParams(massKg = weightKg + bikeKg, crr = crr, cdA = cdA, rho = rho, drivetrainLoss = drivetrainLoss)
 

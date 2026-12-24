@@ -108,7 +108,12 @@ class SimulatedDevices(
         }
 
         override suspend fun setSimulation(gradePct: Double, crr: Double, cwKgM: Double): Boolean {
-            trainerModel.targetW = null
+            trainerModel.climb(gradePct)
+            return trainerState.value == LinkState.CONNECTED
+        }
+
+        override suspend fun release(crr: Double, cwKgM: Double): Boolean {
+            trainerModel.roll()
             return trainerState.value == LinkState.CONNECTED
         }
     }

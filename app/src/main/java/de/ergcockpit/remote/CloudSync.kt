@@ -1,6 +1,7 @@
 package de.ergcockpit.remote
 
 import android.net.Uri
+import de.ergcockpit.core.domain.PLAUSIBLE_FTP_W
 import de.ergcockpit.core.workout.IcuWorkoutParser
 import de.ergcockpit.data.AppLog
 import de.ergcockpit.data.SettingsStore
@@ -10,10 +11,18 @@ import java.io.IOException
 import java.security.SecureRandom
 import java.time.LocalDate
 
-/** Ergebnis des Profilabgleichs; [rejected] nennt Werte, die als unplausibel nicht übernommen wurden. */
-class ProfileSyncResult(val profile: IcuProfile, val rejected: List<String>) {
+/**
+ * Ergebnis des Profilabgleichs; [rejected] nennt Werte, die als unplausibel nicht übernommen wurden.
+ *
+ * @param keptTestFtpW FTP aus einem Test, die statt des älteren Profilwerts stehen bleibt
+ */
+class ProfileSyncResult(val profile: IcuProfile, val rejected: List<String>, val keptTestFtpW: Int? = null) {
     /** kurzer Zusatz für die Meldung an den Nutzer; leer, wenn alles übernommen wurde */
-    val notice: String get() = if (rejected.isEmpty()) "" else " – nicht übernommen (unplausibel): ${rejected.joinToString()}"
+    val notice: String
+        get() = listOfNotNull(
+            keptTestFtpW?.let { " – FTP $it W aus dem Test bleibt" },
+            if (rejected.isEmpty()) null else " – nicht übernommen (unplausibel): ${rejected.joinToString()}",
+        ).joinToString("")
 }
 
 /** Abgleich mit Intervals.icu (Profil, Kalender) und die Strava-Anmeldung. */
@@ -41,16 +50,18 @@ class CloudSync(
             zipWithNext().all { (a, b) -> b > a } && all { it in range || it == OPEN_ZONE } -> this
             else -> emptyList<Int>().also { rejected += "$label $this" }
         }
-        val ftp = (p.indoorFtpW ?: p.ftpW).checked(FTP_RANGE, "FTP")
+        val ftp = (p.indoorFtpW ?: p.ftpW).checked(PLAUSIBLE_FTP_W, "FTP")
         val lthr = p.lthr.checked(HR_RANGE, "LTHR")
         val maxHr = p.maxHr.checked(HR_RANGE, "HFmax")
         val restingHr = p.restingHr.checked(RESTING_HR_RANGE, "Ruhepuls")
         val weight = p.weightKg?.takeIf { it.isFinite() }.checked(WEIGHT_RANGE, "Gewicht")
         val hrZones = p.hrZonesBpm.checkedZones(HR_RANGE, "HF-Zonen")
         val powerZones = p.powerZonesPct.checkedZones(POWER_ZONE_RANGE, "Leistungszonen")
-        settings.update { s ->
+        var keptTestFtp: Int? = null
+        settings.update { before ->
+            val s = if (ftp != null) before.withProfileFtp(ftp) else before
+            keptTestFtp = s.ftpW.takeIf { s.ftpFromTest }
             s.copy(
-                ftpW = ftp ?: s.ftpW,
                 lthr = lthr ?: s.lthr,
                 maxHr = maxHr ?: s.maxHr,
                 restingHr = restingHr ?: s.restingHr,
@@ -68,7 +79,7 @@ class CloudSync(
         } else {
             log.warn(TAG, "Profil übernommen, unplausible Werte behalten den bisherigen Stand: ${rejected.joinToString()}")
         }
-        return ProfileSyncResult(p, rejected)
+        return ProfileSyncResult(p, rejected, keptTestFtp)
     }
 
     /**
@@ -141,7 +152,6 @@ class CloudSync(
         private const val TAG = "Cloud"
 
         // plausible Bereiche der Profilwerte (Befund M13)
-        private val FTP_RANGE = 50..700
         private val HR_RANGE = 30..240
         private val RESTING_HR_RANGE = 25..120
         private val WEIGHT_RANGE = 30.0..250.0

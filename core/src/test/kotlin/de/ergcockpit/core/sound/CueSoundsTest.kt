@@ -33,6 +33,16 @@ class CueSoundsTest {
     }
 
     @Test
+    fun `vor einer neuen Testphase fallen fuenf Schlaege, die letzten drei wie sonst`() {
+        for (change in listOf(LoadChange.UP, LoadChange.DOWN)) {
+            val beats = (5 downTo 1).map { CueSounds.countIn(change, it, phaseChange = true)!!.single().frequencyHz }
+            val usual = (3 downTo 1).map { pitch(change, it) }
+            assertEquals(listOf(usual.first(), usual.first()) + usual, beats)
+        }
+        assertNull(CueSounds.countIn(LoadChange.UP, 6, phaseChange = true))
+    }
+
+    @Test
     fun `eingezaehlt werden nur die letzten drei Sekunden und nur echte Lastwechsel`() {
         assertNull(CueSounds.countIn(LoadChange.UP, 5))
         assertNull(CueSounds.countIn(LoadChange.UP, 4))

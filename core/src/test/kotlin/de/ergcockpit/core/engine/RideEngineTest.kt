@@ -20,8 +20,8 @@ import de.ergcockpit.core.protocol.EcgFrame
 import de.ergcockpit.core.sim.SimArtifact
 import de.ergcockpit.core.sim.SimHeart
 import de.ergcockpit.core.sim.SimTrainer
+import de.ergcockpit.core.workout.FreeErg
 import de.ergcockpit.core.workout.PlayerStatus
-import de.ergcockpit.core.workout.RampTestGenerator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -410,19 +410,8 @@ class RideEngineTest {
     }
 
     @Test
-    fun `Stufentest - HR+ bleibt aus, freies ERG verstellt die Leistung direkt`() {
-        val ramp = RideEngine(
-            RampTestGenerator.generate(250),
-            EngineConfig(athlete, hrPlus = HrPlusConfig(limitBpm = 90), hrPlusEnabled = true),
-        )
-        val ride = SimRide(ramp, withEcg = false)
-        ramp.start()
-        ride.run(1000) // 10 min Einfahren, erste Stufe 6 min, dann 40 s in der zweiten
-        assertTrue("im Stufentest ist HR+ je Schritt abgeschaltet", ride.results.all { it.state.hrReductionW == 0 })
-        assertFalse(ride.results.last().state.hrPlusActive)
-        assertEquals(150, ride.results.last().state.targetW) // zweite Stufe: 130 + 20 W
-
-        val free = RideEngine(RampTestGenerator.freeErg(150), EngineConfig(athlete))
+    fun `freies ERG verstellt die Leistung direkt`() {
+        val free = RideEngine(FreeErg.workout(150), EngineConfig(athlete))
         val freeRide = SimRide(free, withEcg = false)
         free.start()
         freeRide.run(20)

@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,14 +50,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.net.toUri
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutSource
-import de.ergcockpit.core.workout.RampTestConfig
-import de.ergcockpit.core.workout.RampTestGenerator
+import de.ergcockpit.core.workout.FreeErg
 import de.ergcockpit.data.AppLog
 import de.ergcockpit.data.SessionRepository
 import de.ergcockpit.data.SettingsStore
 import de.ergcockpit.data.StoredWorkout
 import de.ergcockpit.data.WorkoutRepository
 import de.ergcockpit.data.db.SessionEntity
+import de.ergcockpit.device.DeviceManager
 import de.ergcockpit.remote.CloudSync
 import de.ergcockpit.remote.IntervalsApi
 import de.ergcockpit.remote.UploadCoordinator
@@ -101,16 +102,19 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
     val intervals: IntervalsApi = koinInject()
     val uploads: UploadCoordinator = koinInject()
     val log: AppLog = koinInject()
+    val devices: DeviceManager = koinInject()
     val settingsError by settingsStore.readError.collectAsStateWithLifecycle()
 
     val settings by settingsStore.settings.collectAsStateWithLifecycle()
     val stored by workouts.observeAll().collectAsStateWithLifecycle(emptyList())
     val loaded by controller.workout.collectAsStateWithLifecycle()
     val recording by controller.recording.collectAsStateWithLifecycle()
+    val trainerInfo by devices.trainerInfo.collectAsStateWithLifecycle()
     val athlete = remember(settings) { settings.athlete() }
 
     var selected by remember { mutableStateOf<Workout?>(null) }
     var syncing by remember { mutableStateOf(false) }
+    var choosingTest by rememberSaveable { mutableStateOf(false) }
     var unfinished by remember { mutableStateOf<List<SessionEntity>>(emptyList()) }
     var batteryOptimized by remember { mutableStateOf(false) }
 
@@ -209,12 +213,16 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
                                     }
                                 unfinished = sessions.unfinished()
                                 val workout = ride?.workout
-                                if (workout != null) {
+                                if (workout == null) {
+                                    notify("Workout der Aufzeichnung nicht lesbar")
+                                } else if (workout.ftpTest != null) {
+                                    // Die Testblöcke gehören in eine Fahrt: Fortgesetzt gäbe es kein gültiges Ergebnis
+                                    notify("Bisheriger Teil gesichert – ein FTP-Test lässt sich nicht fortsetzen")
+                                    openSession(session.id)
+                                } else {
                                     controller.load(workout, resumeAtStep = session.lastStepIndex)
                                     notify("Bisheriger Teil gesichert – weiter ab Schritt ${session.lastStepIndex + 1}")
                                     openCockpit()
-                                } else {
-                                    notify("Workout der Aufzeichnung nicht lesbar")
                                 }
                             }
                         },
@@ -269,16 +277,11 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
                     OutlinedButton(onClick = { importer.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f), contentPadding = tight) {
                         Text("Datei laden", maxLines = 1, softWrap = false)
                     }
+                    OutlinedButton(onClick = { choosingTest = true }, modifier = Modifier.weight(1f), contentPadding = tight) {
+                        Text("FTP-Tests", maxLines = 1, softWrap = false)
+                    }
                     OutlinedButton(
-                        onClick = {
-                            selected = RampTestGenerator.generate(
-                                settings.ftpW, RampTestConfig(stepMinutes = settings.rampStepMinutes, stepWatts = settings.rampStepWatts),
-                            )
-                        },
-                        modifier = Modifier.weight(1f), contentPadding = tight,
-                    ) { Text("Stufentest", maxLines = 1, softWrap = false) }
-                    OutlinedButton(
-                        onClick = { selected = RampTestGenerator.freeErg((settings.ftpW * 0.5 / 5).toInt() * 5) },
+                        onClick = { selected = FreeErg.workout((settings.ftpW * 0.5 / 5).toInt() * 5) },
                         modifier = Modifier.weight(1f), contentPadding = tight,
                     ) { Text("Freies ERG", maxLines = 1, softWrap = false) }
                 }
@@ -298,7 +301,7 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
                     items(past, key = { "p" + it.workout.id }) { WorkoutRow(it, settings.ftpW, selected?.id == it.workout.id) { selected = it.workout } }
                     if (library.isNotEmpty()) item { Hint("BIBLIOTHEK", Modifier.padding(top = 10.dp)) }
                     items(library, key = { "l" + it.workout.id }) { WorkoutRow(it, settings.ftpW, selected?.id == it.workout.id) { selected = it.workout } }
-                    if (stored.isEmpty()) item { Hint("Noch keine Workouts: Kalender abgleichen, Datei importieren oder einen Stufentest erzeugen.", Modifier.padding(top = 12.dp)) }
+                    if (stored.isEmpty()) item { Hint("Noch keine Workouts: Kalender abgleichen oder Datei importieren.", Modifier.padding(top = 12.dp)) }
                 }
             }
 
@@ -388,6 +391,19 @@ fun DashboardScreen(notify: (String) -> Unit, openCockpit: () -> Unit, openSessi
             }
         }
     }
+
+    if (choosingTest) {
+        FtpTestHub(
+            settings, recording, freeRideSupported = trainerInfo?.supportsFreeRide != false,
+            onChange = { change -> scope.launch { settingsStore.update(change) } },
+            onLoad = {
+                choosingTest = false
+                controller.load(it)
+                openCockpit()
+            },
+            onDismiss = { choosingTest = false },
+        )
+    }
 }
 
 private fun sourceName(source: WorkoutSource): String = when (source) {
@@ -395,8 +411,8 @@ private fun sourceName(source: WorkoutSource): String = when (source) {
     WorkoutSource.FILE_ZWO -> "ZWO-Datei"
     WorkoutSource.FILE_ERG -> "ERG-Datei"
     WorkoutSource.FILE_MRC -> "MRC-Datei"
-    WorkoutSource.RAMP_TEST -> "DFA-Stufentest"
     WorkoutSource.FREE_ERG -> "Freies ERG"
+    WorkoutSource.FTP_RPO, WorkoutSource.FTP_RAMP -> "FTP-Test"
 }
 
 @Composable

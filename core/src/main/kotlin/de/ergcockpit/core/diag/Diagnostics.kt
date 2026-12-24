@@ -81,7 +81,7 @@ object TickCsv {
         "rr_ms", "rr_artefakte",
         "trainer_frisch", "trainer_alter_ms", "gurt_frisch", "gurt_alter_ms", "ekg_frisch", "bewegung_frisch", "gefiltert",
         "trainer_verbindung", "gurt_verbindung", "trainer_rssi", "gurt_rssi", "gurt_akku", "tablet_akku", "speicher_mb", "speichern_gestoert",
-        "np", "if", "tss", "kj", "runde", "marken", "ekg_ausschnitte", "ereignisse",
+        "np", "if", "tss", "kj", "runde", "marken", "ekg_ausschnitte", "ereignisse", "steigung_pct",
     )
 
     val headerLine: String get() = HEADER.joinToString(";")
@@ -107,7 +107,7 @@ object TickCsv {
             s.trainerFresh, probe.trainerAgeMs, s.heartFresh, probe.heartAgeMs, s.ecgFresh, probe.accFresh, s.filteredRecently,
             x.trainerLink, x.heartLink, x.trainerRssi, x.heartRssi, x.heartBatteryPct, x.tabletBatteryPct, x.heapMb, x.storageProblem,
             s.normalizedPowerW.f(1), s.intensityFactor.f(3), s.tss.f(1), s.workKj.f(2), s.lapIndex, s.markerCount, s.snapshotCount,
-            result.events.joinToString(" | ") { it.toString() },
+            result.events.joinToString(" | ") { it.toString() }, s.gradePct.f(1),
         )
         check(cells.size == HEADER.size) { "Spaltenzahl ${cells.size} ≠ Kopf ${HEADER.size}" }
         return cells.joinToString(";") { cell(it) }

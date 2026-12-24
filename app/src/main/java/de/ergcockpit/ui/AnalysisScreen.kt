@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,14 +48,16 @@ import de.ergcockpit.core.engine.Alpha1Final
 import de.ergcockpit.core.engine.AlphaSeconds
 import de.ergcockpit.core.engine.LapMark
 import de.ergcockpit.core.engine.RangeStats
-import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideSummary
+import de.ergcockpit.core.ftptest.FtpTestEvaluator
+import de.ergcockpit.core.ftptest.FtpTestResult
 import de.ergcockpit.core.metrics.DfaPoint
 import de.ergcockpit.core.metrics.ThresholdIssue
 import de.ergcockpit.core.metrics.ThresholdOutcome
 import de.ergcockpit.core.metrics.ThresholdRegression
 import de.ergcockpit.data.FitArchive
 import de.ergcockpit.data.SessionRepository
+import de.ergcockpit.data.SettingsStore
 import de.ergcockpit.data.StoredRide
 import de.ergcockpit.data.db.SessionEntity
 import de.ergcockpit.data.db.SessionStatus
@@ -95,6 +96,8 @@ private class Analysis(val ride: StoredRide) {
     val maxPower: Float = ride.samples.maxOfOrNull { it.powerW ?: 0 }?.toFloat() ?: 0f
     val maxHr: Float = ride.samples.maxOfOrNull { it.heartRate ?: 0 }?.toFloat() ?: 0f
 
+    /** Ergebnis, wenn die Fahrt ein FTP-Test war */
+    val ftpTest: FtpTestResult? = ride.workout?.let { FtpTestEvaluator.evaluate(it, ride.samples) }
 }
 
 /** Warum keine Schwellen angezeigt werden; [rhythmSkipped] = 30-s-Abschnitte, die nur wegen des Atemrhythmus fehlen. */
@@ -106,7 +109,7 @@ internal fun thresholdIssueText(outcome: ThresholdOutcome, rhythmSkipped: Int): 
         ThresholdIssue.NO_CLEAR_RELATION -> "α1 fällt in dieser Fahrt nicht erkennbar mit der Belastung (R² unter ${formatNumber(ThresholdRegression.MIN_R2, 1)})."
     }
     val rhythm = if (rhythmSkipped > 0) " In $rhythmSkipped weiteren Abschnitten bestimmt der Atemrhythmus das Signal." else ""
-    return "Nicht auswertbar: $reason$rhythm Am besten eignet sich der DFA-Stufentest."
+    return "Nicht auswertbar: $reason$rhythm Am besten eignet sich eine Fahrt mit langsam steigender Belastung."
 }
 
 /** Verlauf aller Fahrten und Post-Ride-Analyse der ausgewählten. */
@@ -203,6 +206,8 @@ private fun SessionDetail(
     val archive: FitArchive = koinInject()
     val intervals: IntervalsApi = koinInject()
     val strava: StravaApi = koinInject()
+    val settingsStore: SettingsStore = koinInject()
+    val settings by settingsStore.settings.collectAsStateWithLifecycle()
 
     val analysis by produceState<Analysis?>(null, session.id) {
         value = null
@@ -270,6 +275,16 @@ private fun SessionDetail(
                     u.message == UploadCoordinator.WAITING_MESSAGE || u.message == UploadCoordinator.RPE_WAITING_MESSAGE -> Palette.Warn
                     else -> Palette.TextDim
                 })
+            }
+
+            // ---------- FTP-Test ----------
+            a.ftpTest?.let { result ->
+                Panel(Modifier.fillMaxWidth(), color = Palette.SurfaceHigh) {
+                    SectionTitle("FTP-Test: ${result.kind.label}", Modifier.padding(bottom = 6.dp))
+                    FtpResultView(result, session.ftpW, settings.ftpW, settings.weightKg) { ftp ->
+                        scope.launch { settingsStore.update { it.withTestFtp(ftp) } }
+                    }
+                }
             }
 
             // ---------- Anstrengung ----------

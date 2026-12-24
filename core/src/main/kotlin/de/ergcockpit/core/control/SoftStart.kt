@@ -19,6 +19,11 @@ class SoftStart(
         elapsed = 0
     }
 
+    /** Beendet die Einblendung: Ein Abschnitt ohne ERG-Soll hat nichts einzublenden, der nächste mit Soll gilt sofort. */
+    fun cancel() {
+        elapsed = rampSeconds
+    }
+
     /** Liefert die Sollleistung dieser Sekunde und zählt die Einblendung weiter. */
     fun apply(targetW: Double): Double {
         if (elapsed >= rampSeconds || rampSeconds <= 0) return targetW

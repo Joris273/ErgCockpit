@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.net.toUri
 import de.ergcockpit.BuildConfig
+import de.ergcockpit.core.domain.PLAUSIBLE_FTP_W
 import de.ergcockpit.data.AppSettings
 import de.ergcockpit.data.DiagnosticsBundle
 import de.ergcockpit.data.FitArchive
@@ -259,7 +260,7 @@ fun SettingsScreen(notify: (String) -> Unit) {
             }
             Panel(Modifier.fillMaxWidth()) {
                 SectionTitle("Ablauf")
-                SwitchRow("Signalton und Farbblitz", s.soundEnabled, { v -> update { it.copy(soundEnabled = v) } }, hint = "Zählt die letzten drei Sekunden vor einem Lastwechsel mit Holzblock-Schlägen ein (steigend vor mehr Last, fallend vor weniger). Intervallstart: dreifache Ringglocke; Erholung: tiefer Gong.")
+                SwitchRow("Signalton und Farbblitz", s.soundEnabled, { v -> update { it.copy(soundEnabled = v) } }, hint = "Zählt die letzten drei Sekunden vor einem Lastwechsel mit Holzblock-Schlägen ein, im FTP-Test die letzten fünf vor jeder Phase: steigend vor mehr Last, fallend vor weniger. Intervallstart: dreifache Ringglocke; Erholung: tiefer Gong.")
                 SwitchRow("Sprachansagen", s.voiceEnabled, { v -> update { it.copy(voiceEnabled = v) } }, hint = "Mindestens 10 s vor dem Wechsel: was kommt (Dauer, Watt, Intervall 3 von 5). Lange Ansagen beginnen früher, damit sie vor dem Einzählen fertig sind. Kurze Serien wie 30/15 werden einmal vorher angesagt, danach zählt die Stimme nur mit („Zwei“ … „Letzte!“). Halbzeit in langen, harten Abschnitten.")
                 SwitchRow("Natürliche Stimme", s.voiceNatural, { v -> update { it.copy(voiceNatural = v) } }, hint = "Mit KI erzeugte Frauenstimme, fest in der App – ohne Netz und ohne Sprachausgabe des Geräts. Aus: Es spricht die Sprachausgabe des Geräts.")
                 SwitchRow("Musik währenddessen leiser", s.duckMusic, { v -> update { it.copy(duckMusic = v) } }, hint = "Spotify & Co. werden für Ton und Ansage kurz abgesenkt und kommen danach von selbst zurück – so sind die Signale auch im Kopfhörer zu hören.")
@@ -272,10 +273,6 @@ fun SettingsScreen(notify: (String) -> Unit) {
                     OutlinedButton(onClick = { controller.previewCues(up = true) }) { Text("Probe: Intervall") }
                     OutlinedButton(onClick = { controller.previewCues(up = false) }) { Text("Probe: Erholung") }
                     OutlinedButton(onClick = { controller.previewShortSeries() }) { Text("Probe: 30/15") }
-                }
-                UmbruchReihe(layout.narrow, zeilenAbstand = 6.dp) {
-                    IntField("Stufentest: Stufendauer", s.rampStepMinutes, 2..10, { v -> update { it.copy(rampStepMinutes = v) } }, half, "min")
-                    IntField("Stufentest: Stufenhöhe", s.rampStepWatts, 5..50, { v -> update { it.copy(rampStepWatts = v) } }, Modifier.fillMaxWidth(), "W")
                 }
             }
         }
@@ -352,8 +349,11 @@ private fun AthletePanel(s: AppSettings, narrow: Boolean, half: Modifier, update
             else "Werte von Hand pflegen oder unter Konten von Intervals.icu übernehmen.",
             Modifier.padding(bottom = 6.dp),
         )
+        if (s.ftpFromTest) {
+            Hint("Die FTP stammt aus deinem FTP-Test. Beim Abgleich bleibt sie stehen, bis Intervals.icu einen neuen Wert meldet.", Modifier.padding(bottom = 6.dp), Palette.Accent)
+        }
         UmbruchReihe(narrow, zeilenAbstand = 6.dp) {
-            IntField("FTP (Rolle)", s.ftpW, 50..600, { v -> update { it.copy(ftpW = v) } }, half, "W")
+            IntField("FTP (Rolle)", s.ftpW, PLAUSIBLE_FTP_W, { v -> update { it.withManualFtp(v) } }, half, "W")
             DecimalField("Körpergewicht", s.weightKg, 30.0..200.0, { v -> update { it.copy(weightKg = v) } }, Modifier.fillMaxWidth(), "kg")
         }
         UmbruchReihe(narrow, zeilenAbstand = 6.dp) {

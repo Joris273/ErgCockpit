@@ -109,7 +109,8 @@ class FtmsTrainerLink(
             battery = optional { t.read(BleUuids.BATTERY_SERVICE, BleUuids.BATTERY_LEVEL).firstOrNull()?.toInt()?.and(0xFF) }
         }
         val erg = mode == Mode.FTMS && (features?.supportsPowerTarget ?: true)
-        deviceInfo.value = DeviceInfo(name, transportKind, supportsErg = erg, batteryPct = battery)
+        val freeRide = mode == Mode.FTMS && (features?.supportsSimulation ?: true)
+        deviceInfo.value = DeviceInfo(name, transportKind, supportsErg = erg, batteryPct = battery, supportsFreeRide = freeRide)
     }
 
     override suspend fun onConnected(t: GattTransport) {

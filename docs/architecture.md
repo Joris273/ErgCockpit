@@ -46,16 +46,17 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 
 | Paket | Aufgabe |
 |---|---|
-| `domain` | `Athlete` (FTP, Zonen), `Workout`/Schritte |
+| `domain` | `Athlete` (FTP, Zonen), `Workout`/Schritte (`free` = freie Fahrt gegen eine Steigung, `testPhase` = Phase eines FTP-Tests), `FtpTest.kt` (`FtpTestKind`, `TestPhase`, `FreeLoad`, `PLAUSIBLE_FTP_W`) |
 | `physics` | `SpeedModel`: Geschwindigkeit/Distanz über kinetische Energie, 0,25-s-Teilschritte |
 | `control` | `HrSpikeFilter`, `HrPlusController`, `DfaGuard`, `SoftStart` |
 | `dsp` | `RrArtifactDetector` (schneller Detektor: EKG-Auslöser, Filter der Atemschätzung), `HrvAnalyzer` (Atmung aus R-R, RMSSD – kein α1 mehr), `RespirationEstimator` (aus R-R, nur noch Ersatz), `AccRespiration` + `AccRespirationEstimator` (Atmung aus der Brustkorbbewegung) |
 | `dsp.robust` | Robuster DFA α1 (Port von `robust_dfa.py`, 20.12.): `RobustDfaConfig` (ALLE Parameter + `Alpha1Quality`/`QualityReason`), `RobustDfa` (Artefakte → Interpolation → Einbrüche → DFA mit Box-Ausschluss, Atemdominanz, Qualität; Batch `analyse`), `RobustDfaStream` (live zweistufig: vorläufig kausal nur mit Artefakt-Ausschluss; final, sobald ein Ruhepunkt der Einbruch-Abweichung ≥ Rand hinter dem Fenster endgültig ist → bitgleich zur Gesamtauswertung), `RobustDfaCli` (`gradlew :core:robustDfa -Pfit=… [-Pcsv=…]`) |
 | `metrics` | NP/IF/TSS/kJ/Entkopplung, `ThresholdRegression` (α1 → 0,75; `evaluate` nennt den Grund, `MIN_R2` 0,5) |
-| `workout` | `WorkoutPlayer`, `RampTestGenerator`, `SeriesIndex` (kurze Serien), Parser für `.zwo/.erg/.mrc` und Intervals-`workout_doc` |
+| `workout` | `WorkoutPlayer`, `FreeErg`, `SeriesIndex` (kurze Serien), Parser für `.zwo/.erg/.mrc` und Intervals-`workout_doc` |
+| `ftptest` | FTP-Tests RPO 1–12 und Stufentest: `FtpTestProtocols` (baut sie als normale Workouts), `FtpFormulas`, `FtpTestEvaluator` (Ergebnis aus den Sekundenwerten, live und in der Analyse dieselbe Rechnung) |
 | `sound` | `CueSounds` (Klangsynthese), `Announcements` (Ansagetexte) |
 | `protocol` | `BleUuids`, `FtmsCodec`, `HeartRateCodec` (inkl. Polar PMD), `Dircon` |
-| `link` | `GattTransport` (Schnittstelle), `GattLink` (Reconnect-Schleife), `FtmsTrainerLink`, `GattHeartLink`, `DirconTransport` |
+| `link` | `GattTransport` (Schnittstelle), `GattLink` (Reconnect-Schleife), `FtmsTrainerLink`, `GattHeartLink`, `DirconTransport`, `TrainerCommand` (ERG, Steigung, Freigabe) + `CommandDelivery` (Zustellung mit Wiederholung) |
 | `engine` | `RideEngine` (1-Hz-`tick`; α1 vorläufig → `RideState` + `DfaGuard`, final → Samples nachgetragen; `mark()` + `RideMarker`/`MarkerKind` Seufzer/Atem anhalten/Trinken/Metronom an-aus), `RideState`, `TrainerLink`/`HeartLink`, `Alpha1Final` (Vollrechnung aus der FIT-Schlagfolge: sortiert, ≤ letztes Sample, gültig, ganze ms; `WindowLookup` hält einen Fensterwert `holdSeconds`) |
 | `ecg` | Ringpuffer, Snapshot-Auslöser mit Rate-Limit |
 | `fit` | `FitExporter` (record, hrv auf ganze ms, lap, session, Developer-Felder #0 `Alpha1` (final robust, leer bei ungültig), #2 `RespRate`, #3 `Alpha1Quality` uint8 0/1/2; #1 frei (früher Artifacts); Marken als `event` user_marker/marker, `data` = `MarkerKind.code`, Pausen-Marken zwischen Timer-Stopp und -Start), `FitRrReader` (hrv → ms), `FitMarkerReader` (Marken zurück, Sekundenauflösung), `FitTimeline` (Zeitachse in ganzen Sekunden: Start = erstes Sample − 1 s abgerundet, Record bei t = 0, je Sample +1 s, nach Pause Neuansatz an der gerundeten Wanduhr; Runden/Session/Timer daraus → 60 min = 3601 Records, Spanne = elapsed = timer; vorher fehlte t = 0 → Strava 59:59, und Tick-Zittern gab 3659,999 s) |
@@ -72,7 +73,7 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | `remote` | `HttpRunner`, `IntervalsApi`, `StravaApi`, `UploadCoordinator`, `FitDriveBackup`, `CloudSync` |
 | `ride` | `RideController` (Bindeglied Engine ↔ Geräte ↔ Datenbank ↔ UI; `discard()` verwirft eine Fahrt; `mark()` Ereignismarken; `ChartData` + `AlphaOverlay`: finale α1-Linie, vorläufiger Ausläufer, Einbrüche/Extraschläge/Marken auf Fahrsekunden), `RideService`, `AccRecorder` (Beschleunigungs-Rohdaten je Fahrt nach `files/acc/session_<id>.acc`) |
 | `postride` | `PostRideCoordinator` (Knopf „Nach dem Training“: Abruf, Verlaufs-Cache, lokale Ablage, Drive-Abgleich), `SecretDriveStore`, `DriveStatus` |
-| `ui` | `AppRoot` (Navigation), Cockpit (`CockpitScreen` + Bausteine `CockpitParts`; Kopfzeile rechts `SystemStatus`: Uhrzeit + Tablet-Akku, weil das Cockpit im Vollbild ohne Statusleiste läuft), Dashboard, Sensoren, Analyse, Einstellungen, `PostRidePanel`, `Charts` (u. a. `PlanTimeline`), `Theme` (`Palette`, `Radius`, Schrift, `WindowLayout`), `Components` (eigene Tasten) |
+| `ui` | `AppRoot` (Navigation), Cockpit (`CockpitScreen` + Bausteine `CockpitParts`; Kopfzeile rechts `SystemStatus`: Uhrzeit + Tablet-Akku, weil das Cockpit im Vollbild ohne Statusleiste läuft), Dashboard, Sensoren, Analyse, Einstellungen, `PostRidePanel`, `FtpTestHub` (Auswahl der FTP-Tests), `FtpTestViews` (Testkarte, Anweisung, Ergebnis), `Charts` (u. a. `PlanTimeline`), `Theme` (`Palette`, `Radius`, Schrift, `WindowLayout`), `Components` (eigene Tasten) |
 
 ## Datenfluss
 
@@ -133,6 +134,25 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
   spricht oder < 20 s Rest sind. Sprechdauer der Geräte-TTS schätzt `SpeechEstimate` (an 12 Google-Messungen geeicht).
   Im Diagnosemodus steht jede Ansage als Ereignis `ANSAGE` mit Dauer und Restzeit im Protokoll, dazu, wie viele
   Millisekunden nach Plan die Stimme wirklich eingesetzt hat.
+- **FTP-Tests** (24.12., ersetzen den DFA-Stufentest): Beide sind gewöhnliche Workouts mit `testPhase` je Schritt; Player,
+  Aufzeichnung, Runden, FIT und Upload brauchen keine Sonderwege. Alle Sollwerte stehen in Watt, damit eine Übernahme im
+  Ausfahren sie nicht verschiebt. Schritte mit `free` haben kein ERG-Soll: `TickResult.gradeCommandPct` →
+  `TrainerCommand.Slope` → `setSimulation` (0x11); ERG ↔ Steigung wechselt im Takt des Phasenwechsels, wird alle 10 s
+  aufgefrischt und von `CommandDelivery` wiederholt, bis der Trainer bestätigt (4× im Abstand von 300 ms, danach Warnung
+  und jede Sekunde ein weiterer Versuch). Ob der Trainer überhaupt Steigungen annimmt, fragt `RideController.probeSlope`
+  schon nach dem Laden des Tests mit 0 % (Ergebnis im App-Protokoll, bei Ablehnung Hinweis und Warnzeile vor dem Start).
+  In Testblöcken (`TestPhase.scored`) sperrt die Engine Sprünge, Dauer und Leistungskorrektur; hinaus geht es nur über
+  `endTest()`, hinein nur mit Vorlauf (`TEST_LEAD_S` 15 s, auch beim Abkürzen von Einfahren und Erholung). Die Rampe
+  endet von selbst nach > 10 s unter 25 % des Solls (`EngineTiming.rampStop…`, erst ab 60 s Rampe; Funklöcher zählen
+  nicht). Das ERG-Soll begrenzt in der Rampe nur `maxTargetW`, nicht 3 × FTP. Vor Phasenwechseln zählt es 5 statt 3 s ein
+  (`CueSounds.countInSeconds`). HR+, DFA-Wächter und Entkopplungshinweis ruhen.
+- **Auswertung der FTP-Tests:** arithmetisches Mittel der rohen Sekundenwerte; fehlende Werte zählen wie in `PowerMetrics`
+  nicht mit, gemeldete 0 W schon. `TestFault` macht ungültig (Block unvollständig, Pause > 5 s, > 10 % der Werte fehlen,
+  FTP außerhalb `PLAUSIBLE_FTP_W`), `TestNote` schränkt nur ein (Erholung < 20 min, Minute nicht stärker als 12 min).
+  Bezug für den Vergleich ist die FTP beim Start (`session.ftpW`).
+- **Test-FTP und Profilabgleich** (`AppSettings.withTestFtp/withProfileFtp/withManualFtp`): `ftpFromTest` schützt die
+  übernommene FTP, bis Intervals.icu einen neuen Wert meldet (`profileFtpW` = zuletzt gemeldeter); sonst nähme der nächste
+  Abgleich das Ergebnis unbemerkt zurück.
 - **Bemerkungen** der Schritte aus Intervals.icu erscheinen zu Schrittbeginn als Banner im Cockpit, aber nur, wenn sie
   mehr sagen als der Name (`cockpitNote`/`stepRemark`; Intervals schreibt den Namen oft als Text). „Gleich …“ steht
   nicht mehr im Banner – das sagt die Stimme und steht unter der Restzeit.
@@ -308,7 +328,7 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
 - **Cockpit:** `CockpitScreen.kt` (Zustand, drei Anordnungen `WideBody`/`NarrowBody` mit `Sizes`, Kopfzeile, Bemerkungen,
   Blätter „Mehr“/„Marke“/„Beenden“) + `CockpitParts.kt` (Modell `MetricView` je Messwert → `MetricCard` hoch/flach,
   `MetricRing`, `MiniValue`; `Stepper`, `MainButton`, `DockButton`, `EdgeButtons`, `DetailList`). Quer: Randflächen
-  − · Puls/α1 · Ring · Zeit/Kadenz · Randflächen + (je zwei: oben 5 %, unten 1 %, `EDGE_STEPS`), Zeitkarte mit Soll des
+  − · Puls/α1 · Ring · Zeit/Kadenz · Randflächen + (je zwei: oben 5 %, unten 1 %, `EdgeControl`), Zeitkarte mit Soll des
   laufenden und nächsten Abschnitts samt Korrektur (`PlayerSnapshot.stepTarget/nextTarget`), darunter `PlanTimeline` (Charts.kt, Marke in Planzeit, damit
   sie nach ±1 min im richtigen Block bleibt) und die spiegelbildliche Leiste. Ringwert = `ringMetric` (nicht
   gespeichert, startet mit Leistung); wer im Ring steht, gibt seinen Platz an die Leistung ab. Haupttaste: Start →
@@ -316,13 +336,18 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
   „Werte“ = `AppSettings.cockpitDetails` (Karten flach + zwei Listen à 7; auf halber Breite ersetzen Mini-Zeile und
   Listen die Karten und die Zeitleiste). Kein Live-Diagramm mehr im Cockpit (`RideChart` entfernt; `ChartData`
   bleibt für die Analyse). Feste Zeilenplätze in Karten und Ring, damit nichts springt.
+- **Cockpit im FTP-Test:** dieselbe Anordnung, nur der Inhalt wechselt mit `CockpitUi.testPhase`: Testkarte (`testView`)
+  auf dem Platz von α1, Anweisung und Countdown (`testHeadline`) statt des Namens in der Kopfzeile (schmal: eigene Zeile),
+  Randflächen für die Steigung in den All-outs, Mitte der Leiste (`Controls`) mit den Bedienelementen der Phase. Ergebnis
+  (`FtpResultView`) als Blatt im Ausfahren und als Karte in der Analyse, jeweils mit Übernahme nach Rückfrage.
 - **Sichtprüfung ohne Tablet:** Emulator-AVD `ErgCockpit_Tablet` (1504 × 940, `wm density 225` → 1070 × 668 dp; halbe
   Breite `wm size 746x940`, Hochformat `wm size 940x1504`; Pixel-7-Aussparung per `cmd overlay disable
   com.android.internal.emulation.pixel_7` aus). Debug-Bau dort mit `install -r -g`, immer `-s emulator-5554`.
 
 ## Unbelegt
 
-HR+ unter Last (griff in den Fahrten bis 21.12. nicht ein), natürliche Stimme und Randtasten in einer echten Fahrt.
+HR+ unter Last (griff in den Fahrten bis 21.12. nicht ein), natürliche Stimme und Randtasten in einer echten Fahrt,
+FTP-Tests am echten Trainer (Umschalten ERG ↔ Steigung, Startsteigung).
 Am 16.12. mit echter Fahrt belegt: ERG-Regelgüte (Ø < 1 W), Hintergrundbetrieb über 30 min, Strava-, Intervals- und
 Drive-Upload, HRV-Berichtsteile. Am 17.12. (zweite Fahrt, 60 min) belegt: neue Töne/Ansagen mit Musik, RPE-Dialog und
 RPE-PUT (Intervals übernimmt `icu_rpe`), ERG bei 64 rpm (Ø −1 W), H10-Beschleunigungsstrom (im Sitzen gegen Mitzählen).

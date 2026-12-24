@@ -12,6 +12,7 @@ import de.ergcockpit.core.control.SoftStart
 import de.ergcockpit.core.control.ZoneHrLimit
 import de.ergcockpit.core.domain.AthleteProfile
 import de.ergcockpit.core.domain.StepKind
+import de.ergcockpit.core.domain.TestPhase
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutStep
 import de.ergcockpit.core.dsp.AccRespiration
@@ -29,6 +30,8 @@ import de.ergcockpit.core.ecg.EcgRingBuffer
 import de.ergcockpit.core.ecg.EcgSnapshot
 import de.ergcockpit.core.ecg.SnapshotReason
 import de.ergcockpit.core.ecg.SnapshotTrigger
+import de.ergcockpit.core.ftptest.FtpTestEvaluator
+import de.ergcockpit.core.ftptest.FtpTestProgress
 import de.ergcockpit.core.metrics.Decoupling
 import de.ergcockpit.core.metrics.PowerMetrics
 import de.ergcockpit.core.metrics.RollingMean
@@ -108,6 +111,12 @@ data class EngineTiming(
     val trainerGapSoftStartMs: Long = 5000L,
     /** so dicht hintereinander gilt ein inhaltsgleiches HF-Paket als Doppel (Befund M1) */
     val duplicateHeartWindowMs: Long = 60L,
+    /** die Rampe eines FTP-Tests endet von selbst, wenn die Leistung länger als so viele Sekunden … */
+    val rampStopSeconds: Int = 10,
+    /** … unter diesem Anteil des Solls liegt (der Fahrer tritt nicht mehr) … */
+    val rampStopFraction: Double = 0.25,
+    /** … frühestens nach so vielen Sekunden Rampe: vorher gäbe es kein Ergebnis */
+    val rampStopAfterSeconds: Int = 60,
 )
 
 /**
@@ -187,6 +196,7 @@ data class SeriesPreview(val reps: Int, val workS: Int, val workW: Int?, val res
  * @param series gesetzt, wenn der Abschnitt eine Serie kurzer Intervalle beginnt
  * @param cadenceRpm Ziel-Trittfrequenz des Abschnitts, nur wenn sie sich gegenüber dem laufenden Abschnitt
  *   spürbar ändert (z. B. Kraftausdauer mit 65 rpm nach einer Pause mit 85 rpm)
+ * @param nextRampStage der Abschnitt ist die nächste Stufe einer laufenden Rampe
  */
 data class StepPreview(
     val name: String,
@@ -198,6 +208,7 @@ data class StepPreview(
     val reps: Int? = null,
     val series: SeriesPreview? = null,
     val cadenceRpm: Int? = null,
+    val nextRampStage: Boolean = false,
 )
 
 /** Ereignisse einer Sekunde für Ton, Anzeige und Protokoll. */
@@ -219,14 +230,23 @@ sealed interface RideEvent {
         val afterSeries: Boolean = false,
     ) : RideEvent
 
-    /** @param change Richtung des bevorstehenden Lastwechsels; [LoadChange.END] im letzten Abschnitt */
-    data class Countdown(val secondsLeft: Int, val change: LoadChange = LoadChange.SAME) : RideEvent
+    /**
+     * @param change Richtung des bevorstehenden Lastwechsels; [LoadChange.END] im letzten Abschnitt
+     * @param phaseChange es beginnt eine neue Phase eines FTP-Tests
+     */
+    data class Countdown(val secondsLeft: Int, val change: LoadChange = LoadChange.SAME, val phaseChange: Boolean = false) : RideEvent
 
     /**
      * Ankündigung des nächsten Abschnitts [secondsLeft] Sekunden vor dem Wechsel (Sprachansage).
      * @param next `null` vor dem Ende des Workouts
+     * @param phaseChange es beginnt eine neue Phase eines FTP-Tests
      */
-    data class Upcoming(val secondsLeft: Int, val change: LoadChange, val next: StepPreview?) : RideEvent
+    data class Upcoming(
+        val secondsLeft: Int,
+        val change: LoadChange,
+        val next: StepPreview?,
+        val phaseChange: Boolean = false,
+    ) : RideEvent
 
     /** Halbzeit eines langen, harten Abschnitts. */
     data class Halfway(val remainingS: Int) : RideEvent
@@ -262,6 +282,10 @@ data class RideState(
     val targetW: Int? = null,
     /** Original-Soll inkl. Bias, vor HR+ */
     val baseTargetW: Int? = null,
+    /** Steigung, gegen die gerade frei gefahren wird; `null` im ERG-Modus */
+    val gradePct: Double? = null,
+    /** Stand des FTP-Tests; `null` in jeder anderen Einheit */
+    val ftpTest: FtpTestProgress? = null,
     val hrReductionW: Int = 0,
     val dfaReductionW: Int = 0,
     val hrPlusEnabled: Boolean = false,
@@ -317,13 +341,15 @@ class TickResult(
     val sample: RideSample?,
     /** in dieser Sekunde eingetroffene R-R-Intervalle, roh und mit Markierung */
     val newBeats: List<RrBeat>,
-    /** an den Trainer zu sendende Sollleistung oder `null`, wenn nichts zu senden ist */
+    /** an den Trainer zu sendende Sollleistung (ERG) oder `null`, wenn nichts zu senden ist */
     val targetCommandW: Int?,
     val events: List<RideEvent>,
     val snapshot: EcgSnapshot?,
     val newLap: LapMark?,
     /** Zwischenwerte nur für das Diagnoseprotokoll */
     val probe: EngineProbe = EngineProbe(),
+    /** an den Trainer zu sendende Steigung (freie Fahrt, kein ERG) oder `null`, wenn nichts zu senden ist */
+    val gradeCommandPct: Double? = null,
 )
 
 /**
@@ -412,7 +438,14 @@ class RideEngine(
     private val respirationShown = HeldValue((config.respirationHoldSeconds * 1000).toLong())
     private val alphaHistory = ArrayDeque<Double>()
     private var lastCommandW: Int? = null
+    private var lastGradePct: Double? = null
     private var secondsSinceCommand = 0
+
+    /** Sekunden in Folge, in denen in der Rampe eines FTP-Tests nicht mehr getreten wird */
+    private var rampIdleS = 0
+
+    /** FTP beim Start; eine im Ausfahren übernommene Test-FTP ändert sie nicht mehr */
+    private var startFtpW = config.athlete.ftpW
 
     /** Abschnitt, für den die Sollwertgrenze zuletzt gemeldet wurde */
     private var cappedStep = -1
@@ -425,8 +458,8 @@ class RideEngine(
     private var halfwayStep = -1
     private var lastReductionW = 0
 
-    /** Sollleistung der zuletzt verarbeiteten Sekunde – Bezug für die Richtung eines Lastwechsels */
-    private var previousTargetW: Double? = null
+    /** Last der zuletzt verarbeiteten Sekunde (siehe [loadW]) – Bezug für die Richtung eines Lastwechsels */
+    private var previousLoadW: Double? = null
     private var rideStarted = false
     private var filteredAgo = Int.MAX_VALUE / 2
     private var decoupling: Double? = null
@@ -505,6 +538,7 @@ class RideEngine(
     // ---- Bedienung ----
 
     fun start() {
+        startFtpW = config.athlete.ftpW
         handle(player.start())
         softStart.trigger()
     }
@@ -528,17 +562,46 @@ class RideEngine(
 
     // Bei Sprüngen und Intervallwechseln gibt es bewusst keinen Sanftanlauf: das volle Soll gilt ab der
     // ersten Sekunde, sonst fehlt kurzen Intervallen Zeit in der Zielzone.
-    fun skipForward() = handle(player.skipForward())
+    //
+    // In den Testblöcken eines FTP-Tests liegen Dauer und Soll fest, heraus geht es nur über [endTest]. Sonst wäre das
+    // Ergebnis nicht vergleichbar.
 
-    fun skipBack() = handle(player.skipBack())
+    /** Zum nächsten Schritt; in einen Testblock nie unvorbereitet, sondern mit [TEST_LEAD_S] Vorlauf samt Einzählen. */
+    fun skipForward() {
+        if (inTestBlock) return
+        if (player.snapshot().nextStep?.testPhase?.scored == true) player.shortenTo(TEST_LEAD_S) else handle(player.skipForward())
+    }
+
+    fun skipBack() {
+        // Nach dem Einfahren würde ein Testblock doppelt gefahren
+        if (workout.ftpTest == null || player.snapshot().step?.testPhase == TestPhase.WARMUP) handle(player.skipBack())
+    }
 
     fun jumpTo(index: Int) = handle(player.jumpTo(index))
 
-    fun adjustStep(deltaSeconds: Int) = player.adjustCurrentStep(deltaSeconds)
+    /** Beendet die Testblöcke eines FTP-Tests (Ausbelastung oder Abbruch): Es geht sofort ins Ausfahren. */
+    fun endTest() {
+        val phase = player.snapshot().step?.testPhase
+        if (phase == null || phase == TestPhase.COOLDOWN) return
+        jumpTo(workout.steps.indexOfFirst { it.testPhase == TestPhase.COOLDOWN })
+    }
 
-    fun adjustBiasPercent(delta: Double) = player.adjustBiasPercent(delta)
+    /** `true` in einem Schritt, dessen Leistung ins Testergebnis eingeht */
+    private val inTestBlock: Boolean get() = player.snapshot().step?.testPhase?.scored == true
+
+    fun adjustStep(deltaSeconds: Int) {
+        if (!inTestBlock) player.adjustCurrentStep(deltaSeconds)
+    }
+
+    /** Verstellt die Steigung, gegen die gerade frei gefahren wird. */
+    fun adjustGrade(deltaPct: Double) = player.adjustGrade(deltaPct)
+
+    fun adjustBiasPercent(delta: Double) {
+        if (!inTestBlock) player.adjustBiasPercent(delta)
+    }
 
     fun adjustBiasWatts(delta: Double) {
+        if (inTestBlock) return
         // Im freien ERG-Modus verstellen die Watt-Tasten direkt die Sollleistung.
         val step = player.snapshot().step
         if (step != null && step.openEnded && step.start != null) {
@@ -595,9 +658,10 @@ class RideEngine(
                     val step = workout.steps[event.index]
                     halfwayStep = -1
                     closeStep(event.index)
-                    val target = player.snapshot().baseTargetW
+                    // Die Korrektur aus dem Einfahren soll nicht unbemerkt in Erholung und Ausfahren weitergelten
+                    if (step.testPhase?.scored == true) player.resetBias()
                     // Der erste Abschnitt nach dem Start bringt immer Last auf die Beine
-                    val change = if (rideStarted) LoadChange.between(previousTargetW, target) else LoadChange.between(null, target)
+                    val change = changeInto(step, if (rideStarted) previousLoadW else null, player.snapshot().baseTargetW)
                     rideStarted = true
                     val pos = series.positionOf(event.index)
                     val workPos = pos?.takeIf { it.isWork }
@@ -611,8 +675,9 @@ class RideEngine(
                 }
                 is PlayerEvent.Countdown -> {
                     val snap = player.snapshot()
-                    val change = if (snap.nextStep == null) LoadChange.END else LoadChange.between(snap.baseTargetW, snap.nextTargetW)
-                    pendingEvents += RideEvent.Countdown(event.secondsLeft, change)
+                    val next = snap.nextStep
+                    val change = if (next == null) LoadChange.END else changeInto(next, loadW(snap.step, snap.baseTargetW), snap.nextTargetW)
+                    pendingEvents += RideEvent.Countdown(event.secondsLeft, change, next?.beginsTestPhase(snap.step) == true)
                 }
                 PlayerEvent.Finished -> {
                     closeStep(workout.steps.size)
@@ -621,6 +686,13 @@ class RideEngine(
             }
         }
     }
+
+    /** Last eines Schritts für Signal und Ansage: das ERG-Soll, bei freier Fahrt im FTP-Test die erwartete Leistung. */
+    private fun loadW(step: WorkoutStep?, targetW: Double?): Double? = targetW ?: step?.free?.expectedW?.toDouble()
+
+    /** Richtung des Wechsels in [next]; jede Stufe einer Rampe bringt mehr Last, auch wenn der Sprung anteilig klein ist. */
+    private fun changeInto(next: WorkoutStep, fromW: Double?, targetW: Double?): LoadChange =
+        if (next.testPhase == TestPhase.RAMP) LoadChange.UP else LoadChange.between(fromW, loadW(next, targetW))
 
     /** Serie kurzer Intervalle: Arbeit oder Pause dauert unter einer Minute. */
     private fun isShort(pos: SeriesPosition): Boolean {
@@ -717,19 +789,23 @@ class RideEngine(
             )
         } else null
         val repPos = nextPos?.takeIf { it.isWork && !nextShort }
+        val ramp = nextStep.testPhase == TestPhase.RAMP
         return RideEvent.Upcoming(
             remaining,
-            LoadChange.between(snap.baseTargetW, snap.nextTargetW),
-            StepPreview(
+            changeInto(nextStep, loadW(step, snap.baseTargetW), snap.nextTargetW),
+            phaseChange = nextStep.beginsTestPhase(step),
+            next = StepPreview(
                 name = nextStep.name,
                 kind = nextStep.kind,
-                durationS = if (nextStep.openEnded) null else player.stepDurationS(next),
+                // Eine Rampe endet erst mit der Ausbelastung, die Dauer der Stufe sagt nichts
+                durationS = if (nextStep.openEnded || ramp) null else player.stepDurationS(next),
                 startW = snap.nextTarget?.fromW,
                 endW = snap.nextTarget?.toW,
                 rep = repPos?.number,
                 reps = repPos?.series?.reps,
                 series = seriesPreview,
                 cadenceRpm = cadenceChange(step, nextStep),
+                nextRampStage = ramp && step.testPhase == TestPhase.RAMP,
             ),
         )
     }
@@ -773,7 +849,7 @@ class RideEngine(
     }
 
     private fun isSteadyEndurance(step: WorkoutStep): Boolean {
-        if (step.isRamp || step.start == null) return false
+        if (step.isRamp || step.start == null || step.testPhase != null) return false
         if (step.kind == StepKind.WARMUP || step.kind == StepKind.COOLDOWN) return false
         val ftp = config.athlete.ftpW
         val mean = step.meanTargetW(ftp) ?: return false
@@ -905,8 +981,13 @@ class RideEngine(
             assignFinals()
             // Außerhalb eines Blocks bleibt der Wert des letzten stehen
             if (_samples.size % 10 == 0) steadyBlock(sample.stepIndex)?.let(::blockDecoupling)?.let { decoupling = it }
-            handle(player.tick())
-            announce()
+            val stepEvents = player.tick()
+            if (rampGivenUp(before, power)) {
+                endTest()
+            } else {
+                handle(stepEvents)
+                announce()
+            }
         }
 
         // 5. Regelung: HR+ und DFA-Wächter wirken auf das Soll der kommenden Sekunde
@@ -915,8 +996,12 @@ class RideEngine(
         // Ein nicht endliches Soll (z. B. NaN aus einer Workout-Datei) gilt als „kein ERG-Ziel“ statt den Takt mit
         // einer Ausnahme abzubrechen (Befund H3)
         val base = now.baseTargetW?.takeIf { player.status == PlayerStatus.RUNNING && it.isFinite() }
-        val capW = config.limits.targetCapW(config.athlete.ftpW)
-        previousTargetW = now.baseTargetW
+        // Freie Fahrt gegen eine Steigung (All-out im FTP-Test)
+        val grade = now.gradePct?.takeIf { player.status == PlayerStatus.RUNNING && base == null }
+        // Die Stufen einer Rampe liegen fest und enden bei der Ausbelastung; ein Vielfaches einer zu niedrig hinterlegten
+        // FTP würde sie kappen und das Ergebnis verfälschen
+        val capW = if (step?.testPhase == TestPhase.RAMP) config.limits.maxTargetW else config.limits.targetCapW(config.athlete.ftpW)
+        previousLoadW = loadW(step, now.baseTargetW)
         // Grenze des Abschnitts: HF-Vorgabe des Schritts, sonst Zonen-Automatik, sonst feste Grenze
         val choice = resolveHrLimit(step, now.baseTargetW)
         val limitBpm = choice.effectiveBpm(config.hrLimitOffsetBpm)
@@ -930,6 +1015,7 @@ class RideEngine(
         val hrActive = config.hrPlusEnabled && (step?.hrPlus ?: true) && choice.regulates
         val dfaActive = config.dfaGuardEnabled && (step?.hrPlus ?: true)
         var command: Int? = null
+        var gradeCommand: Double? = null
         var hrState = if (config.hrPlusEnabled) LimiterState.IDLE else LimiterState.OFF
         var dfaState = if (config.dfaGuardEnabled) LimiterState.IDLE else LimiterState.OFF
         var hrReduction = 0.0
@@ -970,11 +1056,21 @@ class RideEngine(
                 }
             } else {
                 lastCommandW = null
+                softStart.cancel()
             }
+            if (grade != null) {
+                secondsSinceCommand++
+                if (grade != lastGradePct || secondsSinceCommand >= config.timing.commandRefreshSeconds) {
+                    gradeCommand = grade
+                    secondsSinceCommand = 0
+                }
+            }
+            lastGradePct = grade
         } else if (player.status == PlayerStatus.PAUSED) {
             // In der Pause gibt der Controller den Trainer frei (Befund M9); nach dem Fortsetzen geht das Soll sofort
             // wieder hinaus, auch wenn es sich nicht geändert hat.
             lastCommandW = null
+            lastGradePct = null
         }
         if (implausibleTrainerValues > reportedImplausible && tickCount % IMPLAUSIBLE_REPORT_SECONDS == 0) {
             pendingEvents += RideEvent.ImplausibleTrainerData(implausibleTrainerValues - reportedImplausible)
@@ -1015,6 +1111,8 @@ class RideEngine(
                 lastCommandW
             },
             baseTargetW = now.baseTargetW?.roundedOrNull(),
+            gradePct = now.gradePct.takeIf { now.baseTargetW == null },
+            ftpTest = testProgress(now),
             hrReductionW = hrReduction.roundToInt(),
             dfaReductionW = dfaReduction.roundToInt(),
             hrPlusEnabled = config.hrPlusEnabled,
@@ -1073,7 +1171,35 @@ class RideEngine(
             alphaFinalCount = dfa.finals.size,
             arrivedBeats = newBeats,
         )
-        return TickResult(state, sample, recordedBeats, command, events, snapshot, lap, probe)
+        return TickResult(state, sample, recordedBeats, command, events, snapshot, lap, probe, gradeCommand)
+    }
+
+    /**
+     * `true`, wenn der Fahrer in der Rampe eines FTP-Tests aufgehört hat zu treten. Sekunden ohne Messwert sind ein
+     * Funkloch und zählen weder als Abbruch noch als Weiterfahren.
+     */
+    private fun rampGivenUp(before: PlayerSnapshot, powerW: Int?): Boolean {
+        val timing = config.timing
+        if (before.step?.testPhase != TestPhase.RAMP) {
+            rampIdleS = 0
+        } else if (powerW != null) {
+            val idle = powerW < timing.rampStopFraction * (before.baseTargetW ?: 0.0)
+            val rampS = _samples.count { workout.steps[it.stepIndex].testPhase == TestPhase.RAMP }
+            rampIdleS = if (idle && rampS > timing.rampStopAfterSeconds) rampIdleS + 1 else 0
+        }
+        return rampIdleS > timing.rampStopSeconds
+    }
+
+    private fun testProgress(now: PlayerSnapshot): FtpTestProgress? {
+        val phase = now.step?.testPhase ?: return null
+        val result = FtpTestEvaluator.evaluate(workout, _samples) ?: return null
+        return FtpTestProgress(
+            phase = phase,
+            result = result,
+            previousFtpW = startFtpW,
+            finished = phase == TestPhase.COOLDOWN || now.status == PlayerStatus.FINISHED,
+            stopInS = if (rampIdleS > 0 && phase == TestPhase.RAMP) config.timing.rampStopSeconds + 1 - rampIdleS else null,
+        )
     }
 
     /** Letzter Anzeigezustand (ohne neue Sekunde zu verarbeiten). */
@@ -1164,6 +1290,9 @@ class RideEngine(
 
         /** Arbeit oder Pause unter dieser Dauer macht eine Serie „kurz“ (z. B. 30/15, 40/20) */
         const val SHORT_INTERVAL_S = 60
+
+        /** Vorlauf vor einem Testblock, wenn man Einfahren oder Erholung abkürzt */
+        const val TEST_LEAD_S = 15
 
         /** ab dieser Dauer sagt die Stimme in harten Abschnitten die Halbzeit an */
         const val HALFWAY_MIN_STEP_S = 120

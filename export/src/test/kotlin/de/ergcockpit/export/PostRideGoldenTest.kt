@@ -1,7 +1,6 @@
 package de.ergcockpit.export
 
 import de.ergcockpit.dyn.Dyn
-import de.ergcockpit.dyn.Obj
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

@@ -25,7 +25,19 @@ class SimTrainer(seed: Long = 1L, private val deadTimeS: Int = 1, private val ta
     var targetW: Double? = null
 
     /** Leistung des „Fahrers“ ohne ERG-Vorgabe */
-    var freeRidePowerW: Double = 130.0
+    var freeRidePowerW: Double = ROLLING_POWER_W
+
+    /** Trainer freigegeben: Der Fahrer rollt locker weiter. */
+    fun roll() {
+        targetW = null
+        freeRidePowerW = ROLLING_POWER_W
+    }
+
+    /** Freie Fahrt gegen eine Steigung: Der Fahrer hält 36 km/h, die Leistung folgt also der Steigung. */
+    fun climb(gradePct: Double) {
+        targetW = null
+        freeRidePowerW = max(0.0, LEVEL_POWER_W + POWER_PER_GRADE_W * gradePct)
+    }
 
     /** `false` = der Fahrer tritt nicht (Tretpause) */
     var pedaling: Boolean = true
@@ -39,6 +51,14 @@ class SimTrainer(seed: Long = 1L, private val deadTimeS: Int = 1, private val ta
         val noisy = if (power < 1.0) 0.0 else power * (1.0 + 0.012 * random.nextGaussian())
         val rpm = if (pedaling) cadence.coerceIn(60.0, 110.0) else 0.0
         return SimTrainerOutput(max(0.0, noisy).roundToInt(), rpm, speedKmh = 0.0)
+    }
+
+    private companion object {
+        const val ROLLING_POWER_W = 130.0
+
+        /** 36 km/h in der Ebene und je Prozent Steigung, mit den Vorgabewerten des Physikmodells (83 kg) */
+        const val LEVEL_POWER_W = 233.0
+        const val POWER_PER_GRADE_W = 83.0
     }
 }
 

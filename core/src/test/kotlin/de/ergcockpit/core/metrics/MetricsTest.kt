@@ -92,7 +92,7 @@ class MetricsTest {
 
     @Test
     fun `Schwellenregression liest VT1 bei 0,75 ab`() {
-        // Synthetischer Stufentest: alpha1 fällt linear mit HF und Leistung, dazu etwas Streuung.
+        // Synthetische Fahrt mit steigender Belastung: alpha1 fällt linear mit HF und Leistung, dazu etwas Streuung.
         val r = Random(1)
         val points = ArrayList<DfaPoint>()
         for (hr in 110..175) {

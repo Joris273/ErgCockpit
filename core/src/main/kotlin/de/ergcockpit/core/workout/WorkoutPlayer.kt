@@ -50,6 +50,8 @@ data class PlayerSnapshot(
     val nextStepIndex: Int? = null,
     /** Soll des nächsten Schritts inkl. Bias; `null` ohne ERG-Ziel */
     val nextTarget: StepTarget? = null,
+    /** Steigung des laufenden Schritts inkl. Handkorrektur; `null`, wenn er nicht gegen eine Steigung gefahren wird */
+    val gradePct: Double? = null,
 )
 
 /**
@@ -62,6 +64,7 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
 
     private val steps = workout.steps
     private val extraSeconds = IntArray(steps.size)
+    private val extraGradePct = DoubleArray(steps.size)
 
     var status: PlayerStatus = PlayerStatus.READY
         private set
@@ -72,11 +75,11 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
     var totalElapsedS: Int = 0
         private set
 
-    /** Bias in Prozent der Sollleistung (wirkt auf alle Schritte) */
+    /** Bias in Prozent der Sollleistung (wirkt auf alle Schritte außer den Testblöcken eines FTP-Tests) */
     var biasPercent: Double = 0.0
         private set
 
-    /** Bias in Watt (wirkt auf alle Schritte) */
+    /** Bias in Watt (wirkt wie [biasPercent]) */
     var biasWatts: Double = 0.0
         private set
 
@@ -152,7 +155,7 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
         return listOf(PlayerEvent.StepStarted(stepIndex, manual = true))
     }
 
-    /** Springt direkt zu einem Schritt (z. B. zum Ausfahren nach einem Stufentest). */
+    /** Springt direkt zu einem Schritt (z. B. zum Ausfahren nach einem FTP-Test). */
     fun jumpTo(index: Int): List<PlayerEvent> {
         if (status == PlayerStatus.FINISHED || status == PlayerStatus.READY) return emptyList()
         if (index !in steps.indices) return emptyList()
@@ -175,6 +178,23 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
         val newDuration = if (deltaSeconds < 0 && current < minimum) current else target
         extraSeconds[stepIndex] = newDuration - step.durationS
     }
+
+    /** Kürzt den laufenden Schritt auf höchstens [seconds] Restzeit; verlängert nie. */
+    fun shortenTo(seconds: Int) {
+        val step = currentStep ?: return
+        if (step.openEnded || status == PlayerStatus.READY || status == PlayerStatus.FINISHED) return
+        if (stepDurationS(stepIndex) - elapsedInStepS > seconds) extraSeconds[stepIndex] = elapsedInStepS + seconds - step.durationS
+    }
+
+    /** Verstellt die Steigung des laufenden Schritts; ohne Wirkung, wenn er nicht gegen eine Steigung gefahren wird. */
+    fun adjustGrade(deltaPct: Double) {
+        val current = gradePct(stepIndex) ?: return
+        val wanted = ((current + deltaPct) * 10).roundToInt() / 10.0
+        extraGradePct[stepIndex] += wanted.coerceIn(GRADE_MIN_PCT, GRADE_MAX_PCT) - current
+    }
+
+    private fun gradePct(index: Int): Double? =
+        steps.getOrNull(index)?.free?.let { (it.gradePct + extraGradePct[index]).coerceIn(GRADE_MIN_PCT, GRADE_MAX_PCT) }
 
     fun adjustBiasPercent(delta: Double) {
         biasPercent = (biasPercent + delta).coerceIn(-50.0, 50.0)
@@ -215,14 +235,15 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
             totalElapsedS = totalElapsedS,
             totalRemainingS = totalRemaining,
             planTargetW = plan,
-            baseTargetW = plan?.let { withBias(it) },
+            baseTargetW = plan?.let { withBias(step, it) },
             nextStep = next,
-            nextTargetW = nextIndex?.let { planTarget(steps[it], it, 0.0) }?.let { withBias(it) },
+            nextTargetW = nextIndex?.let { targetAt(it) },
             biasPercent = biasPercent,
             biasWatts = biasWatts,
             stepTarget = step?.let { targetRange(stepIndex) },
             nextStepIndex = nextIndex,
             nextTarget = nextIndex?.let(::targetRange),
+            gradePct = gradePct(stepIndex),
         )
     }
 
@@ -237,7 +258,7 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
     fun targetAt(index: Int, atEnd: Boolean = false): Double? {
         val step = steps.getOrNull(index) ?: return null
         val at = if (atEnd) stepDurationS(index).toDouble() else 0.0
-        return planTarget(step, index, at)?.let { withBias(it) }
+        return planTarget(step, index, at)?.let { withBias(step, it) }
     }
 
     /**
@@ -252,7 +273,9 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
         return step.targetW(at, ftpW, duration)
     }
 
-    private fun withBias(planW: Double): Double = max(0.0, planW * (1.0 + biasPercent / 100.0) + biasWatts)
+    /** Das Soll eines Testblocks liegt fest, sonst wäre das Ergebnis nicht vergleichbar. */
+    private fun withBias(step: WorkoutStep, planW: Double): Double =
+        if (step.testPhase?.scored == true) planW else max(0.0, planW * (1.0 + biasPercent / 100.0) + biasWatts)
 
     private fun advance(manual: Boolean): List<PlayerEvent> {
         val next = nextPlayable(stepIndex)
@@ -269,5 +292,9 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
         const val COUNTDOWN_SECONDS = 5
         const val RESTART_GRACE_SECONDS = 5
         const val MIN_REMAINING_SECONDS = 5
+
+        /** Grenzen der Steigung, mit der der Trainer belastet wird */
+        const val GRADE_MIN_PCT = -5.0
+        const val GRADE_MAX_PCT = 15.0
     }
 }

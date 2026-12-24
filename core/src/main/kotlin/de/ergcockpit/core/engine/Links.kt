@@ -18,12 +18,14 @@ data class TrainerData(
     val speedKmh: Double?,
 )
 
+/** @param supportsFreeRide der Trainer kann gegen eine Steigung frei gefahren werden (nötig für die All-outs des RPO-Tests) */
 data class DeviceInfo(
     val name: String,
     val transport: Transport,
     val supportsErg: Boolean = true,
     val batteryPct: Int? = null,
     val rssi: Int? = null,
+    val supportsFreeRide: Boolean = true,
 )
 
 /** Ein HR-Paket mit seiner Ankunftszeit. */

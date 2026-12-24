@@ -45,8 +45,8 @@ data class Note(
  * Die Signaltöne der Fahrt – gebaut, um neben Musik im Kopfhörer zu bestehen und die Richtung des
  * Lastwechsels ohne Blick auf den Bildschirm klarzumachen:
  *
- * - Einzählen der letzten drei Sekunden mit trockenen Holzblock-Schlägen, steigend vor mehr Last, fallend
- *   vor weniger Last. Perkussive Klänge mit kräftigem Einsatz setzen sich gegen Musik durch, ohne zu piepsen.
+ * - Einzählen der letzten drei Sekunden (vor einer neuen Phase eines FTP-Tests: fünf) mit trockenen
+ *   Holzblock-Schlägen, steigend vor mehr Last, fallend vor weniger Last. Perkussive Klänge mit kräftigem Einsatz setzen sich gegen Musik durch, ohne zu piepsen.
  * - Last kommt: dreifache Ringglocke wie zum Rundenbeginn beim Boxen.
  * - Last geht: tiefer, ruhiger Gong zum Durchatmen.
  * - Ende: kurze Fanfare; HR+ greift ein: zwei tiefe Bläserstöße.
@@ -71,21 +71,28 @@ object CueSounds {
     /** so viele Sekunden vor dem Wechsel beginnt das Einzählen */
     const val COUNT_IN_SECONDS = 3
 
+    /** … und so viele vor einer neuen Phase eines FTP-Tests */
+    const val PHASE_COUNT_IN_SECONDS = 5
+
     private const val TICK_MS = 140
     private const val BELL_MS = 900
     private const val BELL_GAP_MS = 170
     private const val GONG_MS = 1500
 
+    fun countInSeconds(phaseChange: Boolean): Int = if (phaseChange) PHASE_COUNT_IN_SECONDS else COUNT_IN_SECONDS
+
     /**
      * Einzählton [secondsLeft] Sekunden vor einem Wechsel oder `null`, wenn in dieser Sekunde keiner
-     * fällig ist. Ohne spürbaren Lastwechsel wird nicht eingezählt.
+     * fällig ist. Ohne spürbaren Lastwechsel wird nicht eingezählt. Vor einer neuen Testphase ([phaseChange]) gehen
+     * den drei Schlägen zwei auf dem ersten Ton voraus.
      */
-    fun countIn(change: LoadChange, secondsLeft: Int): List<Note>? {
-        if (secondsLeft !in 1..COUNT_IN_SECONDS) return null
+    fun countIn(change: LoadChange, secondsLeft: Int, phaseChange: Boolean = false): List<Note>? {
+        if (secondsLeft !in 1..countInSeconds(phaseChange)) return null
         val rising = listOf(A4, CS5, E5)
+        val beat = min(secondsLeft, COUNT_IN_SECONDS)
         val pitch = when (change) {
-            LoadChange.UP -> rising[COUNT_IN_SECONDS - secondsLeft]
-            LoadChange.DOWN, LoadChange.END -> rising[secondsLeft - 1]
+            LoadChange.UP -> rising[COUNT_IN_SECONDS - beat]
+            LoadChange.DOWN, LoadChange.END -> rising[beat - 1]
             LoadChange.SAME -> return null
         }
         return listOf(Note(pitch, TICK_MS, timbre = Timbre.TICK))

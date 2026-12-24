@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,10 +85,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import de.ergcockpit.core.domain.AthleteProfile
+import de.ergcockpit.core.domain.TestPhase
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutStep
 import de.ergcockpit.core.engine.LinkState
 import de.ergcockpit.core.engine.MarkerKind
+import de.ergcockpit.core.engine.RideEngine
 import de.ergcockpit.core.engine.RideEvent
 import de.ergcockpit.core.engine.RideState
 import de.ergcockpit.core.sim.SimArtifact
@@ -98,11 +101,13 @@ import de.ergcockpit.device.DeviceManager
 import de.ergcockpit.ride.RideController
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import kotlin.math.roundToInt
 
 /**
  * Live-Cockpit. In der Mitte ein Ring mit dem wichtigsten Messwert (Leistung, auf Wunsch Puls, Kadenz oder α1),
  * links und rechts Karten, an den Rändern große Flächen für Leistung ±, unten Plan-Zeitleiste und Tastenleiste.
- * Die Bausteine stehen in CockpitParts.kt.
+ * Im FTP-Test steht am Platz von α1 die Testkarte, die Kopfzeile sagt, was zu tun ist, und statt der Puls-Grenze gibt
+ * es die Taste der Phase. Die Bausteine stehen in CockpitParts.kt und FtpTestViews.kt.
  */
 @Composable
 fun CockpitScreen(onMenu: () -> Unit) {
@@ -162,7 +167,8 @@ fun CockpitScreen(onMenu: () -> Unit) {
     val narrow = layout.narrow
     val tight = narrow && layout.short
     val sizes = remember(narrow, tight) { Sizes(narrow, tight) }
-    val scrolls = layout.height < sizes.neededHeight(details)
+    val headline = testHeadline(state)
+    val scrolls = layout.height < sizes.neededHeight(details, headline != null)
 
     // Bemerkung zum Abschnitt: erscheint zu Beginn von selbst, wenn sie mehr sagt als die Zeitkarte; ein Druck auf die
     // Zeitkarte hält sie fest, ein Druck auf die Bemerkung blendet sie für diesen Abschnitt aus.
@@ -173,7 +179,7 @@ fun CockpitScreen(onMenu: () -> Unit) {
     val power = powerView(state)
     val heart = heartView(state, athlete)
     val cadence = cadenceView(state)
-    val alpha = alphaView(state)
+    val alpha = testView(state) ?: alphaView(state)
     val byMetric = { metric: Metric ->
         when (metric) {
             Metric.POWER -> power
@@ -183,8 +189,11 @@ fun CockpitScreen(onMenu: () -> Unit) {
         }
     }
     val duration = player?.stepDurationS
+    val phase = testPhase(current, state)
+    // Eine Rückfrage zur Testphase verfällt, wenn die Phase von selbst wechselt
+    LaunchedEffect(phase) { if (sheet == Sheet.SHORTEN || sheet == Sheet.END_TEST) sheet = Sheet.NONE }
     val ui = CockpitUi(
-        workout = current, state = state, settings = settings, athlete = athlete, controller = controller, sizes = sizes,
+        workout = current, state = state, settings = settings, athlete = athlete, controller = controller, sizes = sizes, testPhase = phase,
         ring = byMetric(ringMetric),
         time = timeView(state),
         // Wer im Ring steht, gibt seinen Platz an die Leistung ab; alle anderen Karten bleiben, wo sie sind
@@ -192,7 +201,7 @@ fun CockpitScreen(onMenu: () -> Unit) {
         onSwap = { home -> ringMetric = if (ringMetric == home) Metric.POWER else home },
         onRing = { ringMetric = Metric.POWER },
         ringProgress = if (player != null && duration != null && duration > 0) (player.elapsedInStepS.toFloat() / duration).coerceIn(0f, 1f) else 0f,
-        hasNote = stepHasNote(player?.step) || current.description.isNotBlank(),
+        hasNote = !showsHeadline(current, state) && (stepHasNote(player?.step) || current.description.isNotBlank()),
         onNote = {
             notePinned = !notePinned
             noteDismissedAt = -1
@@ -202,6 +211,16 @@ fun CockpitScreen(onMenu: () -> Unit) {
         onMore = { sheet = Sheet.MORE },
         onMarker = { sheet = Sheet.MARKER },
         onStop = { if (state.status == PlayerStatus.READY) controller.stop() else sheet = Sheet.STOP },
+        onTest = {
+            when (phase) {
+                // Ausbelastung: ohne Rückfrage sofort ins Ausfahren
+                TestPhase.RAMP -> controller.endTest()
+                TestPhase.RECOVERY -> sheet = Sheet.SHORTEN
+                TestPhase.SPRINT, TestPhase.TRIAL -> sheet = Sheet.END_TEST
+                TestPhase.COOLDOWN -> sheet = Sheet.RESULT
+                TestPhase.WARMUP, null -> Unit
+            }
+        },
         scrolls = scrolls, tight = tight,
     )
 
@@ -235,7 +254,9 @@ fun CockpitScreen(onMenu: () -> Unit) {
                 .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             verticalArrangement = Arrangement.spacedBy(sizes.gap),
         ) {
-            TopBar(current, state, trainerState, heartState, ecgActive, accepted == false && trainerInfo?.supportsErg != false, devices, narrow, tight, onMenu)
+            // Ohne ERG-Unterstützung ist ein abgelehntes Soll erwartbar; eine abgelehnte Steigung im All-out ist es nie
+            val rejected = accepted == false && (player?.gradePct != null || trainerInfo?.supportsErg != false)
+            TopBar(current, state, headline, trainerState, heartState, ecgActive, rejected, devices, narrow, tight, onMenu)
             if (narrow) NarrowBody(ui) else WideBody(ui)
         }
         if (note != null) {
@@ -249,14 +270,30 @@ fun CockpitScreen(onMenu: () -> Unit) {
     }
 
     when (sheet) {
-        Sheet.MORE -> MoreSheet(state, settings, controller) { sheet = Sheet.NONE }
+        Sheet.MORE -> MoreSheet(state, phase, settings, controller) { sheet = Sheet.NONE }
         Sheet.MARKER -> MarkerSheet(state, controller) { sheet = Sheet.NONE }
         Sheet.STOP -> StopSheet(controller) { sheet = Sheet.NONE }
+        Sheet.SHORTEN -> ShortenSheet(controller) { sheet = Sheet.NONE }
+        Sheet.END_TEST -> EndTestSheet(controller) { sheet = Sheet.NONE }
+        Sheet.RESULT -> CockpitSheet("Ergebnis: ${current.ftpTest?.label ?: ""}", { sheet = Sheet.NONE }) {
+            state.ftpTest?.let { test ->
+                FtpResultView(test.result, test.previousFtpW, settings.ftpW, settings.weightKg) { ftp ->
+                    scope.launch { settingsStore.update { it.withTestFtp(ftp) } }
+                }
+            }
+        }
         Sheet.NONE -> Unit
     }
 }
 
-private enum class Sheet { NONE, MORE, MARKER, STOP }
+private enum class Sheet { NONE, MORE, MARKER, STOP, SHORTEN, END_TEST, RESULT }
+
+/** Phase des FTP-Tests, auch schon vor dem Start; `null` in jeder anderen Einheit. */
+private fun testPhase(workout: Workout, state: RideState): TestPhase? =
+    if (workout.ftpTest == null) null else state.player?.step?.testPhase ?: TestPhase.WARMUP
+
+/** Im gestarteten FTP-Test steht die Anweisung in der Kopfzeile und wird nicht zusätzlich eingeblendet. */
+private fun showsHeadline(workout: Workout, state: RideState): Boolean = workout.ftpTest != null && state.status != PlayerStatus.READY
 
 /** Maße der drei Anordnungen an einer Stelle, damit Abstände und Tastenhöhen überall zusammenpassen. */
 private class Sizes(val narrow: Boolean, val tight: Boolean) {
@@ -282,10 +319,14 @@ private class Sizes(val narrow: Boolean, val tight: Boolean) {
     fun stageWhenScrolling(details: Boolean): Dp = if (narrow) 230.dp else if (details) 400.dp else 300.dp
 
     /** Fensterhöhe, ab der alles ohne Scrollen passt */
-    fun neededHeight(details: Boolean): Dp = when {
-        !narrow -> top + timeline + dock + gap * 5 + if (details) 380.dp else 280.dp
-        tight -> top + card * 2 + timeline + stepper + dock + gap * 8 + 160.dp
-        else -> top + card * 2 + timeline + stepper + dock + gap * 8 + 200.dp + if (details) lists + gap else 0.dp
+    fun neededHeight(details: Boolean, headline: Boolean): Dp {
+        val height = when {
+            !narrow -> top + timeline + dock + gap * 5 + if (details) 380.dp else 280.dp
+            tight -> top + card * 2 + timeline + stepper + dock + gap * 8 + 160.dp
+            else -> top + card * 2 + timeline + stepper + dock + gap * 8 + 200.dp + if (details) lists + gap else 0.dp
+        }
+        // Anweisung des FTP-Tests: schmal in einer eigenen Zeile, breit an der Stelle des Namens
+        return if (narrow && headline) height + HEADLINE_ROW + 4.dp else height
     }
 }
 
@@ -297,6 +338,7 @@ private class CockpitUi(
     val athlete: AthleteProfile,
     val controller: RideController,
     val sizes: Sizes,
+    val testPhase: TestPhase?,
     val ring: MetricView,
     val time: MetricView,
     val slot: (Metric) -> MetricView,
@@ -310,10 +352,15 @@ private class CockpitUi(
     val onMore: () -> Unit,
     val onMarker: () -> Unit,
     val onStop: () -> Unit,
+    /** Taste der laufenden Testphase */
+    val onTest: () -> Unit,
     val scrolls: Boolean,
     val tight: Boolean,
 ) {
     val started: Boolean get() = state.status != PlayerStatus.READY
+
+    /** All-out eines FTP-Tests: kein ERG, statt der Leistung lässt sich die Steigung verstellen */
+    val allOut: Boolean get() = testPhase == TestPhase.SPRINT || testPhase == TestPhase.TRIAL
     val canMark: Boolean get() = state.status == PlayerStatus.RUNNING || state.status == PlayerStatus.PAUSED
 
     /** Farbe des Fortschrittsbogens: kurz vor dem Wechsel warnend, in der Pause wie die Pausentaste */
@@ -341,7 +388,7 @@ private fun ColumnScope.WideBody(ui: CockpitUi) {
         val (left, right) = detailValues(ui.state)
         RingGlow(ui, diameter, Modifier.align(Alignment.Center))
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            EdgeButtons(false, gap, Modifier.width(sizes.edge).fillMaxHeight(), ui.controller::adjustBiasPercent)
+            Edge(ui, plus = false)
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                 val card = if (ui.details) Modifier.fillMaxWidth().height(sizes.flatCard) else Modifier.fillMaxWidth().weight(1f)
                 SlotCard(ui, Metric.HEART, flat, card)
@@ -357,7 +404,7 @@ private fun ColumnScope.WideBody(ui: CockpitUi) {
                 SlotCard(ui, Metric.CADENCE, flat, card)
                 if (ui.details) DetailList(right, Modifier.fillMaxWidth().weight(1f))
             }
-            EdgeButtons(true, gap, Modifier.width(sizes.edge).fillMaxHeight(), ui.controller::adjustBiasPercent)
+            Edge(ui, plus = true)
         }
     }
     TimelineBar(ui)
@@ -367,8 +414,7 @@ private fun ColumnScope.WideBody(ui: CockpitUi) {
             Main(ui, Modifier.weight(2f).fillMaxHeight())
             NextButton(ui, Modifier.weight(1f).fillMaxHeight())
         }
-        DurationStepper(ui, Modifier.weight(1.1f).fillMaxHeight(), 72.dp)
-        HrStepper(ui, Modifier.weight(1.1f).fillMaxHeight(), 72.dp)
+        Controls(ui, Modifier.weight(2.2f).fillMaxHeight(), 72.dp)
         Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(gap)) {
             MarkerButton(ui, Modifier.weight(1f).fillMaxHeight())
             DetailsButton(ui, Modifier.weight(1f).fillMaxHeight())
@@ -391,11 +437,11 @@ private fun ColumnScope.NarrowBody(ui: CockpitUi) {
         val diameter = min(maxHeight, maxWidth - sizes.edge * 2 - gap * 2).coerceAtLeast(MIN_RING_DIAMETER)
         RingGlow(ui, diameter, Modifier.align(Alignment.Center))
         Row(Modifier.fillMaxSize(), horizontalArrangement = row) {
-            EdgeButtons(false, gap, Modifier.width(sizes.edge).fillMaxHeight(), ui.controller::adjustBiasPercent)
+            Edge(ui, plus = false)
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 MetricRing(ui.ring, ui.ringProgress, ui.arcColor, diameter, onClick = ui.onRing.takeIf { ui.ring.metric != Metric.POWER })
             }
-            EdgeButtons(true, gap, Modifier.width(sizes.edge).fillMaxHeight(), ui.controller::adjustBiasPercent)
+            Edge(ui, plus = true)
         }
     }
     val (left, right) = detailValues(ui.state)
@@ -430,11 +476,7 @@ private fun ColumnScope.NarrowBody(ui: CockpitUi) {
         }
         TimelineBar(ui)
     }
-    val stepWidth = if (ui.tight) 64.dp else 76.dp
-    Row(Modifier.fillMaxWidth().height(sizes.stepper), horizontalArrangement = row) {
-        DurationStepper(ui, Modifier.weight(1f).fillMaxHeight(), stepWidth)
-        HrStepper(ui, Modifier.weight(1f).fillMaxHeight(), stepWidth)
-    }
+    Controls(ui, Modifier.fillMaxWidth().height(sizes.stepper), if (ui.tight) 64.dp else 76.dp)
     Row(Modifier.fillMaxWidth().height(sizes.dock), horizontalArrangement = row) {
         Main(ui, Modifier.weight(1.5f).fillMaxHeight())
         NextButton(ui, Modifier.weight(1f).fillMaxHeight())
@@ -506,7 +548,9 @@ private fun Main(ui: CockpitUi, modifier: Modifier) {
 
 @Composable
 private fun NextButton(ui: CockpitUi, modifier: Modifier) {
-    DockButton(Icons.Rounded.SkipNext, "Nächster", modifier, enabled = ui.started) { ui.controller.skipForward() }
+    // Im FTP-Test nur beim Ein- und Ausfahren; aus Testblock und Erholung führt die Taste der Phase
+    val free = ui.testPhase == null || ui.testPhase == TestPhase.WARMUP || ui.testPhase == TestPhase.COOLDOWN
+    DockButton(Icons.Rounded.SkipNext, "Nächster", modifier, enabled = ui.started && free) { ui.controller.skipForward() }
 }
 
 @Composable
@@ -522,6 +566,71 @@ private fun DetailsButton(ui: CockpitUi, modifier: Modifier) {
 @Composable
 private fun MoreButton(ui: CockpitUi, modifier: Modifier) {
     DockButton(Icons.Rounded.MoreHoriz, "Mehr", modifier, onClick = ui.onMore)
+}
+
+/** Randfläche: verstellt die Leistung, im All-out eines FTP-Tests die Steigung. In der Rampe liegt das Soll fest. */
+@Composable
+private fun Edge(ui: CockpitUi, plus: Boolean) {
+    EdgeButtons(
+        plus, ui.sizes.gap, Modifier.width(ui.sizes.edge).fillMaxHeight(),
+        control = if (ui.allOut) EdgeControl.GRADE else EdgeControl.POWER, enabled = ui.testPhase != TestPhase.RAMP,
+        onStep = if (ui.allOut) ui.controller::adjustGrade else ui.controller::adjustBiasPercent,
+    )
+}
+
+/** Mitte der Leiste: zwei gleich breite Stufentasten. Im FTP-Test stehen dort die Bedienelemente der laufenden Phase. */
+@Composable
+private fun Controls(ui: CockpitUi, modifier: Modifier, stepWidth: Dp) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(ui.sizes.gap)) {
+        val slot = Modifier.weight(1f).fillMaxHeight()
+        when (ui.testPhase) {
+            null -> {
+                DurationStepper(ui, slot, stepWidth)
+                HrStepper(ui, slot, stepWidth)
+            }
+            TestPhase.WARMUP -> {
+                DurationStepper(ui, slot, stepWidth)
+                PowerStepper(ui, slot, stepWidth)
+            }
+            TestPhase.SPRINT, TestPhase.TRIAL -> {
+                GradeStepper(ui, slot, stepWidth)
+                ActionButton("Test abbrechen", "ohne Ergebnis", slot, Palette.tinted(Palette.Error, 0.22f), Palette.ErrorOnTint, ui.onTest)
+            }
+            TestPhase.RECOVERY -> {
+                PowerStepper(ui, slot, stepWidth)
+                ActionButton("Erholung verkürzen / Weiter", "20 min empfohlen", slot, onClick = ui.onTest)
+            }
+            TestPhase.RAMP -> ActionButton("Ausbelastung / Test beenden", "sofort ins Ausfahren", slot, Palette.Error, Palette.OnError, ui.onTest)
+            TestPhase.COOLDOWN -> {
+                DurationStepper(ui, slot, stepWidth)
+                val result = ui.state.ftpTest?.result
+                val ftp = result?.ftpW?.takeIf { result.valid }
+                if (ftp != null) {
+                    ActionButton("Ergebnis ansehen", "neue FTP $ftp W", slot, Palette.Ok, Palette.OnOk, ui.onTest)
+                } else {
+                    ActionButton("Ergebnis ansehen", result?.let { "Test ${invalidText(it)}" } ?: "", slot, onClick = ui.onTest)
+                }
+            }
+        }
+    }
+}
+
+/** Steigung, gegen die im All-out gefahren wird */
+@Composable
+private fun GradeStepper(ui: CockpitUi, modifier: Modifier, stepWidth: Dp) {
+    Stepper(
+        "Steigung ± 0,5 %", gradeText(ui.state.player?.gradePct), modifier, stepWidth,
+        onMinus = { ui.controller.adjustGrade(-0.5) }, onPlus = { ui.controller.adjustGrade(0.5) },
+    )
+}
+
+/** Sollleistung des laufenden Abschnitts in Watt */
+@Composable
+private fun PowerStepper(ui: CockpitUi, modifier: Modifier, stepWidth: Dp) {
+    Stepper(
+        "Leistung ± 5 W", "${formatInt(ui.state.player?.baseTargetW?.roundToInt())} W", modifier, stepWidth,
+        onMinus = { ui.controller.adjustBiasWatts(-5.0) }, onPlus = { ui.controller.adjustBiasWatts(5.0) },
+    )
 }
 
 /** Dauer des laufenden Abschnitts um eine Minute kürzen oder verlängern; die Mitte zeigt die aktuelle Dauer. */
@@ -556,6 +665,7 @@ private fun HrStepper(ui: CockpitUi, modifier: Modifier, stepWidth: Dp) {
 private fun TopBar(
     workout: Workout,
     state: RideState,
+    headline: TestHeadline?,
     trainer: LinkState,
     heart: LinkState,
     ecgActive: Boolean,
@@ -567,9 +677,12 @@ private fun TopBar(
 ) {
     val player = state.player
     val simButtons: @Composable () -> Unit = {
-        SimButton("HF-Spike") { devices.inject(SimArtifact.SPIKE) }
-        SimButton("Aussetzer") { devices.inject(SimArtifact.MISSED_BEAT) }
-        SimButton("Funkloch") { devices.inject(SimArtifact.DROPOUT) }
+        // Im FTP-Test braucht die Anweisung den Platz; dort zählt nur „Tretpause“
+        if (headline == null) {
+            SimButton("HF-Spike") { devices.inject(SimArtifact.SPIKE) }
+            SimButton("Aussetzer") { devices.inject(SimArtifact.MISSED_BEAT) }
+            SimButton("Funkloch") { devices.inject(SimArtifact.DROPOUT) }
+        }
         var pedaling by remember { mutableStateOf(devices.simulatedPedaling) }
         SimButton(if (pedaling) "Tretpause" else "Treten") {
             pedaling = !pedaling
@@ -582,7 +695,9 @@ private fun TopBar(
         DeviceBadge("EKG", if (ecgActive) Palette.Ok else Palette.TextFaint, true, labels)
     }
     val warning: @Composable () -> Unit = {
-        Text("Trainer bestätigt Soll nicht", color = Palette.Warn, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+        // vor dem Start geht nur die Steigung hinaus, mit der ein Test den Trainer prüft
+        val slope = player?.gradePct != null || state.status == PlayerStatus.READY
+        Text("Trainer bestätigt ${if (slope) "Steigung" else "Soll"} nicht", color = Palette.Warn, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
     }
     if (narrow) {
         // schmal: Gerätestatus, Akku und Uhrzeit bleiben immer ganz sichtbar; Name und Schritt kürzen mit „…“
@@ -597,8 +712,11 @@ private fun TopBar(
                 badges(!tight)
                 SystemStatus(Modifier.padding(start = 12.dp, end = 4.dp))
             }
+            if (headline != null) {
+                Box(Modifier.fillMaxWidth().height(HEADLINE_ROW), contentAlignment = Alignment.Center) { Headline(headline) }
+            }
             if (devices.isSimulated || commandRejected) {
-                Row(Modifier.fillMaxWidth().height(34.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(HEADLINE_ROW).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     if (commandRejected) {
                         warning()
                         Spacer(Modifier.width(12.dp))
@@ -613,14 +731,18 @@ private fun TopBar(
         MenuButton(onMenu, small = false)
         // Linker Block nimmt den ganzen freien Platz, damit Geräte, Akku und Uhrzeit bündig am rechten Rand stehen
         Row(Modifier.weight(1f).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            FitText(workout.name, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = Palette.Text), Modifier.weight(1f, fill = false))
-            if (player != null) {
-                // Mit den Knöpfen des Simulators wird es eng: dann entfallen die Striche, der Name hat Vorrang
-                if (!devices.isSimulated) {
-                    Spacer(Modifier.width(14.dp))
-                    StepPips(player.stepIndex, player.stepCount)
+            if (headline != null) {
+                Headline(headline)
+            } else {
+                FitText(workout.name, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = Palette.Text), Modifier.weight(1f, fill = false))
+                if (player != null) {
+                    // Mit den Knöpfen des Simulators wird es eng: dann entfallen die Striche, der Name hat Vorrang
+                    if (!devices.isSimulated) {
+                        Spacer(Modifier.width(14.dp))
+                        StepPips(player.stepIndex, player.stepCount)
+                    }
+                    Text("Schritt ${player.stepIndex + 1} von ${player.stepCount}", Modifier.padding(start = 14.dp), color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
                 }
-                Text("Schritt ${player.stepIndex + 1} von ${player.stepCount}", Modifier.padding(start = 14.dp), color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -636,6 +758,15 @@ private fun TopBar(
         // Das Cockpit läuft im Vollbild ohne Statusleiste: Uhrzeit und Akkustand dezent ganz rechts
         SystemStatus(Modifier.padding(start = 14.dp, end = 4.dp))
     }
+}
+
+/** Anweisung des FTP-Tests; Countdown und Warnungen in Orange. */
+@Composable
+private fun Headline(headline: TestHeadline) {
+    FitText(
+        headline.text,
+        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = if (headline.urgent) Palette.Warn else Palette.Text),
+    )
 }
 
 @Composable
@@ -665,6 +796,9 @@ private fun StepPips(index: Int, count: Int) {
 }
 
 private const val MAX_PIPS = 40
+
+/** Zeile der Kopfzeile für die Anweisung des FTP-Tests bzw. die Knöpfe des Simulators (schmal) */
+private val HEADLINE_ROW = 34.dp
 
 /** kleinster Ringdurchmesser; darunter ragt der Ring über seinen Platz hinaus, statt das Layout zu sprengen */
 private val MIN_RING_DIAMETER = 96.dp
@@ -721,13 +855,14 @@ private fun stepRemark(step: WorkoutStep): String? = step.text?.trim()?.takeIf {
  * Wählt die Bemerkung, die gerade gezeigt wird: vor dem Start das Ziel des Workouts, zu Beginn eines Abschnitts dessen
  * Bemerkung, wenn sie mehr sagt als sein Name. Was als Nächstes kommt, steht in der Zeitkarte und wird angesagt; dafür
  * gibt es bewusst keine Einblendung. Festgehalten ([pinned]) bleibt die Bemerkung des laufenden Abschnitts stehen.
+ * Im gestarteten FTP-Test steht alles in der Kopfzeile.
  */
 internal fun cockpitNote(workout: Workout, state: RideState, pinned: Boolean, dismissedAtStep: Int): CockpitNote? {
     val player = state.player ?: return null
     val dismissed = dismissedAtStep == player.stepIndex
     val goal = workout.description.trim().takeIf { it.isNotEmpty() }
     val goalNote = goal?.let { CockpitNote("Ziel des Workouts", it) }
-    if (state.status == PlayerStatus.FINISHED) return null
+    if (state.status == PlayerStatus.FINISHED || showsHeadline(workout, state)) return null
     if (state.status == PlayerStatus.READY) return goalNote.takeIf { pinned || !dismissed }
     val step = player.step ?: return null
     val title = step.section?.takeIf { it.isNotBlank() } ?: "Bemerkung"
@@ -760,7 +895,7 @@ private fun NoteBanner(note: CockpitNote, tight: Boolean, modifier: Modifier, on
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Blätter: Mehr, Marke, Beenden
+// Blätter: Mehr, Marke, Beenden, FTP-Test
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Die Marken in der Reihenfolge von Auswahl und Tasten 1–4; das Metronom zeigt, was ein Druck auslöst. */
@@ -777,15 +912,19 @@ private fun markerIcon(kind: MarkerKind): ImageVector = when (kind) {
     MarkerKind.METRONOME_OFF -> Icons.Rounded.MusicOff
 }
 
-/** Gemeinsamer Rahmen der Blätter: Titel mittig, darunter große Kacheln, unten „Schließen“ über die ganze Breite. */
+/**
+ * Gemeinsamer Rahmen der Blätter: Titel mittig, darunter große Kacheln, unten „Schließen“ über die ganze Breite.
+ *
+ * @param closeIcon Schließen als Symbol in der Titelzeile, wenn unten der Platz fehlt
+ */
 @Composable
-private fun CockpitSheet(title: String, onDismiss: () -> Unit, closeLabel: String? = "Schließen", content: @Composable ColumnScope.() -> Unit) {
+internal fun CockpitSheet(title: String, onDismiss: () -> Unit, closeLabel: String? = "Schließen", closeIcon: Boolean = false, maxWidth: Dp = 620.dp, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val shape = RoundedCornerShape(28.dp)
         Column(
             Modifier
                 .padding(16.dp)
-                .widthIn(max = 620.dp)
+                .widthIn(max = maxWidth)
                 .fillMaxWidth()
                 .clip(shape)
                 .background(Palette.Surface)
@@ -794,7 +933,15 @@ private fun CockpitSheet(title: String, onDismiss: () -> Unit, closeLabel: Strin
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(title, Modifier.fillMaxWidth().padding(bottom = 4.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Box(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.Center) {
+                Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                if (closeIcon) {
+                    Icon(
+                        Icons.Rounded.Close, contentDescription = "Schließen", tint = Palette.TextDim,
+                        modifier = Modifier.align(Alignment.CenterEnd).clip(CircleShape).clickable(onClick = onDismiss).padding(2.dp).size(28.dp),
+                    )
+                }
+            }
             content()
             if (closeLabel != null) {
                 Box(
@@ -845,12 +992,12 @@ private fun RowScope.Tile(
 
 /** Blatt „Mehr“: alles, was während der Fahrt selten gebraucht wird – nichts davon ist entfallen. */
 @Composable
-private fun MoreSheet(state: RideState, settings: AppSettings, controller: RideController, onDismiss: () -> Unit) {
+private fun MoreSheet(state: RideState, phase: TestPhase?, settings: AppSettings, controller: RideController, onDismiss: () -> Unit) {
     val started = state.status != PlayerStatus.READY
     val bias = biasText(state)
     CockpitSheet("Mehr", onDismiss) {
         TileRow {
-            Tile(Icons.Rounded.SkipPrevious, "Zurück", "vorheriger Schritt", enabled = started) { controller.skipBack() }
+            Tile(Icons.Rounded.SkipPrevious, "Zurück", "vorheriger Schritt", enabled = started && (phase == null || phase == TestPhase.WARMUP)) { controller.skipBack() }
             Tile(Icons.Rounded.Flag, "Runde", "Runde ${state.lapIndex + 1} abschließen", enabled = state.status == PlayerStatus.RUNNING) {
                 controller.lap()
                 onDismiss()
@@ -860,11 +1007,14 @@ private fun MoreSheet(state: RideState, settings: AppSettings, controller: RideC
                 onDismiss()
             }
         }
-        Stepper(
-            "Leistung ± 5 W", bias ?: "ohne Korrektur", Modifier.fillMaxWidth().height(76.dp), stepWidth = 120.dp, valueDim = bias == null,
-            container = Palette.SurfaceHigh,
-            onMinus = { controller.adjustBiasWatts(-5.0) }, onPlus = { controller.adjustBiasWatts(5.0) },
-        )
+        // In den Testblöcken liegt das Soll fest
+        if (phase?.scored != true) {
+            Stepper(
+                "Leistung ± 5 W", bias ?: "ohne Korrektur", Modifier.fillMaxWidth().height(76.dp), stepWidth = 120.dp, valueDim = bias == null,
+                container = Palette.SurfaceHigh,
+                onMinus = { controller.adjustBiasWatts(-5.0) }, onPlus = { controller.adjustBiasWatts(5.0) },
+            )
+        }
         TileRow {
             Tile(Icons.Rounded.RestartAlt, "Korrektur zurücksetzen", if (bias != null) "Leistung wieder nach Plan" else "keine Korrektur aktiv", enabled = bias != null) { controller.resetBias() }
             // wechselt zwischen Zonen-Automatik und fester Grenze; ± der Puls-Grenze verstellt dann Korrektur bzw. Grenze
@@ -901,15 +1051,47 @@ private fun MarkerSheet(state: RideState, controller: RideController, onDismiss:
     }
 }
 
+/** Rückfrage vor dem Verkürzen der Erholung im RPO-Test */
+@Composable
+private fun ShortenSheet(controller: RideController, onDismiss: () -> Unit) {
+    CockpitSheet("Erholung verkürzen?", onDismiss, closeLabel = null) {
+        SheetText("Für ein gültiges Ergebnis sind 20 Minuten empfohlen. Nach kürzerer Erholung fallen die 12 Minuten schwächer aus, und die FTP wird zu niedrig.")
+        TileRow {
+            Tile(Icons.Rounded.PlayArrow, "Weiter erholen", "wie geplant", background = Palette.Ok, content = Palette.OnOk, onClick = onDismiss)
+            Tile(Icons.Rounded.SkipNext, "Verkürzen", "12 min beginnen in ${RideEngine.TEST_LEAD_S} s") {
+                onDismiss()
+                controller.skipForward()
+            }
+        }
+    }
+}
+
+/** Rückfrage vor dem Abbruch eines All-outs */
+@Composable
+private fun EndTestSheet(controller: RideController, onDismiss: () -> Unit) {
+    CockpitSheet("Test abbrechen?", onDismiss, closeLabel = null) {
+        SheetText("Der Test bleibt dann unvollständig und liefert keine FTP. Es geht sofort ins Ausfahren, die Fahrt wird wie jede andere gespeichert.")
+        TileRow {
+            Tile(Icons.Rounded.PlayArrow, "Weiterfahren", "Test läuft weiter", background = Palette.Ok, content = Palette.OnOk, onClick = onDismiss)
+            Tile(Icons.Rounded.Stop, "Abbrechen", "sofort ausfahren", background = Palette.tinted(Palette.Error, 0.22f), content = Palette.ErrorOnTint) {
+                onDismiss()
+                controller.endTest()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetText(text: String) {
+    Text(text, Modifier.fillMaxWidth().padding(bottom = 4.dp), color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+}
+
 /** Blatt „Fahrt beenden?“: Verwerfen braucht zwei Drücke, damit keine echte Einheit versehentlich verloren geht. */
 @Composable
 private fun StopSheet(controller: RideController, onDismiss: () -> Unit) {
     var confirmDiscard by remember { mutableStateOf(false) }
     CockpitSheet("Fahrt beenden?", onDismiss, closeLabel = null) {
-        Text(
-            "Beenden schließt die Aufzeichnung ab und speichert sie als FIT-Datei. Verwerfen löscht sie, ohne etwas zu speichern oder hochzuladen.",
-            Modifier.fillMaxWidth().padding(bottom = 4.dp), color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
-        )
+        SheetText("Beenden schließt die Aufzeichnung ab und speichert sie als FIT-Datei. Verwerfen löscht sie, ohne etwas zu speichern oder hochzuladen.")
         TileRow {
             Tile(
                 Icons.Rounded.DeleteOutline, if (confirmDiscard) "Wirklich verwerfen" else "Verwerfen", if (confirmDiscard) "nochmal tippen" else "nichts speichern",

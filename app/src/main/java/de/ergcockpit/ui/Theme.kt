@@ -102,9 +102,10 @@ object Palette {
     val ErrorOnTint = Color(0xFFFFC2C2)
     val Transition = Color(0xFFFFD257)
 
-    /** Schrift auf den kräftigen Tasten (Start, Pause) */
+    /** Schrift auf den kräftigen Tasten (Start, Pause, Ausbelastung) */
     val OnOk = Color(0xFF04210F)
     val OnPower = Color(0xFF2A1F00)
+    val OnError = Color(0xFF330606)
 
     private val Zones = listOf(
         Color(0xFF7F8CA3), Color(0xFF58A6FF), Color(0xFF4CD08A), Color(0xFFFFD257),
@@ -325,8 +326,8 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Hint(text: String, modifier: Modifier = Modifier, color: Color = Palette.TextDim) {
-    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = color)
+fun Hint(text: String, modifier: Modifier = Modifier, color: Color = Palette.TextDim, align: TextAlign? = null) {
+    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = color, textAlign = align)
 }
 
 @Composable

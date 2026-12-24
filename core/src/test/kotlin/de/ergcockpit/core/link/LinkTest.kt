@@ -32,7 +32,7 @@ private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 private fun hex(b: ByteArray) = b.joinToString(" ") { String.format("%02X", it.toInt() and 0xFF) }
 
 /** Ein Gerät aus Sicht des Links: feste Dienste, mitgeschriebene Schreibzugriffe, frei wählbare Antworten. */
-private class FakeTransport(private val services: Map<UUID, List<UUID>>) : GattTransport {
+internal class FakeTransport(private val services: Map<UUID, List<UUID>>) : GattTransport {
     override val connected = MutableStateFlow(false)
     override val notifications = MutableSharedFlow<Pair<UUID, ByteArray>>(extraBufferCapacity = 64)
     val writes = ArrayList<Pair<UUID, String>>()
@@ -78,7 +78,7 @@ private val FTMS = mapOf(
     BleUuids.CPS_SERVICE to listOf(BleUuids.CPS_MEASUREMENT),
 )
 
-private fun ftmsDevice() = FakeTransport(FTMS).apply {
+internal fun ftmsDevice() = FakeTransport(FTMS).apply {
     values[BleUuids.FTMS_FEATURE] = bytes(0x02, 0x40, 0x00, 0x00, 0x0C, 0x20, 0x00, 0x00) // Kadenz, Leistung; Widerstand, Leistung, Simulation
     values[BleUuids.FTMS_SUPPORTED_POWER_RANGE] = bytes(0x00, 0x00, 0xD0, 0x07, 0x01, 0x00) // 0…2000 W
     respond = { uuid, value -> if (uuid == BleUuids.FTMS_CONTROL_POINT) bytes(0x80, value[0].toInt(), 0x01) else null }

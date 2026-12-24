@@ -16,6 +16,7 @@ import kotlin.math.abs
  *   zählt die Stimme beim Start jeder Arbeitsphase nur noch mit („Zwei“, „Drei“ … „Letzte!“), die Pausen bleiben
  *   still bis auf Gong und Einzählen.
  * - Nach der Serie: „Serie geschafft!“.
+ * - In der Rampe eines FTP-Tests nennt die Stimme vor jeder Stufe nur die Leistung („Weiter: 240 Watt.“).
  *
  * Alle Sätze bestehen aus Bausteinen, die an Satzzeichen enden („Gleich geht's los:“ · „4 Minuten,“ · „280 Watt.“).
  * Die natürliche Stimme ([VoiceBank]) setzt sie aus Aufnahmen dieser Bausteine zusammen – eine neue Wendung braucht
@@ -63,6 +64,7 @@ object Announcements {
     private fun head(change: LoadChange, next: StepPreview): String = when {
         next.rep != null && next.reps != null -> "Gleich Intervall ${next.rep} von ${next.reps}"
         next.kind == StepKind.COOLDOWN -> "Gleich Ausfahren"
+        next.nextRampStage -> "Weiter"
         change == LoadChange.DOWN -> "Gleich Erholung"
         change == LoadChange.UP -> "Gleich geht's los"
         else -> "Weiter"

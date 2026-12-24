@@ -26,7 +26,7 @@ sealed interface PowerSpec {
 enum class StepKind { WARMUP, STEADY, WORK, RECOVERY, RAMP, COOLDOWN, FREE }
 
 @Serializable
-enum class WorkoutSource { INTERVALS_ICU, FILE_ZWO, FILE_ERG, FILE_MRC, RAMP_TEST, FREE_ERG }
+enum class WorkoutSource { INTERVALS_ICU, FILE_ZWO, FILE_ERG, FILE_MRC, FREE_ERG, FTP_RPO, FTP_RAMP }
 
 /**
  * Ein Abschnitt des Workouts.
@@ -35,6 +35,8 @@ enum class WorkoutSource { INTERVALS_ICU, FILE_ZWO, FILE_ERG, FILE_MRC, RAMP_TES
  * @param end Leistung am Ende; weicht sie von [start] ab, ist der Schritt eine Rampe
  * @param hrPlus Vorgabe für HR+ in diesem Schritt; `null` = globale Einstellung gilt
  * @param openEnded Schritt läuft, bis der Nutzer weiterschaltet
+ * @param free freie Fahrt gegen eine Steigung (nur sinnvoll ohne [start])
+ * @param testPhase Phase des FTP-Tests, zu der der Schritt gehört
  */
 @Serializable
 data class WorkoutStep(
@@ -52,6 +54,8 @@ data class WorkoutStep(
     val text: String? = null,
     /** Überschrift des Blocks, zu dem der Schritt gehört (z. B. "Main Set") */
     val section: String? = null,
+    val free: FreeLoad? = null,
+    val testPhase: TestPhase? = null,
 ) {
     val isRamp: Boolean get() = start != null && end != null && start != end
 
@@ -69,6 +73,9 @@ data class WorkoutStep(
         val from = start?.watts(ftpW) ?: return null
         return 0.5 * (from + (end ?: start).watts(ftpW))
     }
+
+    /** Der Schritt beginnt nach [previous] eine neue Phase eines FTP-Tests. */
+    fun beginsTestPhase(previous: WorkoutStep?): Boolean = testPhase != null && testPhase != previous?.testPhase
 }
 
 @Serializable
@@ -85,6 +92,14 @@ data class Workout(
     val totalDurationS: Int?
         get() = if (steps.any { it.openEnded }) null else steps.sumOf { it.durationS }
 
+    /** FTP-Test, den dieses Workout fährt, sonst `null` */
+    val ftpTest: FtpTestKind?
+        get() = when (source) {
+            WorkoutSource.FTP_RPO -> FtpTestKind.RPO
+            WorkoutSource.FTP_RAMP -> FtpTestKind.RAMP
+            else -> null
+        }
+
     /** Planwerte für die Vorschau. */
     fun stats(ftpW: Int): WorkoutStats {
         val metrics = PowerMetrics(ftpW)
@@ -92,7 +107,7 @@ data class Workout(
         for (step in steps) {
             if (step.openEnded) continue
             for (s in 0 until step.durationS) {
-                metrics.add(step.targetW(s + 0.5, ftpW) ?: 0.0)
+                metrics.add(step.targetW(s + 0.5, ftpW) ?: step.free?.expectedW?.toDouble() ?: 0.0)
                 seconds++
             }
         }
