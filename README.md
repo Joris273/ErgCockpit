@@ -112,9 +112,10 @@ es bleibt in ErgCockpit (Analyse, EKG-Export).
 
 Der Zugriff nutzt den Scope `drive.file`: Die App sieht nur Dateien, die mit demselben Google-OAuth-Client
 angelegt wurden. Deshalb übernimmt der Build den Client der Python-App aus
-`%USERPROFILE%\.intervalsai\oauth_client.json` (Typ „Desktop-App“). Fehlt die Datei beim Bauen, lässt sich der
-Inhalt einer `client_secret.json` in den Einstellungen einfügen. Die Datei gehört nicht ins Repository; eine
-damit gebaute APK enthält den Client und sollte nicht weitergegeben werden.
+`%USERPROFILE%\.intervalsai\oauth_client.json` (Typ „Desktop-App“); die Datei gehört nicht ins Repository. Die
+veröffentlichten APKs bringen diesen Client mit. Google stuft Client-ID und Secret installierter Apps nicht als
+geheim ein; geschützt wird über PKCE und die eigene Anmeldung jeder Person. Fehlt die Datei beim Bauen, lässt sich
+der Inhalt einer `client_secret.json` in den Einstellungen einfügen.
 
 ### Datensicherung der Fahrten
 Jede fertige Fahrt liegt zuerst als FIT-Datei im privaten Speicher der App, zusammen mit allen Rohdaten in der
@@ -243,9 +244,12 @@ $env:INTERVALS_API_KEY = "<Key>"
 
 Den Key nicht in Dateien speichern.
 
-## Stand der Geräteprüfung (24.12.2026)
+<!-- Sprungziele für die Links aus den Release-Texten bis 0.2.4, als das Datum noch in der Überschrift stand -->
+<a id="stand-der-geräteprüfung-17122026"></a><a id="stand-der-geräteprüfung-24122026"></a>
 
-Am Tablet mit KICKR BIKE und Polar H10 geprüft:
+## Stand der Geräteprüfung
+
+Stand: 24.12.2026. Am Tablet mit KICKR BIKE und Polar H10 geprüft:
 
 - Mehrere echte Trainings (30 und 60 min) zwischen dem 16. und 23.12.: ERG-Regelgüte (mittlere Abweichung unter
   1,5 W, Lastwechsel in 2–3 s, auch bei 64 rpm), Aufzeichnung ohne Lücke, Töne und Ansagen mit Musik, RPE-Abfrage und
