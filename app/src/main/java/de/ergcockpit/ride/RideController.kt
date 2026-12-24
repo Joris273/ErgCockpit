@@ -6,6 +6,7 @@ import android.os.SystemClock
 import de.ergcockpit.core.control.HrLimitSource
 import de.ergcockpit.core.diag.TickCsv
 import de.ergcockpit.core.diag.TickExtras
+import de.ergcockpit.core.domain.StepKind
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.dsp.robust.AlphaMarks
 import de.ergcockpit.core.dsp.robust.RobustDfaConfig
@@ -17,8 +18,11 @@ import de.ergcockpit.core.engine.RideEvent
 import de.ergcockpit.core.engine.RideMarker
 import de.ergcockpit.core.engine.RideSample
 import de.ergcockpit.core.engine.RideState
+import de.ergcockpit.core.engine.SeriesPreview
+import de.ergcockpit.core.engine.StepPreview
 import de.ergcockpit.core.engine.TickResult
 import de.ergcockpit.core.engine.WindowLookup
+import de.ergcockpit.core.sound.AnnouncementTiming
 import de.ergcockpit.core.sound.Announcements
 import de.ergcockpit.core.sound.CueSounds
 import de.ergcockpit.core.sound.Note
@@ -254,7 +258,7 @@ class RideController(
     private val accRecorder = AccRecorder(sessions::accFile)
     private val ducker = AudioDucker(context)
     private val cues = CuePlayer(ducker)
-    private val voice = VoiceCoach(context, ducker) { message -> log.warn(TAG, message) }
+    private val voice = VoiceCoach(context, ducker, { settings.settings.value.voiceNatural }) { message -> log.warn(TAG, message) }
 
     @Volatile
     private var discardOnFinish = false
@@ -398,7 +402,7 @@ class RideController(
         rideJob = scope.launch(engineDispatcher) {
             previous?.cancel()
             previous?.join()
-            val e = RideEngine(workout, settings.settings.value.engineConfig())
+            val e = RideEngine(workout, settings.settings.value.engineConfig(), announceLeadS = { AnnouncementTiming.leadSeconds(it, voice::durationMs) })
             engine = e
             sessionId = null
             resumeStep = resumeAtStep
@@ -576,7 +580,8 @@ class RideController(
     private fun onEvent(event: RideEvent) {
         rideEvents.tryEmit(event)
         // Sprachansage zum Ereignis (Ankündigung, Mitzählen in Serien, Halbzeit, Ende)
-        Announcements.forEvent(event)?.let { text ->
+        val announcement = if (event is RideEvent.Upcoming) AnnouncementTiming.text(event, voice::durationMs) else Announcements.forEvent(event)
+        announcement?.let { text ->
             // nach Glocke/Gong sprechen, damit sich Stimme und Signal nicht überdecken
             val afterSignal = if (event is RideEvent.StepStarted || event == RideEvent.Finished) VOICE_AFTER_SIGNAL_MS else 0L
             speak(text, afterSignal)
@@ -599,7 +604,7 @@ class RideController(
                 log.info(TAG, "Leistungsregelung: ${text(event.previousW)} → ${text(event.reductionW)}")
                 if (event.previousW == 0 && event.reductionW > 0) {
                     cue(CueSounds.limiterEngaged())
-                    speak("Herzfrequenz an der Grenze – Leistung wird reduziert.", VOICE_AFTER_SIGNAL_MS)
+                    speakAside(Announcements.LIMITER, VOICE_AFTER_SIGNAL_MS)
                 }
             }
             is RideEvent.SnapshotSaved -> log.info(TAG, "EKG-Ausschnitt gespeichert (${event.reason})")
@@ -629,6 +634,28 @@ class RideController(
         val s = settings.settings.value
         if (!s.soundEnabled || !s.voiceEnabled) return
         voice.say(text, s.soundVolumePct / 100f, s.duckMusic, delayMs)
+        if (diagnostics.active) {
+            val left = rideState.value.player?.remainingInStepS
+            diagnostics.event(RideClock.now(), "ANSAGE", "$text · ${voice.durationMs(text)} ms · Rest ${left ?: "–"} s")
+        }
+    }
+
+    /**
+     * Nebenansage (HR+ greift ein): tritt zurück, wenn gerade gesprochen wird oder bald ein Wechsel ansteht. Sie würde
+     * sonst die Ankündigung abschneiden oder ins Einzählen laufen; ihr Ton allein sagt genug.
+     */
+    private fun speakAside(text: String, delayMs: Long) {
+        val remaining = rideState.value.player?.remainingInStepS
+        if (voice.speaking || (remaining != null && remaining < AnnouncementTiming.ASIDE_MIN_REMAINING_S)) return
+        speak(text, delayMs)
+    }
+
+    /** Probeansage der Einstellungen: spricht und wartet wie in der Fahrt, bis vor dem Einzählen Ruhe ist. */
+    private suspend fun previewVoice(change: LoadChange, next: StepPreview, s: AppSettings) {
+        if (!s.voiceEnabled) return
+        val text = Announcements.upcoming(change, next)
+        voice.say(text, s.soundVolumePct / 100f, s.duckMusic)
+        delay(voice.durationMs(text) + AnnouncementTiming.PAUSE_MS)
     }
 
     /**
@@ -640,10 +667,7 @@ class RideController(
         val s = settings.settings.value
         val volume = s.soundVolumePct / 100f
         scope.launch {
-            if (s.voiceEnabled) {
-                voice.say(if (up) "Gleich geht's los: 4 Minuten, 280 Watt." else "Gleich Erholung: 2 Minuten, 150 Watt.", volume, s.duckMusic)
-                delay(PREVIEW_VOICE_MS)
-            }
+            previewVoice(change, if (up) StepPreview("", StepKind.WORK, 240, 280, 280) else StepPreview("", StepKind.RECOVERY, 120, 150, 150), s)
             for (secondsLeft in CueSounds.COUNT_IN_SECONDS downTo 1) {
                 cues.play(CueSounds.countIn(change, secondsLeft), volume, s.duckMusic)
                 delay(1000)
@@ -657,10 +681,7 @@ class RideController(
         val s = settings.settings.value
         val volume = s.soundVolumePct / 100f
         scope.launch {
-            if (s.voiceEnabled) {
-                voice.say("Gleich: 8 mal 30 Sekunden, 330 Watt. Pause 15 Sekunden.", volume, s.duckMusic)
-                delay(PREVIEW_VOICE_MS)
-            }
+            previewVoice(LoadChange.UP, StepPreview("", StepKind.WORK, 30, 330, 330, series = SeriesPreview(8, 30, 330, 15, 150)), s)
             for ((change, word) in listOf(LoadChange.UP to "Los!", LoadChange.DOWN to null, LoadChange.UP to "Zwei")) {
                 for (secondsLeft in CueSounds.COUNT_IN_SECONDS downTo 1) {
                     cues.play(CueSounds.countIn(change, secondsLeft), volume, s.duckMusic)
@@ -881,8 +902,7 @@ class RideController(
         /** die Stimme setzt nach dem Anschlag von Glocke/Gong ein */
         const val VOICE_AFTER_SIGNAL_MS = 450L
 
-        /** Probe: Zeit für die Ansage vor dem Einzählen */
-        const val PREVIEW_VOICE_MS = 3500L
+        /** Probe: Abstand zwischen zwei Wiederholungen */
         const val PREVIEW_GAP_MS = 1500L
     }
 }

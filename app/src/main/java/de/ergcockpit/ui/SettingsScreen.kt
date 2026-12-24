@@ -260,7 +260,8 @@ fun SettingsScreen(notify: (String) -> Unit) {
             Panel(Modifier.fillMaxWidth()) {
                 SectionTitle("Ablauf")
                 SwitchRow("Signalton und Farbblitz", s.soundEnabled, { v -> update { it.copy(soundEnabled = v) } }, hint = "Zählt die letzten drei Sekunden vor einem Lastwechsel mit Holzblock-Schlägen ein (steigend vor mehr Last, fallend vor weniger). Intervallstart: dreifache Ringglocke; Erholung: tiefer Gong.")
-                SwitchRow("Sprachansagen", s.voiceEnabled, { v -> update { it.copy(voiceEnabled = v) } }, hint = "10 s vor dem Wechsel: was kommt (Dauer, Watt, Intervall 3 von 5). Kurze Serien wie 30/15 werden einmal vorher angesagt, danach zählt die Stimme nur mit („Zwei“ … „Letzte!“). Halbzeit in langen, harten Abschnitten.")
+                SwitchRow("Sprachansagen", s.voiceEnabled, { v -> update { it.copy(voiceEnabled = v) } }, hint = "Mindestens 10 s vor dem Wechsel: was kommt (Dauer, Watt, Intervall 3 von 5). Lange Ansagen beginnen früher, damit sie vor dem Einzählen fertig sind. Kurze Serien wie 30/15 werden einmal vorher angesagt, danach zählt die Stimme nur mit („Zwei“ … „Letzte!“). Halbzeit in langen, harten Abschnitten.")
+                SwitchRow("Natürliche Stimme", s.voiceNatural, { v -> update { it.copy(voiceNatural = v) } }, hint = "Mit KI erzeugte Frauenstimme, fest in der App – ohne Netz und ohne Sprachausgabe des Geräts. Aus: Es spricht die Sprachausgabe des Geräts.")
                 SwitchRow("Musik währenddessen leiser", s.duckMusic, { v -> update { it.copy(duckMusic = v) } }, hint = "Spotify & Co. werden für Ton und Ansage kurz abgesenkt und kommen danach von selbst zurück – so sind die Signale auch im Kopfhörer zu hören.")
                 UmbruchReihe(layout.narrow, zeilenAbstand = 6.dp) {
                     IntField("Lautstärke von Ton und Stimme", s.soundVolumePct, 5..100, { v -> update { it.copy(soundVolumePct = v) } }, half, "%")

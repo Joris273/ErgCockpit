@@ -164,11 +164,11 @@ fun CockpitScreen(onMenu: () -> Unit) {
     val sizes = remember(narrow, tight) { Sizes(narrow, tight) }
     val scrolls = layout.height < sizes.neededHeight(details)
 
-    // Bemerkung zum Abschnitt: erscheint von selbst zu Beginn und kurz vor dem Wechsel; ein Druck auf die
+    // Bemerkung zum Abschnitt: erscheint zu Beginn von selbst, wenn sie mehr sagt als die Zeitkarte; ein Druck auf die
     // Zeitkarte hält sie fest, ein Druck auf die Bemerkung blendet sie für diesen Abschnitt aus.
     var notePinned by remember { mutableStateOf(false) }
     var noteDismissedAt by remember { mutableIntStateOf(-1) }
-    val note = cockpitNote(current, state, settings, notePinned, noteDismissedAt)
+    val note = cockpitNote(current, state, notePinned, noteDismissedAt)
 
     val power = powerView(state)
     val heart = heartView(state, athlete)
@@ -186,7 +186,7 @@ fun CockpitScreen(onMenu: () -> Unit) {
     val ui = CockpitUi(
         workout = current, state = state, settings = settings, athlete = athlete, controller = controller, sizes = sizes,
         ring = byMetric(ringMetric),
-        time = timeView(state, settings),
+        time = timeView(state),
         // Wer im Ring steht, gibt seinen Platz an die Leistung ab; alle anderen Karten bleiben, wo sie sind
         slot = { home -> if (ringMetric == home) power else byMetric(home) },
         onSwap = { home -> ringMetric = if (ringMetric == home) Metric.POWER else home },
@@ -341,7 +341,7 @@ private fun ColumnScope.WideBody(ui: CockpitUi) {
         val (left, right) = detailValues(ui.state)
         RingGlow(ui, diameter, Modifier.align(Alignment.Center))
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            EdgeButton(false, Modifier.width(sizes.edge).fillMaxHeight()) { ui.controller.adjustBiasPercent(-1.0) }
+            EdgeButtons(false, gap, Modifier.width(sizes.edge).fillMaxHeight(), ui.controller::adjustBiasPercent)
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                 val card = if (ui.details) Modifier.fillMaxWidth().height(sizes.flatCard) else Modifier.fillMaxWidth().weight(1f)
                 SlotCard(ui, Metric.HEART, flat, card)
@@ -357,7 +357,7 @@ private fun ColumnScope.WideBody(ui: CockpitUi) {
                 SlotCard(ui, Metric.CADENCE, flat, card)
                 if (ui.details) DetailList(right, Modifier.fillMaxWidth().weight(1f))
             }
-            EdgeButton(true, Modifier.width(sizes.edge).fillMaxHeight()) { ui.controller.adjustBiasPercent(1.0) }
+            EdgeButtons(true, gap, Modifier.width(sizes.edge).fillMaxHeight(), ui.controller::adjustBiasPercent)
         }
     }
     TimelineBar(ui)
@@ -391,11 +391,11 @@ private fun ColumnScope.NarrowBody(ui: CockpitUi) {
         val diameter = min(maxHeight, maxWidth - sizes.edge * 2 - gap * 2).coerceAtLeast(MIN_RING_DIAMETER)
         RingGlow(ui, diameter, Modifier.align(Alignment.Center))
         Row(Modifier.fillMaxSize(), horizontalArrangement = row) {
-            EdgeButton(false, Modifier.width(sizes.edge).fillMaxHeight()) { ui.controller.adjustBiasPercent(-1.0) }
+            EdgeButtons(false, gap, Modifier.width(sizes.edge).fillMaxHeight(), ui.controller::adjustBiasPercent)
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 MetricRing(ui.ring, ui.ringProgress, ui.arcColor, diameter, onClick = ui.onRing.takeIf { ui.ring.metric != Metric.POWER })
             }
-            EdgeButton(true, Modifier.width(sizes.edge).fillMaxHeight()) { ui.controller.adjustBiasPercent(1.0) }
+            EdgeButtons(true, gap, Modifier.width(sizes.edge).fillMaxHeight(), ui.controller::adjustBiasPercent)
         }
     }
     val (left, right) = detailValues(ui.state)
@@ -704,45 +704,36 @@ private fun DeviceBadge(label: String, color: Color, fresh: Boolean, labels: Boo
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Bemerkung, die über der Zeitleiste eingeblendet wird. */
-private data class CockpitNote(val title: String, val text: String, val detail: String? = null)
+internal data class CockpitNote(val title: String, val text: String, val detail: String? = null)
 
 /** Sekunden, die eine Bemerkung zu Beginn eines Abschnitts von selbst sichtbar bleibt */
 private const val NOTE_SECONDS = 15
 
-/** so viele Sekunden vor dem Wechsel wird die Bemerkung des nächsten Abschnitts angekündigt */
-private const val NOTE_PREVIEW_SECONDS = 10
-
 private fun stepHasNote(step: WorkoutStep?): Boolean = step != null && (!step.text.isNullOrBlank() || !step.section.isNullOrBlank())
 
 /**
- * Wählt die Bemerkung, die gerade gezeigt wird: vor dem Start das Ziel des Workouts, zu Beginn eines
- * Abschnitts dessen Bemerkung aus Intervals.icu samt Blocküberschrift, kurz vor dem Wechsel die des
- * nächsten Abschnitts. Festgehalten ([pinned]) bleibt die Bemerkung des laufenden Abschnitts stehen.
+ * Bemerkung eines Schritts, sofern sie mehr sagt als sein Name; sonst `null`. Bei Workouts aus Intervals.icu ist der
+ * Name meist die Bemerkung selbst (samt „2/5“), und der steht schon in der Zeitkarte.
  */
-private fun cockpitNote(workout: Workout, state: RideState, settings: AppSettings, pinned: Boolean, dismissedAtStep: Int): CockpitNote? {
+private fun stepRemark(step: WorkoutStep): String? = step.text?.trim()?.takeIf { it.isNotEmpty() && !step.name.startsWith(it) }
+
+/**
+ * Wählt die Bemerkung, die gerade gezeigt wird: vor dem Start das Ziel des Workouts, zu Beginn eines Abschnitts dessen
+ * Bemerkung, wenn sie mehr sagt als sein Name. Was als Nächstes kommt, steht in der Zeitkarte und wird angesagt; dafür
+ * gibt es bewusst keine Einblendung. Festgehalten ([pinned]) bleibt die Bemerkung des laufenden Abschnitts stehen.
+ */
+internal fun cockpitNote(workout: Workout, state: RideState, pinned: Boolean, dismissedAtStep: Int): CockpitNote? {
     val player = state.player ?: return null
-    val step = player.step
+    val dismissed = dismissedAtStep == player.stepIndex
     val goal = workout.description.trim().takeIf { it.isNotEmpty() }
+    val goalNote = goal?.let { CockpitNote("Ziel des Workouts", it) }
     if (state.status == PlayerStatus.FINISHED) return null
-    if (state.status == PlayerStatus.READY) {
-        if (dismissedAtStep == player.stepIndex && !pinned) return null
-        return goal?.let { CockpitNote("Ziel des Workouts", it) }
-    }
-    val remaining = player.remainingInStepS
-    val next = player.nextStep
-    if (state.status == PlayerStatus.RUNNING && remaining != null && remaining <= NOTE_PREVIEW_SECONDS && next != null) {
-        val title = listOfNotNull("Gleich", next.section?.takeIf { it != step?.section }).joinToString(" · ")
-        return CockpitNote(title, next.text?.takeIf { it.isNotBlank() } ?: next.name, "${stepTarget(next, settings)} · ${formatDuration(next.durationS)}")
-    }
-    if (step == null) return null
-    val starting = player.elapsedInStepS < NOTE_SECONDS && dismissedAtStep != player.stepIndex
-    if (!pinned && !starting) return null
-    if (!stepHasNote(step)) return if (pinned) goal?.let { CockpitNote("Ziel des Workouts", it) } else null
-    return CockpitNote(
-        title = step.section?.takeIf { it.isNotBlank() } ?: "Bemerkung",
-        text = step.text?.takeIf { it.isNotBlank() } ?: step.name,
-        detail = if (pinned) goal else null,
-    )
+    if (state.status == PlayerStatus.READY) return goalNote.takeIf { pinned || !dismissed }
+    val step = player.step ?: return null
+    val title = step.section?.takeIf { it.isNotBlank() } ?: "Bemerkung"
+    if (pinned) return if (stepHasNote(step)) CockpitNote(title, step.text?.takeIf { it.isNotBlank() } ?: step.name, goal) else goalNote
+    if (dismissed || player.elapsedInStepS >= NOTE_SECONDS) return null
+    return stepRemark(step)?.let { CockpitNote(title, it) }
 }
 
 @Composable

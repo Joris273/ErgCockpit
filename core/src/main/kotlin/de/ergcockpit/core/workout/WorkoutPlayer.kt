@@ -3,6 +3,7 @@ package de.ergcockpit.core.workout
 import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutStep
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 enum class PlayerStatus { READY, RUNNING, PAUSED, FINISHED }
 
@@ -15,6 +16,12 @@ sealed interface PlayerEvent {
 
     data object Finished : PlayerEvent
 }
+
+/**
+ * Soll eines Schritts vom Anfang bis zum Ende inkl. Leistungskorrektur, in ganzen Watt. Anzeige und Stimme nehmen
+ * beide diesen Wert, damit sie nie verschiedene Zahlen nennen.
+ */
+data class StepTarget(val fromW: Int, val toW: Int)
 
 /** Momentaufnahme des Players für Anzeige und Regelung. */
 data class PlayerSnapshot(
@@ -36,6 +43,12 @@ data class PlayerSnapshot(
     val nextTargetW: Double?,
     val biasPercent: Double,
     val biasWatts: Double,
+    /** Soll des laufenden Schritts inkl. Bias; `null` ohne ERG-Ziel */
+    val stepTarget: StepTarget? = null,
+    /** Index von [nextStep] – Schritte ohne Dauer sind übersprungen */
+    val nextStepIndex: Int? = null,
+    /** Soll des nächsten Schritts inkl. Bias; `null` ohne ERG-Ziel */
+    val nextTarget: StepTarget? = null,
 )
 
 /**
@@ -206,7 +219,17 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
             nextTargetW = nextIndex?.let { planTarget(steps[it], it, 0.0) }?.let { withBias(it) },
             biasPercent = biasPercent,
             biasWatts = biasWatts,
+            stepTarget = step?.let { targetRange(stepIndex) },
+            nextStepIndex = nextIndex,
+            nextTarget = nextIndex?.let(::targetRange),
         )
+    }
+
+    /** Soll des Schritts [index] von Anfang bis Ende inkl. Bias; `null` ohne ERG-Ziel oder bei unbrauchbaren Werten. */
+    fun targetRange(index: Int): StepTarget? {
+        val from = targetAt(index)?.takeIf { it.isFinite() } ?: return null
+        val to = targetAt(index, atEnd = true)?.takeIf { it.isFinite() } ?: return null
+        return StepTarget(from.roundToInt(), to.roundToInt())
     }
 
     /** Soll des Schritts [index] am Anfang oder – [atEnd] – am Ende, inkl. Bias; `null` ohne ERG-Ziel. */

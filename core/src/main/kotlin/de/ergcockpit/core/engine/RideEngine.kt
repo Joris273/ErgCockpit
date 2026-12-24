@@ -175,7 +175,7 @@ enum class LoadChange {
     }
 }
 
-/** Eine Intervallserie in der Vorschau: „8 mal 30 Sekunden, 330 Watt, Pause 15 Sekunden“. */
+/** Eine Intervallserie in der Vorschau: 8 Intervalle mit 30 Sekunden bei 330 Watt, dazwischen 15 Sekunden Pause. */
 data class SeriesPreview(val reps: Int, val workS: Int, val workW: Int?, val restS: Int, val restW: Int?)
 
 /**
@@ -333,8 +333,15 @@ class TickResult(
  *
  * Reihenfolge je Sekunde: R-R-Artefakte markieren → HF plausibilisieren → Sekundenwert
  * aufzeichnen → Workout fortschreiben → HR+ und DFA-Wächter → Sollleistung für den Trainer.
+ *
+ * @param announceLeadS so viele Sekunden vor dem Wechsel muss eine Ankündigung beginnen, damit sie vor dem Einzählen
+ *   zu Ende gesprochen ist (siehe `sound.AnnouncementTiming`); die Engine kennt weder Texte noch Stimme
  */
-class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
+class RideEngine(
+    val workout: Workout,
+    config: EngineConfig = EngineConfig(),
+    private val announceLeadS: (RideEvent.Upcoming) -> Int = { ANNOUNCE_SECONDS },
+) {
 
     var config: EngineConfig = config
         private set
@@ -412,6 +419,9 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
 
     /** Abschnitt, dessen Ansage bzw. Halbzeit schon gemeldet wurde (Befund N6) */
     private var announcedStep = -1
+
+    /** Restzeit, bei der die Ansage kam; steigt die Restzeit darüber, wurde der Abschnitt verlängert oder neu begonnen */
+    private var announcedAtS = 0
     private var halfwayStep = -1
     private var lastReductionW = 0
 
@@ -617,8 +627,6 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         return player.stepDurationS(work) < SHORT_INTERVAL_S || (rest != null && player.stepDurationS(rest) < SHORT_INTERVAL_S)
     }
 
-    private fun watts(index: Int, atEnd: Boolean = false): Int? = player.targetAt(index, atEnd)?.roundedOrNull()
-
     /** Ziel-Trittfrequenz des nächsten Abschnitts, wenn sie neu ist oder sich um mindestens [CADENCE_CHANGE_RPM] ändert. */
     private fun cadenceChange(current: WorkoutStep, next: WorkoutStep): Int? {
         val target = cadenceTarget(next) ?: return null
@@ -636,9 +644,9 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
     }
 
     /**
-     * Sprachansagen: Ankündigung des nächsten Abschnitts [ANNOUNCE_SECONDS] vor dem Wechsel und Halbzeit langer,
-     * harter Abschnitte. In einer Serie kurzer Intervalle wird nur vor der Serie angekündigt; die Wiederholungen
-     * zählt [RideEvent.StepStarted] mit.
+     * Sprachansagen: Ankündigung des nächsten Abschnitts [announceLeadS] vor dem Wechsel und Halbzeit langer, harter
+     * Abschnitte. In einer Serie kurzer Intervalle wird nur vor der Serie angekündigt; die Wiederholungen zählt
+     * [RideEvent.StepStarted] mit.
      */
     private fun announce() {
         if (player.status != PlayerStatus.RUNNING) return
@@ -652,48 +660,17 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
 
         // „erreicht oder unterschritten“ statt exakter Gleichheit, einmal je Abschnitt: Verkürzt man den Abschnitt
         // über die Ansage hinweg, kommt sie trotzdem (Befund N6); im Einzählen nicht mehr. Wird er danach wieder
-        // verlängert oder neu begonnen, darf sie erneut kommen.
-        if (remaining > ANNOUNCE_SECONDS && announcedStep == index) announcedStep = -1
-        if (remaining <= ANNOUNCE_SECONDS && remaining > WorkoutPlayer.COUNTDOWN_SECONDS && announcedStep != index &&
-            duration >= ANNOUNCE_MIN_STEP_S && !(inShortSeries && index != currentPos!!.series.lastIndex)
+        // verlängert oder neu begonnen, darf sie erneut kommen. Verglichen wird mit der Restzeit bei der Ansage, nicht
+        // mit dem Vorlauf: der ändert sich mit dem Text (z. B. nach einer Leistungskorrektur).
+        if (announcedStep == index && remaining > announcedAtS) announcedStep = -1
+        if (announcedStep != index && remaining > WorkoutPlayer.COUNTDOWN_SECONDS && duration >= ANNOUNCE_MIN_STEP_S &&
+            !(inShortSeries && index != currentPos!!.series.lastIndex)
         ) {
-            announcedStep = index
-            val next = index + 1
-            if (next >= workout.steps.size) {
-                pendingEvents += RideEvent.Upcoming(remaining, LoadChange.END, null)
-            } else {
-                val nextPos = series.positionOf(next)
-                val nextShort = nextPos != null && isShort(nextPos)
-                // mitten in eine laufende Serie kurzer Intervalle wird nichts angesagt
-                if (!(nextShort && next != nextPos!!.series.firstIndex)) {
-                    val nextStep = workout.steps[next]
-                    val seriesPreview = if (nextShort) nextPos!!.series.let { s ->
-                        val rest = s.restIndexes.firstOrNull()
-                        SeriesPreview(
-                            reps = s.reps,
-                            workS = player.stepDurationS(s.workIndexes.first()),
-                            workW = watts(s.workIndexes.first()),
-                            restS = rest?.let { player.stepDurationS(it) } ?: 0,
-                            restW = rest?.let { watts(it) },
-                        )
-                    } else null
-                    val repPos = nextPos?.takeIf { it.isWork && !nextShort }
-                    pendingEvents += RideEvent.Upcoming(
-                        remaining,
-                        LoadChange.between(snap.baseTargetW, snap.nextTargetW),
-                        StepPreview(
-                            name = nextStep.name,
-                            kind = nextStep.kind,
-                            durationS = if (nextStep.openEnded) null else player.stepDurationS(next),
-                            startW = snap.nextTargetW?.roundedOrNull(),
-                            endW = watts(next, atEnd = true),
-                            rep = repPos?.number,
-                            reps = repPos?.series?.reps,
-                            series = seriesPreview,
-                            cadenceRpm = cadenceChange(step, nextStep),
-                        ),
-                    )
-                }
+            val event = upcoming(snap, step, remaining)
+            if (event != null && remaining <= announceLeadS(event)) {
+                announcedStep = index
+                announcedAtS = remaining
+                pendingEvents += event
             }
         }
 
@@ -707,6 +684,41 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
             halfwayStep = index
             pendingEvents += RideEvent.Halfway(remaining)
         }
+    }
+
+    /** Ankündigung dessen, was nach dem laufenden Schritt kommt; `null` mitten in einer Serie kurzer Intervalle. */
+    private fun upcoming(snap: PlayerSnapshot, step: WorkoutStep, remaining: Int): RideEvent.Upcoming? {
+        val next = snap.nextStepIndex ?: return RideEvent.Upcoming(remaining, LoadChange.END, null)
+        val nextStep = workout.steps[next]
+        val nextPos = series.positionOf(next)
+        val nextShort = nextPos != null && isShort(nextPos)
+        if (nextShort && next != nextPos!!.series.firstIndex) return null
+        val seriesPreview = if (nextShort) nextPos!!.series.let { s ->
+            val rest = s.restIndexes.firstOrNull()
+            SeriesPreview(
+                reps = s.reps,
+                workS = player.stepDurationS(s.workIndexes.first()),
+                workW = player.targetRange(s.workIndexes.first())?.fromW,
+                restS = rest?.let { player.stepDurationS(it) } ?: 0,
+                restW = rest?.let { player.targetRange(it)?.fromW },
+            )
+        } else null
+        val repPos = nextPos?.takeIf { it.isWork && !nextShort }
+        return RideEvent.Upcoming(
+            remaining,
+            LoadChange.between(snap.baseTargetW, snap.nextTargetW),
+            StepPreview(
+                name = nextStep.name,
+                kind = nextStep.kind,
+                durationS = if (nextStep.openEnded) null else player.stepDurationS(next),
+                startW = snap.nextTarget?.fromW,
+                endW = snap.nextTarget?.toW,
+                rep = repPos?.number,
+                reps = repPos?.series?.reps,
+                series = seriesPreview,
+                cadenceRpm = cadenceChange(step, nextStep),
+            ),
+        )
     }
 
     private fun addLap(manual: Boolean, name: String) {
@@ -1131,7 +1143,7 @@ class RideEngine(val workout: Workout, config: EngineConfig = EngineConfig()) {
         )
 
     companion object {
-        /** so viele Sekunden vor dem Wechsel wird der nächste Abschnitt angesagt */
+        /** kürzester Vorlauf einer Ankündigung vor dem Wechsel; lange Texte beginnen früher */
         const val ANNOUNCE_SECONDS = 10
 
         /** kürzere Abschnitte bekommen keine Ansage (sonst redet die Stimme in Ton und Einzählen hinein) */

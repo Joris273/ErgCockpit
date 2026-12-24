@@ -4,19 +4,30 @@ import de.ergcockpit.core.domain.StepKind
 import de.ergcockpit.core.engine.LoadChange
 import de.ergcockpit.core.engine.RideEvent
 import de.ergcockpit.core.engine.StepPreview
+import kotlin.math.abs
 
 /**
  * Texte der Sprachansagen (deutsch, kurz, zum Vorlesen gebaut).
  *
  * Regeln, damit es auch bei kurzen Intervallen wie 30/15 passt:
- * - Längere Abschnitte werden 10 s vorher mit Dauer und Watt angekündigt, dazu die Ziel-Trittfrequenz, wenn sie
- *   sich ändert.
- * - Eine Serie kurzer Intervalle wird einmal vorher als Ganzes angesagt („8 mal 30 Sekunden …“); in der Serie
+ * - Längere Abschnitte werden vor dem Wechsel mit Dauer und Watt angekündigt, dazu die Ziel-Trittfrequenz, wenn sie
+ *   sich ändert. Wann die Ankündigung beginnt, regelt [AnnouncementTiming].
+ * - Eine Serie kurzer Intervalle wird einmal vorher als Ganzes angesagt („Gleich 8 Intervalle: …“); in der Serie
  *   zählt die Stimme beim Start jeder Arbeitsphase nur noch mit („Zwei“, „Drei“ … „Letzte!“), die Pausen bleiben
  *   still bis auf Gong und Einzählen.
  * - Nach der Serie: „Serie geschafft!“.
+ *
+ * Alle Sätze bestehen aus Bausteinen, die an Satzzeichen enden („Gleich geht's los:“ · „4 Minuten,“ · „280 Watt.“).
+ * Die natürliche Stimme ([VoiceBank]) setzt sie aus Aufnahmen dieser Bausteine zusammen – eine neue Wendung braucht
+ * deshalb auch neue Aufnahmen (`tools/stimme`), sonst springt die Gerätestimme ein.
  */
 object Announcements {
+
+    /** HR+ beginnt zu drosseln */
+    const val LIMITER = "Herzfrequenz an der Grenze – Leistung wird reduziert."
+
+    private const val END = "Noch zehn Sekunden – gleich geschafft!"
+    private const val END_SHORT = "Gleich geschafft!"
 
     /** Text zum Ereignis oder `null`, wenn es nichts anzusagen gibt. */
     fun forEvent(event: RideEvent): String? = when (event) {
@@ -27,33 +38,34 @@ object Announcements {
         else -> null
     }
 
-    /** Ankündigung 10 s vor dem Wechsel. */
-    fun upcoming(change: LoadChange, next: StepPreview?): String? {
-        if (change == LoadChange.END || next == null) return "Noch zehn Sekunden – gleich geschafft!"
+    /** Ankündigung vor dem Wechsel, ausführliche Fassung. */
+    fun upcoming(change: LoadChange, next: StepPreview?): String {
+        if (change == LoadChange.END || next == null) return END
         val series = next.series
         if (series != null) {
-            val work = buildString {
-                append("${series.reps} mal ${duration(series.workS)}")
-                series.workW?.let { append(", $it Watt") }
-            }
-            val rest = buildString {
-                append("Pause ${duration(series.restS)}")
-                series.restW?.let { append(" bei $it Watt") }
-            }
-            return "Gleich: $work. $rest."
+            val work = listOfNotNull(duration(series.workS), series.workW?.let { "$it Watt" })
+            val rest = listOfNotNull(duration(series.restS), series.restW?.let { "$it Watt" })
+            return "${sentence("Gleich ${series.reps} Intervalle", work)} ${sentence("Pause", rest)}"
         }
-        val what = target(next)
-        val dur = next.durationS?.let { duration(it) }
         val cadence = next.cadenceRpm?.let { "Trittfrequenz $it" }
-        val body = listOfNotNull(dur, what, cadence).joinToString(", ")
-        val head = when {
-            next.rep != null && next.reps != null -> "Gleich Intervall ${next.rep} von ${next.reps}"
-            next.kind == StepKind.COOLDOWN -> "Gleich Ausfahren"
-            change == LoadChange.DOWN -> "Gleich Erholung"
-            change == LoadChange.UP -> "Gleich geht's los"
-            else -> "Weiter"
-        }
-        return if (body.isEmpty()) "$head." else "$head: $body."
+        return sentence(head(change, next), listOfNotNull(next.durationS?.let(::duration), target(next), cadence))
+    }
+
+    /** Knappe Fassung für den Fall, dass vor dem Einzählen kaum noch Zeit ist (Abschnitt gekürzt). */
+    fun upcomingShort(change: LoadChange, next: StepPreview?): String {
+        if (change == LoadChange.END || next == null) return END_SHORT
+        val watts = next.series?.workW ?: next.startW
+        return sentence(if (next.series != null) "Gleich" else head(change, next), listOfNotNull(watts?.let { "$it Watt" }))
+    }
+
+    private fun sentence(head: String, parts: List<String>): String = if (parts.isEmpty()) "$head." else "$head: ${parts.joinToString(", ")}."
+
+    private fun head(change: LoadChange, next: StepPreview): String = when {
+        next.rep != null && next.reps != null -> "Gleich Intervall ${next.rep} von ${next.reps}"
+        next.kind == StepKind.COOLDOWN -> "Gleich Ausfahren"
+        change == LoadChange.DOWN -> "Gleich Erholung"
+        change == LoadChange.UP -> "Gleich geht's los"
+        else -> "Weiter"
     }
 
     private fun stepStarted(event: RideEvent.StepStarted): String? {
@@ -73,20 +85,26 @@ object Announcements {
     private fun target(p: StepPreview): String? {
         val from = p.startW ?: return if (p.kind == StepKind.FREE || p.durationS == null) "freie Fahrt" else null
         val to = p.endW
-        return if (to != null && kotlin.math.abs(to - from) >= RAMP_MIN_DELTA_W) "Rampe von $from auf $to Watt" else "$from Watt"
+        if (to == null || abs(to - from) < RAMP_MIN_DELTA_W) return "$from Watt"
+        return "$from Watt, ${if (to > from) "steigend" else "fallend"} auf $to Watt"
     }
 
-    /** Dauer zum Vorlesen: „30 Sekunden“, „1 Minute“, „2 Minuten 30“, „1 Stunde 15 Minuten“. */
+    /**
+     * Dauer zum Vorlesen: „30 Sekunden“, „1 Minute“, „2 Minuten 30“, „1 Stunde 15 Minuten“. Ab einer Minute gerundet
+     * auf 5 s, ab einer Viertelstunde auf Minuten, ab einer Stunde auf 5 min – genau steht die Dauer im Cockpit.
+     */
     fun duration(seconds: Int): String {
         if (seconds < 60) return if (seconds == 1) "1 Sekunde" else "$seconds Sekunden"
-        val h = seconds / 3600
-        val m = (seconds % 3600) / 60
-        val s = seconds % 60
+        val step = if (seconds < 15 * 60) 5 else if (seconds < 3600) 60 else 300
+        val rounded = (seconds + step / 2) / step * step
+        val h = rounded / 3600
+        val m = (rounded % 3600) / 60
+        val s = rounded % 60
         if (h > 0) {
             val hours = if (h == 1) "1 Stunde" else "$h Stunden"
             return if (m == 0) hours else "$hours ${minutes(m)}"
         }
-        return if (s == 0) minutes(m) else "${if (m == 1) "1 Minute" else "$m Minuten"} $s"
+        return if (s == 0) minutes(m) else "${minutes(m)} $s"
     }
 
     private fun minutes(m: Int) = if (m == 1) "1 Minute" else "$m Minuten"

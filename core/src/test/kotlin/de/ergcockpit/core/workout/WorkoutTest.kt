@@ -178,8 +178,37 @@ class WorkoutPlayerTest {
         assertEquals(200.0, s.planTargetW!!, 1e-9)
         assertEquals(205.0, s.baseTargetW!!, 1e-9)
         assertEquals(100.0, s.nextTargetW!!, 1e-9) // 100 W · 1,05 − 5 W
+        // Anzeige und Stimme nehmen diese Werte: mit Korrektur, in ganzen Watt
+        assertEquals(StepTarget(205, 205), s.stepTarget)
+        assertEquals(StepTarget(100, 100), s.nextTarget)
         p.resetBias()
         assertEquals(200.0, p.snapshot().baseTargetW!!, 1e-9)
+        assertEquals(StepTarget(200, 200), p.snapshot().stepTarget)
+    }
+
+    @Test
+    fun `Soll des Schritts reicht bei Rampen bis zum Ende, ueberspringt Schritte ohne Dauer und fehlt bei freier Fahrt`() {
+        val w = Workout(
+            "t", "Test", source = WorkoutSource.FILE_ZWO,
+            steps = listOf(
+                WorkoutStep("Rampe", 60, PowerSpec.PercentFtp(50.0), PowerSpec.PercentFtp(75.0)),
+                WorkoutStep("leer", 0, PowerSpec.PercentFtp(300.0)),
+                WorkoutStep("frei", 60, null),
+                WorkoutStep("Aus", 60, PowerSpec.Watts(133.3)),
+            ),
+        )
+        val p = WorkoutPlayer(w, 250)
+        p.adjustBiasPercent(10.0)
+        p.start()
+        repeat(30) { p.tick() }
+        var s = p.snapshot()
+        assertEquals("unabhängig von der Stelle in der Rampe", StepTarget(138, 206), s.stepTarget)
+        assertEquals("der Schritt ohne Dauer zählt nicht", 2, s.nextStepIndex)
+        assertNull(s.nextTarget)
+        p.skipForward()
+        s = p.snapshot()
+        assertNull(s.stepTarget)
+        assertEquals(StepTarget(147, 147), s.nextTarget)
     }
 
     @Test

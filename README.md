@@ -5,7 +5,7 @@ Quer- und Hochformat: ERG-Steuerung eines FTMS-Trainers, Herzfrequenz-Regelung (
 Artefakt- und EKG-Diagnose, virtuelle Geschwindigkeit, eine FIT-Datei je Training, Upload zu
 Intervals.icu und Strava, dazu die Auswertung „Nach dem Training“ mit Ablage in Google Drive.
 
-**Stand 0.2.2:** Build und 398 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
+**Stand 0.2.2:** Build und 422 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
 geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“.
 
 | Cockpit (Querformat, Simulator) | Analyse einer Fahrt |
@@ -16,15 +16,17 @@ Die Bilder stammen aus dem eingebauten Simulator (Stufentest), nicht aus einer e
 
 **Was die App während der Fahrt zeigt:** in der Mitte ein Ring mit der Leistung (Soll, Zone, 3-s-Mittel), dessen
 Bogen den Fortschritt des Abschnitts zeigt; daneben Karten für Herzfrequenz mit HR+-Grenze, DFA α1 mit Trend und
-Qualität, Trittfrequenz samt Atemfrequenz sowie den laufenden Abschnitt mit Restzeit und dem, was danach kommt.
-Darunter liegt der Plan als Zeitleiste – bewusst ohne Messkurven, die zeigt die Analyse nach der Fahrt. Bemerkungen
-aus Intervals.icu erscheinen als Banner, oben rechts stehen Uhrzeit und Akkustand des Tablets. Glocke, Gong
-und eine deutsche Stimme kündigen jeden Abschnitt an (Dauer, Watt, neue Trittfrequenz, Halbzeit; kurze Serien wie
+Qualität, Trittfrequenz samt Atemfrequenz sowie den laufenden Abschnitt mit Restzeit und dem, was danach kommt – die
+Watt dort enthalten die gerade eingestellte Korrektur. Darunter liegt der Plan als Zeitleiste – bewusst ohne
+Messkurven, die zeigt die Analyse nach der Fahrt. Eigene Bemerkungen zu einem Schritt aus Intervals.icu erscheinen zu
+dessen Beginn als Banner, oben rechts stehen Uhrzeit und Akkustand des Tablets. Glocke, Gong und eine natürlich
+klingende deutsche Stimme kündigen jeden Abschnitt an (Dauer, Watt, neue Trittfrequenz, Halbzeit; kurze Serien wie
 30/15 werden einmal angesagt und dann mitgezählt), Musik wird dabei kurz leiser gestellt.
 
 **Bedienung im Cockpit:**
 
-- Die Flächen am linken und rechten Rand senken bzw. heben die Leistung um 1 %.
+- Die Flächen am linken und rechten Rand senken bzw. heben die Leistung, oben um 5 %, unten um 1 %. Die Korrektur
+  bleibt über die Abschnitte hinweg erhalten.
 - Eine Karte antippen holt ihren Wert in den Ring (z. B. die Trittfrequenz bei Kraftausdauer); die Leistung rückt
   dann auf deren Platz. Nochmal antippen stellt die Leistung zurück. Jede Fahrt beginnt mit der Leistung im Ring.
 - Die Haupttaste unten links ist vor der Fahrt „Start“, in der Fahrt „Pause“ und teilt sich in der Pause in
@@ -188,12 +190,16 @@ Keystore auf dem Gerät. Sie stehen weder im Quellcode noch in der Datensicherun
   HF-Zone, die zur Leistungszone des Schritts gehört (Zonen aus Intervals.icu; Sweet-Spot zählt zur HF-Zone 4),
   sonst der fest eingestellte Wert. In Zone 1 wird nie angehoben.
 - **Signale und Sprachansagen:** Einzähler 3-2-1 vor jedem Lastwechsel, dann eine dreifache Glocke, wenn die Last
-  kommt, ein Gong für die Erholung und eine Fanfare am Ende. 10 s vor jedem Abschnitt sagt eine deutsche Stimme an,
-  was kommt („Gleich Intervall 2 von 4: 4 Minuten, 260 Watt“), in harten Abschnitten kommt „Halbzeit!“. Kurze Serien
+  kommt, ein Gong für die Erholung und eine Fanfare am Ende. Vor jedem Abschnitt sagt eine deutsche Stimme an, was
+  kommt („Gleich Intervall 2 von 4: 4 Minuten, 260 Watt“), und zwar so früh, dass sie 1 s vor dem Einzählen fertig
+  ist: mindestens 10 s, bei langen Ansagen bis zu 25 s vorher. In harten Abschnitten kommt „Halbzeit!“. Kurze Serien
   wie 30/15 werden einmal vorher als Ganzes angesagt und dann nur mitgezählt („Los! – Zwei – … – Letzte!“).
   Signale und Stimme laufen über die Medienlautstärke und Kopfhörer; Spotify & Co. werden dabei kurz leiser
-  (abschaltbar). Probe-Knöpfe unter Einstellungen → Ablauf. Die Stimme braucht eine installierte deutsche
-  Sprachausgabe (Google-Sprachausgabe). Bemerkungen der Schritte aus Intervals.icu erscheinen als Banner.
+  (abschaltbar). Probe-Knöpfe unter Einstellungen → Ablauf.
+- **Natürliche Stimme:** Die Ansagen setzt die App aus fest eingebauten Aufnahmen einer künstlichen Frauenstimme
+  zusammen, ohne Netz und ohne Sprachausgabe des Geräts. Was es dort nicht gibt (z. B. über 800 W), spricht die
+  Sprachausgabe des Geräts (Google-Sprachausgabe, deutsche Stimme nötig); sie lässt sich in den Einstellungen auch
+  ganz statt der natürlichen Stimme wählen.
 - **RPE:** Nach dem Training fragt die App, wie anstrengend es war (1–10). Der Wert geht als RPE an die
   Intervals.icu-Aktivität (auch nachträglich in der Analyse änderbar) und steht damit in den Berichten von
   „Nach dem Training“. Strava kennt kein RPE-Feld in seiner Schnittstelle.
@@ -271,7 +277,7 @@ Noch nicht geprüft:
 - Die aufgezeichnete Herzfrequenz ist der plausibilisierte Wert (Störimpulse ausgefiltert). Die
   R-R-Intervalle stehen immer unverändert in der Datei.
 - Die Oberflächentexte stehen deutsch im Kotlin-Code, nicht in `strings.xml`.
-- Die Debug-APK ist rund 66 MB groß (kein Shrinking im Debug-Build).
+- Die Debug-APK ist rund 78 MB groß (kein Shrinking im Debug-Build).
 
 ## Aufbau
 
@@ -280,6 +286,10 @@ Bluetooth, Datenbank, Dienst, Cloud, Oberfläche). Dazu fünf reine Kotlin-Modul
 `:dyn`, `:report`, `:plan`, `:export` (Portierung der Python-Auswertung, per Golden-Dateien zeichengenau gegen
 das Original geprüft) und `:drive` (Google-Drive-Abgleich). Einzelheiten in
 [docs/architecture.md](docs/architecture.md), aktueller Arbeitsstand in [docs/state.md](docs/state.md).
+Die Stimme der Ansagen ist mit KI erzeugt ([Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), Apache 2.0): nach einer
+Beschreibung entworfen, keine Aufnahme und keine Kopie einer echten Person. Wie die Aufnahmen entstehen und wie man
+sie ergänzt, steht in [tools/stimme](tools/stimme/README.md).
+
 Das App-Symbol wird mit `tools\make_icons.py` (Python, Pillow) erzeugt. Die Schrift der Oberfläche ist
 [Figtree](https://github.com/erikdkennedy/figtree) (SIL Open Font License 1.1, Lizenztext in
 [licenses/Figtree-OFL.txt](licenses/Figtree-OFL.txt)).

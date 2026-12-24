@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,6 +69,7 @@ import de.ergcockpit.core.dsp.robust.Alpha1Quality
 import de.ergcockpit.core.dsp.robust.QualityReason
 import de.ergcockpit.core.engine.RideState
 import de.ergcockpit.core.workout.PlayerStatus
+import de.ergcockpit.core.workout.StepTarget
 import de.ergcockpit.data.AppSettings
 import java.util.Locale
 import kotlin.math.abs
@@ -159,14 +161,16 @@ internal fun hrLimitValue(state: RideState, settings: AppSettings): String = whe
     HrLimitSource.RECOVERY -> "ruht"
 }
 
-internal fun stepTarget(step: WorkoutStep, settings: AppSettings): String {
+/**
+ * Ziel eines Schritts als Text. Das Soll kommt vom Player und enthält die eingestellte Leistungskorrektur – dieselbe
+ * Zahl, die auch die Stimme ansagt.
+ */
+internal fun stepTarget(step: WorkoutStep, target: StepTarget?): String {
     val parts = ArrayList<String>()
-    val from = step.targetW(0.0, settings.ftpW)
-    val to = step.targetW(step.durationS.toDouble(), settings.ftpW)
-    when {
-        from == null -> parts += "freie Fahrt"
-        step.isRamp && to != null -> parts += "${formatNumber(from)} → ${formatNumber(to)} W"
-        else -> parts += "${formatNumber(from)} W"
+    parts += when {
+        target == null -> "freie Fahrt"
+        target.fromW != target.toW -> "${target.fromW} → ${target.toW} W"
+        else -> "${target.fromW} W"
     }
     if (step.cadenceLow != null || step.cadenceHigh != null) {
         parts += listOfNotNull(step.cadenceLow, step.cadenceHigh).distinct().joinToString("–") + " rpm"
@@ -448,12 +452,13 @@ internal fun alphaView(state: RideState): MetricView {
 }
 
 /** Zeitkarte: Name und Restzeit des laufenden Abschnitts, sein Ziel und was danach kommt. */
-internal fun timeView(state: RideState, settings: AppSettings): MetricView {
+internal fun timeView(state: RideState): MetricView {
     val player = state.player
     val step = player?.step
     val next = player?.nextStep
     val running = state.status == PlayerStatus.RUNNING
-    val current = step?.let { Line(stepTarget(it, settings)) }
+    val current = step?.let { Line(stepTarget(it, player.stepTarget)) }
+    val following = next?.let { "${stepTarget(it, player.nextTarget)} · ${formatDuration(it.durationS)}" } ?: ""
     val duration = player?.stepDurationS
     val progress = if (player != null && duration != null && duration > 0) (player.elapsedInStepS.toFloat() / duration).coerceIn(0f, 1f) else 0f
     return MetricView(
@@ -470,14 +475,14 @@ internal fun timeView(state: RideState, settings: AppSettings): MetricView {
         },
         bar = Bar(listOf(Bar.Segment(0f, 1f, Palette.Outline), Bar.Segment(0f, progress, Palette.Accent))),
         cardLines = when {
-            next != null -> listOfNotNull(current, Line("danach", next.name), Line("${stepTarget(next, settings)} · ${formatDuration(next.durationS)}"))
+            next != null -> listOfNotNull(current, Line("danach", next.name), Line(following))
             step != null -> listOfNotNull(current, Line("letzter Schritt"))
             else -> emptyList()
         },
         flatLines = when {
             // flach ist neben der Restzeit wenig Platz: Ziel und Dauer des nächsten Schritts statt seines Namens, der
             // sonst abgeschnitten wird (der Name steht in der hohen Karte)
-            next != null -> listOfNotNull(current, Line("→", "${stepTarget(next, settings)} · ${formatDuration(next.durationS)}"))
+            next != null -> listOfNotNull(current, Line("→", following))
             step != null -> listOfNotNull(current, Line("letzter Schritt"))
             else -> emptyList()
         },
@@ -721,17 +726,45 @@ internal fun MetricRing(view: MetricView, progress: Float, arcColor: Color, diam
     }
 }
 
-/** Randfläche über die ganze Höhe: Leistung um 1 % senken oder anheben. Groß genug für den Griff ohne Hinsehen. */
+/** Schritte der Randflächen in Prozent, von oben nach unten */
+private val EDGE_STEPS = listOf(5, 1)
+
+/** darunter passen Zeichen, Zahl und Beschriftung nicht mehr übereinander (halbe Breite im Splitscreen) */
+private val EDGE_ROOMY = 124.dp
+
+/**
+ * Randfläche über die ganze Höhe, in zwei gleich große Tasten geteilt: oben die Leistung um 5 %, unten um 1 % senken
+ * oder anheben. Groß genug für den Griff ohne Hinsehen, links und rechts spiegelbildlich.
+ *
+ * @param onStep Änderung in Prozent mit Vorzeichen
+ */
 @Composable
-internal fun EdgeButton(plus: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(28.dp)).background(Palette.Surface).clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+internal fun EdgeButtons(plus: Boolean, gap: Dp, modifier: Modifier = Modifier, onStep: (Double) -> Unit) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
+        for (percent in EDGE_STEPS) {
+            EdgeButton(plus, percent, Modifier.weight(1f).fillMaxWidth()) { onStep(if (plus) percent.toDouble() else -percent.toDouble()) }
+        }
+    }
+}
+
+@Composable
+private fun EdgeButton(plus: Boolean, percent: Int, modifier: Modifier, onClick: () -> Unit) {
+    BoxWithConstraints(
+        modifier
+            .clip(RoundedCornerShape(Radius.Card))
+            .background(Palette.Surface)
+            .clickable(onClickLabel = "Leistung um $percent % ${if (plus) "anheben" else "senken"}", onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(if (plus) Icons.Rounded.Add else Icons.Rounded.Remove, contentDescription = null, tint = Palette.Text, modifier = Modifier.size(46.dp))
-        Spacer(Modifier.height(8.dp))
-        Text("Leistung", color = Palette.TextDim, style = lineStyle(13.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
-        Text(if (plus) "+ 1 %" else "− 1 %", color = Palette.TextDim, style = lineStyle(13.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
+        val roomy = maxHeight >= EDGE_ROOMY
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(if (plus) Icons.Rounded.Add else Icons.Rounded.Remove, contentDescription = null, tint = Palette.Text, modifier = Modifier.size(if (roomy) 44.dp else 28.dp))
+            Text("$percent %", style = numberStyle(if (roomy) 26.sp else 20.sp, FontWeight.ExtraBold), maxLines = 1, softWrap = false)
+            if (roomy) {
+                Spacer(Modifier.height(4.dp))
+                Text("Leistung", color = Palette.TextDim, style = lineStyle(13.sp, FontWeight.SemiBold), maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
 

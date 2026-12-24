@@ -82,8 +82,10 @@ data class AppSettings(
     val soundEnabled: Boolean = true,
     /** Lautstärke der Signaltöne relativ zur Medienlautstärke */
     val soundVolumePct: Int = 100,
-    /** Sprachansagen (nächster Abschnitt, Serien, Halbzeit) über die Sprachausgabe des Geräts */
+    /** Sprachansagen (nächster Abschnitt, Serien, Halbzeit) */
     val voiceEnabled: Boolean = true,
+    /** natürliche Stimme aus der App; `false` = Sprachausgabe des Geräts */
+    val voiceNatural: Boolean = true,
     /** laufende Musik (z. B. Spotify) während Ton und Ansage leiser regeln */
     val duckMusic: Boolean = true,
     val softStartS: Int = 5,

@@ -6,21 +6,18 @@ import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import android.util.Log
 import de.ergcockpit.core.sound.CueSounds
 import de.ergcockpit.core.sound.Note
-import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
  * Gemeinsame Audio-Eigenschaften von Ton und Stimme: wie Navigations- oder Trainingsansagen. Sie laufen über die
  * Medienlautstärke (auch in Bluetooth-Kopfhörer) und dürfen laufende Musik leiser regeln.
  */
-private val CUE_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
+internal val CUE_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
     .build()
@@ -122,58 +119,5 @@ class CuePlayer(private val ducker: AudioDucker) {
             .build()
         track.write(pcm, 0, pcm.size)
         return track
-    }
-}
-
-/**
- * Sprachansagen über die Sprachausgabe des Geräts (deutsch). Die Stimme startet erst, wenn die Sprachausgabe
- * bereit ist; vorher eintreffende Ansagen entfallen, statt verspätet nachzukommen.
- */
-class VoiceCoach(context: Context, private val ducker: AudioDucker, private val onUnavailable: (String) -> Unit) {
-
-    private val main = Handler(Looper.getMainLooper())
-    @Volatile
-    private var ready = false
-    private var counter = 0
-    private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
-        if (status != TextToSpeech.SUCCESS) {
-            onUnavailable("Sprachausgabe des Geräts nicht verfügbar – Ansagen entfallen, Töne bleiben")
-            return@TextToSpeech
-        }
-        main.post { configure() }
-    }
-
-    private fun configure() {
-        val result = tts.setLanguage(Locale.GERMANY)
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            onUnavailable("Keine deutsche Stimme in der Sprachausgabe installiert – Ansagen entfallen, Töne bleiben")
-            return
-        }
-        tts.setAudioAttributes(CUE_ATTRIBUTES)
-        tts.setSpeechRate(SPEECH_RATE)
-        ready = true
-    }
-
-    /**
-     * Spricht [text] nach [delayMs] (z. B. erst nach dem Glockenschlag). Eine neue Ansage ersetzt eine noch
-     * laufende.
-     *
-     * @param volume Lautstärke 0..1 relativ zur Medienlautstärke
-     */
-    fun say(text: String, volume: Float, duck: Boolean, delayMs: Long = 0) {
-        main.postDelayed({
-            if (!ready) return@postDelayed
-            if (duck) ducker.duck(estimateMs(text))
-            val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0f, 1f)) }
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, "cue-${counter++}")
-        }, delayMs)
-    }
-
-    /** grobe Sprechdauer für die Absenkung der Musik */
-    private fun estimateMs(text: String): Long = 400L + text.length * MS_PER_CHAR
-
-    private companion object {
-        const val SPEECH_RATE = 1.1f
-        const val MS_PER_CHAR = 65L
     }
 }

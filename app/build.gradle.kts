@@ -113,4 +113,6 @@ dependencies {
 // Ein Aufruf von testDebugUnitTest soll auch die reinen JVM-Tests des Kernmoduls ausführen.
 tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
     dependsOn(":core:test")
+    // VoiceAssetsTest liest die Aufnahmen als Dateien; ohne diese Angabe gälte der Test nach neuen Aufnahmen als erledigt
+    inputs.dir("src/main/assets").withPathSensitivity(PathSensitivity.RELATIVE)
 }

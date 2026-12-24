@@ -102,15 +102,30 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
   3-2-1, BELL = dreifache Glocke „Last kommt“, GONG = „Erholung“, BRASS = Ende/HR+-Eingriff; Grundtöne ≤ 900 Hz,
   Pegel 0,95 FS mit tanh-Sättigung). `core/sound/Announcements` macht aus `RideEvent`s deutsche Texte.
   App: `ride/CuePlayer.kt` = `AudioDucker` (Audiofokus `GAIN_TRANSIENT_MAY_DUCK`, Halten 1,1 s, damit die Musik über
-  den Einzähler leise bleibt) + `CuePlayer` (`AudioTrack`) + `VoiceCoach` (Google-TTS deutsch); alle mit
+  den Einzähler leise bleibt) + `CuePlayer` (`AudioTrack`), `ride/VoiceCoach.kt` = Stimme; alle mit
   `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE` → laufen über die Medienlautstärke und Kopfhörer, Spotify wird abgesenkt.
-- **Ansagen** (`RideEngine.announce`): 10 s vor jedem Abschnitt ≥ 20 s `RideEvent.Upcoming` (Art, Dauer, Watt/Rampe,
+- **Natürliche Stimme** (23.12.): Ansagen bestehen aus Bausteinen, die an Satzzeichen enden („Gleich geht's los:“ ·
+  „4 Minuten,“ · „280 Watt.“). `core/sound/VoiceBank` zerlegt den Text (längster Baustein zuerst, Schlüssel =
+  Wortlaut samt Satzzeichen) und kennt die genaue Dauer; `VoiceCoach.BankVoice` dekodiert die Ogg-Opus-Ausschnitte aus
+  `assets/stimme/ansagen.ogg` (Verzeichnis `ansagen.tsv`: Text, Anfang, Länge, ms) in EINEN `AudioTrack`-Puffer. Fehlt
+  ein Baustein, spricht die Geräte-TTS (`DeviceVoice`) die ganze Ansage. Erzeugt mit `tools/stimme` (Qwen3-TTS,
+  künstliche Stimme aus `referenz.flac`). Neue Wendung in `Announcements` → neue Aufnahmen; `VoiceAssetsTest` (app)
+  prüft die Abdeckung aller üblichen Ansagen. `Announcements.duration` rundet beim Sprechen (ab 1 min 5 s, ab 15 min
+  1 min, ab 1 h 5 min), damit der Vorrat endlich bleibt.
+- **Ansagen** (`RideEngine.announce`): vor jedem Abschnitt ≥ 20 s `RideEvent.Upcoming` (Art, Dauer, Watt/Rampe,
   „Intervall n von m“, neue Ziel-Trittfrequenz ab 5 rpm Änderung: `StepPreview.cadenceRpm`); „Halbzeit!“ in harten
   Abschnitten ≥ 2 min (Arbeitsschritt, Arbeitsteil einer Serie oder ≥ 88 % FTP). **Kurze Serien** (`workout/IntervalSeries.kt`:
   `SeriesIndex` erkennt A-B-A-B mit gleichen Schritten, Teil < 60 s) werden einmal vorher als Ganzes angesagt
-  („8 mal 30 Sekunden, 325 Watt. Pause 15 Sekunden bei 145 Watt“) und dann nur mitgezählt (Los! … Letzte!,
-  „Serie geschafft!“). Stimme nach dem Signal mit 450 ms Versatz.
-- **Bemerkungen** der Schritte aus Intervals.icu erscheinen als Banner im Cockpit.
+  („Gleich 8 Intervalle: 30 Sekunden, 325 Watt. Pause: 15 Sekunden, 145 Watt.“) und dann nur mitgezählt (Los! …
+  Letzte!, „Serie geschafft!“). Stimme nach dem Signal mit 450 ms Versatz.
+- **Zeitplan der Ansagen** (`core/sound/AnnouncementTiming`): Vorlauf = Sprechdauer + 1 s Ruhe + 3 s Einzählen,
+  mindestens 10 s, höchstens 25 s (`RideEngine(announceLeadS = …)`). Reicht die Zeit nach dem Kürzen eines Abschnitts
+  nicht mehr, kommt die knappe Fassung oder nur das Einzählen. Nebenansagen (HR+) entfallen, solange die Stimme
+  spricht oder < 20 s Rest sind. Sprechdauer der Geräte-TTS schätzt `SpeechEstimate` (an 12 Google-Messungen geeicht).
+  Im Diagnosemodus steht jede Ansage als Ereignis `ANSAGE` mit Dauer und Restzeit im Protokoll.
+- **Bemerkungen** der Schritte aus Intervals.icu erscheinen zu Schrittbeginn als Banner im Cockpit, aber nur, wenn sie
+  mehr sagen als der Name (`cockpitNote`/`stepRemark`; Intervals schreibt den Namen oft als Text). „Gleich …“ steht
+  nicht mehr im Banner – das sagt die Stimme und steht unter der Restzeit.
 - **Atemfrequenz** (17.12.): Der H10 liefert neben dem EKG immer den PMD-Beschleunigungsstrom (Messart 2, 50 Hz,
   ±4 g, 16 Bit, 36 Werte je Paket). `AccRespiration` mittelt auf ein 10-Hz-Raster (90 s Puffer), alle 5 s schätzt
   `AccRespirationEstimator` über 60 s: zweifaches Kurbelfilter (gleitender Mittelwert über eine gebrochene
@@ -282,8 +297,9 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
   `StatGrid` (Kennzahlen in gleich vollen Zeilen) und `RpeSelector` (10 oder 5 + 5) wählen die Spaltenzahl danach.
 - **Cockpit:** `CockpitScreen.kt` (Zustand, drei Anordnungen `WideBody`/`NarrowBody` mit `Sizes`, Kopfzeile, Bemerkungen,
   Blätter „Mehr“/„Marke“/„Beenden“) + `CockpitParts.kt` (Modell `MetricView` je Messwert → `MetricCard` hoch/flach,
-  `MetricRing`, `MiniValue`; `Stepper`, `MainButton`, `DockButton`, `EdgeButton`, `DetailList`). Quer: Randfläche
-  −1 % · Puls/α1 · Ring · Zeit/Kadenz · Randfläche +1 %, darunter `PlanTimeline` (Charts.kt, Marke in Planzeit, damit
+  `MetricRing`, `MiniValue`; `Stepper`, `MainButton`, `DockButton`, `EdgeButtons`, `DetailList`). Quer: Randflächen
+  − · Puls/α1 · Ring · Zeit/Kadenz · Randflächen + (je zwei: oben 5 %, unten 1 %, `EDGE_STEPS`), Zeitkarte mit Soll des
+  laufenden und nächsten Abschnitts samt Korrektur (`PlayerSnapshot.stepTarget/nextTarget`), darunter `PlanTimeline` (Charts.kt, Marke in Planzeit, damit
   sie nach ±1 min im richtigen Block bleibt) und die spiegelbildliche Leiste. Ringwert = `ringMetric` (nicht
   gespeichert, startet mit Leistung); wer im Ring steht, gibt seinen Platz an die Leistung ab. Haupttaste: Start →
   Pause → Weiter | Beenden. Mitte der Puls-Grenze-Taste = `toggleHrPlus`; `toggleHrLimitMode` liegt in „Mehr“.

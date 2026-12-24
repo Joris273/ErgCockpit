@@ -49,7 +49,7 @@ class AnnouncementEventsTest {
         val said = spoken(Workout("s", "30/15", steps = steps, source = WorkoutSource.FILE_ZWO))
         val texts = said.map { it.second }
 
-        assertTrue(texts.toString(), texts.contains("Gleich: 8 mal 30 Sekunden, 330 Watt. Pause 15 Sekunden bei 120 Watt."))
+        assertTrue(texts.toString(), texts.contains("Gleich 8 Intervalle: 30 Sekunden, 330 Watt. Pause: 15 Sekunden, 120 Watt."))
         assertEquals(listOf("Los!", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Letzte!"),
             texts.filter { it == "Los!" || it == "Letzte!" || it in setOf("Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben") })
         // in der Serie keine Einzelansagen der 30-s- und 15-s-Abschnitte
@@ -57,7 +57,7 @@ class AnnouncementEventsTest {
         assertTrue(texts.contains("Serie geschafft!"))
         assertTrue(texts.last() == "Training beendet. Stark gefahren!")
         // die Serienansage kommt 10 s vor dem Ende des Einfahrens
-        assertEquals(290, said.first { it.second.startsWith("Gleich: 8 mal") }.first)
+        assertEquals(290, said.first { it.second.startsWith("Gleich 8 Intervalle:") }.first)
     }
 
     @Test
