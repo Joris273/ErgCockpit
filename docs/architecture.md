@@ -187,7 +187,7 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
   `decouplingSettleSeconds` 300 s); außerhalb eines Blocks bleibt der letzte Wert stehen, ohne Block keiner.
 - **Display (N4):** `screenOnMs()` – Fahrt immer an, bereit/pausiert höchstens 20 min, ohne Workout nicht.
 - **Farben (N3):** `Palette.ErrorOnTint` (#FFC2C2) für Schrift auf rot getönten Tasten (≥ 4,8 : 1).
-- **Version:** 0.2.2 / versionCode 4 (21.12., Atemrhythmus, Schwellen, Entkopplung); 0.2.1 / versionCode 3 (21.12., Diagnose-Nachlauf); 0.2.0 / versionCode 2 (21.12.).
+- **Version:** 0.2.3 / versionCode 5 (24.12., Ansage-Zeitplan, Stimme, Randtasten); 0.2.2 / versionCode 4 (21.12., Atemrhythmus, Schwellen, Entkopplung); 0.2.1 / versionCode 3 (21.12., Diagnose-Nachlauf); 0.2.0 / versionCode 2 (21.12.).
 
 ## Diagnosemodus (20.12.)
 
