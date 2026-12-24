@@ -196,6 +196,38 @@ class LinkTest {
     }
 
     @Test
+    fun `Protokoll - dauerhaft nicht erreichbar steht einmal da, nicht bei jedem Versuch`() = runTest {
+        val log = ArrayList<String>()
+        var reason = "sendet nicht"
+        var reachable = false
+        val link = FtmsTrainerLink(
+            scope = backgroundScope, name = "KICKR BIKE", transportKind = Transport.BLE,
+            transportFactory = {
+                if (reachable) ftmsDevice()
+                else object : GattTransport by FakeTransport(FTMS) {
+                    override suspend fun open() = throw IOException(reason)
+                }
+            },
+            clock = { testScheduler.currentTime }, log = { log += it },
+        )
+        link.connect()
+        advanceTimeBy(3_600_000)
+        assertEquals("$log", 1, log.count { "sendet nicht" in it })
+
+        // ein neuer Grund ist wieder eine Zeile wert
+        reason = "Bluetooth ist ausgeschaltet"
+        advanceTimeBy(60_000)
+        assertEquals("$log", 1, log.count { "ausgeschaltet" in it })
+
+        reachable = true
+        advanceTimeBy(11_000)
+        runCurrent()
+        assertEquals(LinkState.CONNECTED, link.state.value)
+        assertTrue("$log", log.any { Regex("verbunden nach \\d+ Fehlversuchen").containsMatchIn(it) })
+        link.disconnect()
+    }
+
+    @Test
     fun `Funkstille - verstummt das Geraet ohne Trennungsmeldung, wird neu verbunden`() = runTest {
         // So verhält sich Android, wenn Bluetooth abgeschaltet wird: kein Trennungs-Callback, nur Stille
         val first = ftmsDevice()

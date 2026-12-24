@@ -18,6 +18,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -26,14 +28,16 @@ import kotlin.math.min
  *
  * @param natural natürliche Stimme verwenden (Einstellung, wird bei jeder Ansage neu gelesen)
  * @param onUnavailable Meldung fürs Protokoll, wenn eine der beiden Stimmen nicht zur Verfügung steht
+ * @param onStarted die natürliche Stimme setzt ein, so viele Millisekunden nach dem geplanten Zeitpunkt (Diagnose)
  */
 class VoiceCoach(
     context: Context,
     private val ducker: AudioDucker,
     private val natural: () -> Boolean,
     onUnavailable: (String) -> Unit,
+    onStarted: (lateMs: Long) -> Unit,
 ) {
-    private val bankVoice = BankVoice(context.applicationContext, onUnavailable)
+    private val bankVoice = BankVoice(context.applicationContext, onUnavailable, onStarted)
     private val deviceVoice = DeviceVoice(context.applicationContext, onUnavailable)
 
     @Volatile
@@ -42,38 +46,69 @@ class VoiceCoach(
     /** `true`, solange eine Ansage läuft oder gleich einsetzt. */
     val speaking: Boolean get() = SystemClock.uptimeMillis() < busyUntil
 
-    /** Dauer von [text] mit der gerade gewählten Stimme: bei der natürlichen genau, bei der des Geräts geschätzt. */
-    fun durationMs(text: String): Long = (if (natural()) bankVoice.bank?.durationMs(text) else null) ?: SpeechEstimate.ms(text)
+    /**
+     * Zeit von der Anforderung bis zum letzten Laut von [text], samt Anlauf der Stimme: bei der natürlichen genau, bei
+     * der des Geräts geschätzt.
+     */
+    fun durationMs(text: String): Long =
+        (if (natural()) bankVoice.bank?.durationMs(text)?.plus(VoiceBank.START_MS) else null) ?: SpeechEstimate.ms(text)
 
     /**
-     * Spricht [text] nach [delayMs] (z. B. erst nach dem Glockenschlag). Eine neue Ansage ersetzt eine noch laufende.
+     * Spricht [text] nach [delayMs] (z. B. erst nach dem Glockenschlag), die natürliche Stimme frühestens nach
+     * [VoiceBank.START_MS]. Eine neue Ansage ersetzt eine noch laufende.
      *
      * @param volume Lautstärke 0..1 relativ zur Medienlautstärke
      * @param duck laufende Musik währenddessen leiser regeln
      */
     fun say(text: String, volume: Float, duck: Boolean, delayMs: Long = 0) {
         val parts = if (natural()) bankVoice.bank?.parts(text) else null
-        val length = delayMs + durationMs(text)
-        busyUntil = SystemClock.uptimeMillis() + length
-        if (duck) ducker.duck(length)
         if (parts != null) {
+            val start = max(delayMs, VoiceBank.START_MS)
+            occupy(start + parts.sumOf { (it.clip.durationMs + it.pauseMs).toLong() }, duck)
             deviceVoice.stop()
-            bankVoice.play(parts, volume, delayMs, otherwise = { deviceVoice.say(text, volume, 0) })
+            bankVoice.play(parts, volume, SystemClock.uptimeMillis() + start, otherwise = { deviceVoice.say(text, volume, 0) })
         } else {
+            occupy(delayMs + SpeechEstimate.ms(text), duck)
             bankVoice.stop()
             deviceVoice.say(text, volume, delayMs)
         }
     }
+
+    /** Bricht eine laufende oder gleich beginnende Ansage ab, z. B. weil der Abschnitt übersprungen wurde. */
+    fun hush() {
+        if (speaking) ducker.shorten()
+        busyUntil = 0
+        bankVoice.stop()
+        deviceVoice.stop()
+    }
+
+    private fun occupy(ms: Long, duck: Boolean) {
+        busyUntil = SystemClock.uptimeMillis() + ms
+        if (duck) ducker.duck(ms)
+    }
 }
 
 /**
- * Natürliche Stimme: setzt die Ansage aus den Opus-Aufnahmen in `assets/stimme` zusammen. Dekodiert wird erst beim
- * Sprechen (einige zehn Millisekunden), der fertige Satz liegt dann als ein Puffer im [AudioTrack] – ohne Lücken oder
- * Ruckeln zwischen den Bausteinen.
+ * Natürliche Stimme: setzt die Ansage aus den Opus-Aufnahmen in `assets/stimme` zusammen.
+ *
+ * Dekodiert wird erst beim Sprechen, und zwar fortlaufend: Sobald der erste Baustein im [AudioTrack] liegt, geht es zum
+ * geplanten Zeitpunkt los, die übrigen folgen während der Wiedergabe. Einen ganzen Satz vorab zu dekodieren dauert am
+ * Tablet 0,4 bis über 1 s (gemessen: rund siebenmal so schnell wie gesprochen); die Stimme käme dann zu spät und
+ * liefe bei langen Ansagen ins Einzählen. Der Puffer fasst den ganzen Satz, damit das Schreiben nie wartet, und jeder
+ * Baustein bringt seine Pause mit, so entstehen auch keine Lücken.
  */
-private class BankVoice(private val context: Context, private val onUnavailable: (String) -> Unit) {
-
+private class BankVoice(
+    private val context: Context,
+    private val onUnavailable: (String) -> Unit,
+    private val onStarted: (lateMs: Long) -> Unit,
+) {
     private val executor = Executors.newSingleThreadExecutor { task -> Thread(task, "stimme").apply { isDaemon = true } }
+
+    /** Nummer der jüngsten Anforderung (auch [stop] zählt): Eine ältere bricht beim nächsten Baustein ab. */
+    private val latest = AtomicInteger()
+    private val lock = Any()
+
+    /** laufende Wiedergabe; gelesen und gesetzt nur unter [lock], freigegeben nur auf dem Strang der Stimme */
     private var track: AudioTrack? = null
 
     /** Verzeichnis der Aufnahmen; `null`, wenn es fehlt oder unlesbar ist */
@@ -86,20 +121,18 @@ private class BankVoice(private val context: Context, private val onUnavailable:
         }
     }
 
-    /** @param otherwise springt ein, wenn sich die Aufnahmen nicht abspielen lassen */
-    fun play(parts: List<VoiceBank.Part>, volume: Float, delayMs: Long, otherwise: () -> Unit) {
-        val startAt = SystemClock.uptimeMillis() + delayMs
+    /**
+     * @param startAt Zeitpunkt des ersten Lauts ([SystemClock.uptimeMillis])
+     * @param otherwise springt ein, wenn sich die Aufnahmen nicht abspielen lassen
+     */
+    fun play(parts: List<VoiceBank.Part>, volume: Float, startAt: Long, otherwise: () -> Unit) {
+        val ticket = latest.incrementAndGet()
         executor.execute {
             try {
-                val pcm = assemble(parts)
-                val wait = startAt - SystemClock.uptimeMillis()
-                if (wait > 0) SystemClock.sleep(wait)
-                release()
-                track = create(pcm).also {
-                    it.setVolume(volume.coerceIn(0f, 1f))
-                    it.play()
-                }
+                speak(parts, volume, startAt, ticket)
             } catch (e: Exception) {
+                // Abgebrochen, während gerade geschrieben wurde: kein Fehler
+                if (ticket != latest.get()) return@execute
                 // Tonausgabe belegt oder Aufnahme beschädigt: der Ablauf der Fahrt darf daran nicht hängen
                 release()
                 onUnavailable("Natürliche Stimme nicht abspielbar (${e.javaClass.simpleName}: ${e.message}) – es spricht die Sprachausgabe des Geräts")
@@ -108,30 +141,66 @@ private class BankVoice(private val context: Context, private val onUnavailable:
         }
     }
 
-    fun stop() = executor.execute(::release)
+    /** Verstummt sofort. */
+    fun stop() {
+        latest.incrementAndGet()
+        synchronized(lock) {
+            track?.let {
+                runCatching {
+                    it.pause()
+                    it.flush()
+                }
+            }
+        }
+        executor.execute(::release)
+    }
 
-    private fun release() {
+    private fun release() = synchronized(lock) {
         track?.let { runCatching { it.release() } }
         track = null
     }
 
-    private fun assemble(parts: List<VoiceBank.Part>): ShortArray {
-        val pcm = ShortArray(parts.sumOf { samples(it.clip.durationMs) + samples(it.pauseMs) })
-        context.assets.openFd(AUDIO).use { file ->
-            var at = 0
-            for (part in parts) {
-                val length = samples(part.clip.durationMs)
-                decode(file, part.clip, pcm, at, length)
-                at += length + samples(part.pauseMs)
+    private fun speak(parts: List<VoiceBank.Part>, volume: Float, startAt: Long, ticket: Int) {
+        if (ticket != latest.get()) return
+        val next = create(parts.sumOf(::frames))
+        var playing = false
+        try {
+            context.assets.openFd(AUDIO).use { file ->
+                for (part in parts) {
+                    val pcm = ShortArray(frames(part))
+                    decode(file, part.clip, pcm, frames(part.clip.durationMs))
+                    if (ticket != latest.get()) return
+                    val written = next.write(pcm, 0, pcm.size)
+                    check(written == pcm.size) { "nur $written von ${pcm.size} Werten geschrieben" }
+                    if (playing) continue
+
+                    next.setVolume(volume.coerceIn(0f, 1f))
+                    next.startThresholdInFrames = pcm.size
+                    val wait = startAt - SystemClock.uptimeMillis()
+                    if (wait > 0) SystemClock.sleep(wait)
+                    synchronized(lock) {
+                        if (ticket != latest.get()) return
+                        release()
+                        track = next
+                        next.play()
+                    }
+                    playing = true
+                    onStarted(SystemClock.uptimeMillis() - startAt)
+                }
             }
+            // Ende des Stroms: Was geschrieben ist, spielt noch zu Ende
+            synchronized(lock) { if (ticket == latest.get()) next.stop() }
+        } finally {
+            if (!playing) next.release()
         }
-        return pcm
     }
 
-    private fun samples(ms: Int): Int = ms * (SAMPLE_RATE / 1000)
+    private fun frames(ms: Int): Int = ms * (SAMPLE_RATE / 1000)
 
-    /** Dekodiert eine Aufnahme nach [out] ab [at], höchstens [length] Werte; der Rest bleibt still. */
-    private fun decode(file: AssetFileDescriptor, clip: VoiceBank.Clip, out: ShortArray, at: Int, length: Int) {
+    private fun frames(part: VoiceBank.Part): Int = frames(part.clip.durationMs + part.pauseMs)
+
+    /** Dekodiert eine Aufnahme an den Anfang von [out], höchstens [length] Werte; der Rest bleibt still. */
+    private fun decode(file: AssetFileDescriptor, clip: VoiceBank.Clip, out: ShortArray, length: Int) {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -164,7 +233,7 @@ private class BankVoice(private val context: Context, private val onUnavailable:
                     val f = codec.outputFormat
                     check(f.getInteger(MediaFormat.KEY_SAMPLE_RATE) == SAMPLE_RATE && f.getInteger(MediaFormat.KEY_CHANNEL_COUNT) == 1) { "unerwartetes Format $f" }
                 }
-                written += copy(requireNotNull(codec.getOutputBuffer(o)), info, out, at + written, length - written)
+                written += copy(requireNotNull(codec.getOutputBuffer(o)), info, out, written, length - written)
                 codec.releaseOutputBuffer(o, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
@@ -183,22 +252,18 @@ private class BankVoice(private val context: Context, private val onUnavailable:
         return n
     }
 
-    private fun create(pcm: ShortArray): AudioTrack {
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(CUE_ATTRIBUTES)
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(SAMPLE_RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build(),
-            )
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(pcm.size * 2)
-            .build()
-        track.write(pcm, 0, pcm.size)
-        return track
-    }
+    private fun create(frames: Int): AudioTrack = AudioTrack.Builder()
+        .setAudioAttributes(CUE_ATTRIBUTES)
+        .setAudioFormat(
+            AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(SAMPLE_RATE)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build(),
+        )
+        .setTransferMode(AudioTrack.MODE_STREAM)
+        .setBufferSizeInBytes(frames * 2)
+        .build()
 
     private companion object {
         const val INDEX = "stimme/ansagen.tsv"
@@ -223,6 +288,9 @@ private class DeviceVoice(context: Context, private val onUnavailable: (String) 
     @Volatile
     private var ready = false
     private var counter = 0
+
+    /** wartende Ansage (nur auf dem Hauptstrang) */
+    private var queued: Runnable? = null
     private val tts: TextToSpeech = TextToSpeech(context) { status ->
         if (status != TextToSpeech.SUCCESS) {
             onUnavailable("Sprachausgabe des Geräts nicht verfügbar")
@@ -243,15 +311,23 @@ private class DeviceVoice(context: Context, private val onUnavailable: (String) 
     }
 
     fun say(text: String, volume: Float, delayMs: Long) {
-        main.postDelayed({
-            if (!ready) return@postDelayed
-            val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0f, 1f)) }
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, "cue-${counter++}")
-        }, delayMs)
+        val startAt = SystemClock.uptimeMillis() + delayMs
+        main.post {
+            queued?.let(main::removeCallbacks)
+            queued = Runnable {
+                if (!ready) return@Runnable
+                val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0f, 1f)) }
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, "cue-${counter++}")
+            }.also { main.postAtTime(it, startAt) }
+        }
     }
 
     fun stop() {
-        main.post { if (ready) tts.stop() }
+        main.post {
+            queued?.let(main::removeCallbacks)
+            queued = null
+            if (ready) tts.stop()
+        }
     }
 
     private companion object {

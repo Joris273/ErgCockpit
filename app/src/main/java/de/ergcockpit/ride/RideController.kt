@@ -258,7 +258,12 @@ class RideController(
     private val accRecorder = AccRecorder(sessions::accFile)
     private val ducker = AudioDucker(context)
     private val cues = CuePlayer(ducker)
-    private val voice = VoiceCoach(context, ducker, { settings.settings.value.voiceNatural }) { message -> log.warn(TAG, message) }
+    private val voice = VoiceCoach(
+        context, ducker, { settings.settings.value.voiceNatural },
+        onUnavailable = { message -> log.warn(TAG, message) },
+        onStarted = { late -> if (diagnostics.active) diagnostics.event(RideClock.now(), "ANSAGE", "Stimme setzt ein, $late ms nach Plan") },
+    )
+    private var preview: Job? = null
 
     @Volatile
     private var discardOnFinish = false
@@ -579,6 +584,16 @@ class RideController(
 
     private fun onEvent(event: RideEvent) {
         rideEvents.tryEmit(event)
+        // Eine verworfene Fahrt endet still, ohne „Stark gefahren!“
+        if (event == RideEvent.Finished && discardOnFinish) {
+            voice.hush()
+            return
+        }
+        // Ein Sprung macht die laufende Ansage hinfällig, und das Einzählen hat immer Vorrang: Hineinreden könnte die
+        // Stimme, wenn der Abschnitt währenddessen gekürzt wurde oder die Gerätestimme langsamer spricht als geschätzt.
+        val jumped = event is RideEvent.StepStarted && event.manual
+        val countIn = event is RideEvent.Countdown && event.secondsLeft <= CueSounds.COUNT_IN_SECONDS
+        if (jumped || countIn) voice.hush()
         // Sprachansage zum Ereignis (Ankündigung, Mitzählen in Serien, Halbzeit, Ende)
         val announcement = if (event is RideEvent.Upcoming) AnnouncementTiming.text(event, voice::durationMs) else Announcements.forEvent(event)
         announcement?.let { text ->
@@ -658,6 +673,13 @@ class RideController(
         delay(voice.durationMs(text) + AnnouncementTiming.PAUSE_MS)
     }
 
+    /** Startet eine Probe; eine noch laufende wird ersetzt, damit nicht zwei durcheinander klingen. */
+    private fun startPreview(block: suspend () -> Unit) {
+        preview?.cancel()
+        voice.hush()
+        preview = scope.launch { block() }
+    }
+
     /**
      * Spielt eine Ansage mit Einzählen und Signal zur Probe ab (Einstellungen), so wie in der Fahrt.
      * @param up `true` = Last kommt (Intervall), `false` = Last geht (Erholung)
@@ -666,7 +688,7 @@ class RideController(
         val change = if (up) LoadChange.UP else LoadChange.DOWN
         val s = settings.settings.value
         val volume = s.soundVolumePct / 100f
-        scope.launch {
+        startPreview {
             previewVoice(change, if (up) StepPreview("", StepKind.WORK, 240, 280, 280) else StepPreview("", StepKind.RECOVERY, 120, 150, 150), s)
             for (secondsLeft in CueSounds.COUNT_IN_SECONDS downTo 1) {
                 cues.play(CueSounds.countIn(change, secondsLeft), volume, s.duckMusic)
@@ -680,7 +702,7 @@ class RideController(
     fun previewShortSeries() {
         val s = settings.settings.value
         val volume = s.soundVolumePct / 100f
-        scope.launch {
+        startPreview {
             previewVoice(LoadChange.UP, StepPreview("", StepKind.WORK, 30, 330, 330, series = SeriesPreview(8, 30, 330, 15, 150)), s)
             for ((change, word) in listOf(LoadChange.UP to "Los!", LoadChange.DOWN to null, LoadChange.UP to "Zwei")) {
                 for (secondsLeft in CueSounds.COUNT_IN_SECONDS downTo 1) {
@@ -796,6 +818,7 @@ class RideController(
 
     fun pause() = onEngine("Pause") { e ->
         e.pause()
+        voice.hush()
         flush(e)
     }
 

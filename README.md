@@ -5,7 +5,7 @@ Quer- und Hochformat: ERG-Steuerung eines FTMS-Trainers, Herzfrequenz-Regelung (
 Artefakt- und EKG-Diagnose, virtuelle Geschwindigkeit, eine FIT-Datei je Training, Upload zu
 Intervals.icu und Strava, dazu die Auswertung „Nach dem Training“ mit Ablage in Google Drive.
 
-**Stand 0.2.3:** Build und 422 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
+**Stand 0.2.4:** Build und 433 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und Polar H10
 geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“.
 
 | Cockpit (Querformat, Simulator) | Analyse einer Fahrt |
@@ -40,18 +40,20 @@ klingende deutsche Stimme kündigen jeden Abschnitt an (Dauer, Watt, neue Trittf
 
 ## Bauen und installieren
 
-Voraussetzungen: JDK 17, Android-SDK (API 36). Der Gradle-Wrapper (8.14.3) liegt im Projekt.
+Voraussetzungen: JDK 17, Android-SDK (API 37). Der Gradle-Wrapper (9.9.4) liegt im Projekt.
 
 ```powershell
 $env:JAVA_HOME = "$env:USERPROFILE\java\17.0.13+11"
-.\gradlew.bat :core:test :app:testDebugUnitTest :app:assembleDebug
+.\gradlew.bat test :app:lintDebug :app:assembleDebug
 ```
 
 - Build-Ausgaben liegen außerhalb des Projekts unter `%LOCALAPPDATA%\ErgCockpit\build\<modul>`
   (`-PbuildInProject` hält sie im Projektordner).
-- Die fertige Debug-APK liegt zusätzlich unter `release\ErgCockpit-0.2.3-debug.apk`.
-- Installation: `adb install -r release\ErgCockpit-0.2.3-debug.apk` (als eigener Schritt, nicht mit dem Build
-  verketten).
+- Die Debug-APK liegt danach unter `%LOCALAPPDATA%\ErgCockpit\build\app\outputs\apk\debug\app-debug.apk`.
+  Installation mit `adb install -r <Pfad>`, als eigener Schritt und nicht mit dem Build verkettet.
+- Fertige, signierte APKs stehen auf GitHub unter „Releases“. Eine davon installierte App lässt sich nicht mit einem
+  selbst gebauten Stand überschreiben (andere Signatur); Android verlangt dann erst die Deinstallation, und dabei
+  gehen die Daten der App verloren.
 - Gradle führt Tests bei unveränderten Eingaben nicht erneut aus; für einen erzwungenen Lauf `--rerun` anhängen.
 
 ## Erster Start ohne Hardware: Simulator
@@ -76,8 +78,7 @@ Signalausfall), um Artefaktschutz und EKG-Snapshots zu prüfen. Zum Verbinden ec
   die Dauer eines Atemzugs per Autokorrelation. Findet sie keinen gültigen Wert (beim Treten bisher fast immer),
   gilt die Schätzung aus den R-R-Intervallen (Sinusarrhythmie; bei flacher Atmung liegt sie oft beim Doppelten).
   Die Kachel hält den letzten gültigen Wert 15 s und zeigt danach „Atmung –“. Die Bewegungsschätzung ist im Sitzen
-  gegen Mitzählen geprüft, während der Fahrt noch nicht; die Rohdaten jeder Fahrt bleiben dafür in der App
-  (`files/acc`, etwa 1 MB je Stunde).
+  gegen Mitzählen geprüft; die Rohdaten jeder Fahrt bleiben in der App (`files/acc`, etwa 1 MB je Stunde).
 - Bricht eine Verbindung ab, verbindet die App selbständig neu; die Aufzeichnung läuft weiter.
 
 ### Intervals.icu
@@ -154,8 +155,8 @@ Der Schalter wirkt sofort, auch in einer laufenden Fahrt; ein Schreibfehler been
 Aufzeichnung. „Protokolle löschen“ entfernt nur die Zusatzprotokolle.
 
 ### Strava
-1. Unter strava.com/settings/api eine eigene API-Anwendung anlegen. Strava verlangt zuerst ein App-Symbol:
-   `release\strava_app_symbol.png` (512 × 512) hochladen. Website beliebig (z. B. `https://localhost`),
+1. Unter strava.com/settings/api eine eigene API-Anwendung anlegen. Strava verlangt zuerst ein App-Symbol, z. B.
+   `app\src\main\res\mipmap-xxxhdpi\ic_launcher.png` (192 × 192). Website beliebig (z. B. `https://localhost`),
    „Authorization Callback Domain“ `localhost`.
 2. Unter Einstellungen → Konten und Synchronisation Client-ID und Client-Secret eintragen, dann
    „Mit Strava verbinden“. Die Anmeldung läuft im Browser und kehrt über `ergcockpit://localhost/strava`
@@ -173,6 +174,9 @@ Die App meldet auf der Startseite, wenn die Akku-Optimierung noch aktiv ist, und
 Ausnahme. Zusätzlich in den App-Einstellungen von HyperOS **Autostart** erlauben und den Energiesparmodus
 der App auf **Keine Beschränkungen** stellen. Während der Fahrt hält ein Vordergrunddienst mit
 Benachrichtigung die Aufzeichnung am Leben; der Bildschirm bleibt an.
+
+Läuft keine Fahrt, gibt die App Trainer und Gurt frei, sobald sie 5 Minuten nicht mehr zu sehen ist. Beim nächsten
+Öffnen verbindet sie sich von selbst wieder.
 
 ### Geheimnisse
 API-Key, Client-Secret und Tokens liegen AES-256-GCM-verschlüsselt mit einem Schlüssel aus dem Android
@@ -194,6 +198,7 @@ Keystore auf dem Gerät. Sie stehen weder im Quellcode noch in der Datensicherun
   kommt („Gleich Intervall 2 von 4: 4 Minuten, 260 Watt“), und zwar so früh, dass sie 1 s vor dem Einzählen fertig
   ist: mindestens 10 s, bei langen Ansagen bis zu 25 s vorher. In harten Abschnitten kommt „Halbzeit!“. Kurze Serien
   wie 30/15 werden einmal vorher als Ganzes angesagt und dann nur mitgezählt („Los! – Zwei – … – Letzte!“).
+  Überspringen und Pause brechen eine laufende Ansage ab.
   Signale und Stimme laufen über die Medienlautstärke und Kopfhörer; Spotify & Co. werden dabei kurz leiser
   (abschaltbar). Probe-Knöpfe unter Einstellungen → Ablauf.
 - **Natürliche Stimme:** Die Ansagen setzt die App aus fest eingebauten Aufnahmen einer künstlichen Frauenstimme
@@ -238,13 +243,15 @@ $env:INTERVALS_API_KEY = "<Key>"
 
 Den Key nicht in Dateien speichern.
 
-## Stand der Geräteprüfung (17.12.2026)
+## Stand der Geräteprüfung (24.12.2026)
 
 Am Tablet mit KICKR BIKE und Polar H10 geprüft:
 
-- Zwei echte Trainings (30 und 60 min) am 16. und 17.12.: ERG-Regelgüte (mittlere Abweichung unter 1,5 W, Lastwechsel in
-  2–3 s, auch bei 64 rpm), Aufzeichnung ohne Lücke, Töne und Ansagen mit Musik, RPE-Abfrage und Übertragung an
-  Intervals.icu, Sicherung lokal und in Google Drive, Upload zu Intervals.icu und Strava.
+- Mehrere echte Trainings (30 und 60 min) zwischen dem 16. und 23.12.: ERG-Regelgüte (mittlere Abweichung unter
+  1,5 W, Lastwechsel in 2–3 s, auch bei 64 rpm), Aufzeichnung ohne Lücke, Töne und Ansagen mit Musik, RPE-Abfrage und
+  Übertragung an Intervals.icu, Sicherung lokal und in Google Drive, Upload zu Intervals.icu und Strava (die
+  Strava-Anmeldung erneuert sich selbst), seit dem 21.12. mit der neu gestalteten Oberfläche im Querformat.
+- Natürliche Stimme (24.12.): Einzählen und Ansagen über die Probe-Knöpfe in den Einstellungen.
 - Atemfrequenz aus der Brustkorbbewegung im Sitzen gegen Mitzählen: Abweichung unter 0,5 Atemzügen je Minute.
 
 - Bluetooth: Trainer (FTMS, ERG-Freigabe, bestätigtes Soll), Herzfrequenz, R-R und Roh-EKG; Wiederverbindung
@@ -261,17 +268,18 @@ Am Tablet mit KICKR BIKE und Polar H10 geprüft:
 
 Noch nicht geprüft:
 
-1. HR+ unter Last: Die Herzfrequenzgrenze wurde in beiden Trainings nicht erreicht.
-2. Atemfrequenz aus der Brustkorbbewegung während des Tretens (Rohdaten der nächsten Fahrt werden dafür ausgewertet).
-3. Strava: Token-Erneuerung nach Ablauf.
-4. HyperOS: mehrstündige Aufzeichnung bei ausgeschaltetem Bildschirm bzw. App im Hintergrund.
-5. Dateiimport (`.zwo`, `.erg`, `.mrc`) und Exporte am Gerät.
-6. Die neu gestaltete Oberfläche (Stand 20.12.) in einer echten Fahrt sowie am Tablet in Hochformat und
-   Splitscreen; diese beiden Fenstergrößen sind bisher nur im Emulator gesichtet.
+1. HR+ unter Last: Die Herzfrequenzgrenze wurde in den bisher ausgewerteten Trainings nicht erreicht.
+2. Natürliche Stimme und Randtasten (0.2.3 und 0.2.4) in einer echten Fahrt mit Musik.
+3. HyperOS: mehrstündige Aufzeichnung bei ausgeschaltetem Bildschirm bzw. App im Hintergrund.
+4. Dateiimport (`.zwo`, `.erg`, `.mrc`) und Exporte am Gerät.
+5. Die neu gestaltete Oberfläche am Tablet in Hochformat und Splitscreen; diese beiden Fenstergrößen sind bisher nur
+   im Emulator gesichtet.
 
 ## Bekannte Einschränkungen
 
 - Die Lenkertasten des KICKR BIKE werden nicht ausgewertet (proprietäres Protokoll).
+- Beim Treten findet die Atemmessung aus der Brustkorbbewegung fast nie einen gültigen Wert; dann gilt die Schätzung
+  aus den R-R-Intervallen.
 - ±1 min ändert nur den laufenden Schritt.
 - „Sichern und fortsetzen“ nach einem Absturz ergibt zwei FIT-Dateien.
 - Die aufgezeichnete Herzfrequenz ist der plausibilisierte Wert (Störimpulse ausgefiltert). Die

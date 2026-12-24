@@ -67,7 +67,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        devices.connectAll()
+        devices.appVisible()
+    }
+
+    override fun onStop() {
+        devices.appHidden { controller.recording.value }
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

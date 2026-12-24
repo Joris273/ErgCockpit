@@ -19,7 +19,8 @@ sealed interface PlayerEvent {
 
 /**
  * Soll eines Schritts vom Anfang bis zum Ende inkl. Leistungskorrektur, in ganzen Watt. Anzeige und Stimme nehmen
- * beide diesen Wert, damit sie nie verschiedene Zahlen nennen.
+ * beide diesen Wert, damit sie zum selben Zeitpunkt nie verschiedene Zahlen nennen. (Wer die Leistung nach der Ansage
+ * noch ändert, sieht den neuen Wert in der Anzeige; die Stimme fängt deshalb nicht von vorn an.)
  */
 data class StepTarget(val fromW: Int, val toW: Int)
 

@@ -69,8 +69,6 @@ class FtmsCodecTest {
         assertArrayEquals(bytes(0x00), FtmsCodec.requestControl())
         assertArrayEquals(bytes(0x01), FtmsCodec.reset())
         assertArrayEquals(bytes(0x07), FtmsCodec.startOrResume())
-        assertArrayEquals(bytes(0x08, 0x02), FtmsCodec.stopOrPause(pause = true))
-        assertArrayEquals(bytes(0x08, 0x01), FtmsCodec.stopOrPause(pause = false))
         assertArrayEquals(bytes(0x05, 0xD2, 0x00), FtmsCodec.setTargetPower(210))
         assertArrayEquals(bytes(0x05, 0x2C, 0x01), FtmsCodec.setTargetPower(300))
         assertArrayEquals("negative Vorgaben werden auf 0 begrenzt", bytes(0x05, 0x00, 0x00), FtmsCodec.setTargetPower(-20))

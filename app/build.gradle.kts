@@ -32,8 +32,8 @@ android {
         // Ab 36 ignoriert Android auf großen Bildschirmen (≥ 600 dp) Ausrichtungs- und Größensperren;
         // das Cockpit hat dafür eigene Layouts für hoch, quer und Splitscreen.
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.2.3"
+        versionCode = 6
+        versionName = "0.2.4"
         buildConfigField("String", "DRIVE_CLIENT_ID", quoted(driveClient.first))
         buildConfigField("String", "DRIVE_CLIENT_SECRET", quoted(driveClient.second))
     }

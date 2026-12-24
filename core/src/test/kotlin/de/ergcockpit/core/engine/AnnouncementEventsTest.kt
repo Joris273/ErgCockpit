@@ -60,6 +60,74 @@ class AnnouncementEventsTest {
         assertEquals(290, said.first { it.second.startsWith("Gleich 8 Intervalle:") }.first)
     }
 
+    /** Serie aus [reps] kurzen Intervallen samt Pausen */
+    private fun series(reps: Int, workS: Int, workW: Double, restS: Int, restW: Double) = (1..reps).flatMap {
+        listOf(
+            WorkoutStep("Intervall", workS, PowerSpec.Watts(workW), kind = StepKind.WORK),
+            WorkoutStep("Pause", restS, PowerSpec.Watts(restW), kind = StepKind.RECOVERY),
+        )
+    }
+
+    private fun texts(vararg steps: List<WorkoutStep>) = spoken(Workout("t", "Test", steps = steps.toList().flatten(), source = WorkoutSource.FILE_ZWO)).map { it.second }
+
+    private fun one(seconds: Int, watts: Double, kind: StepKind) = listOf(WorkoutStep("x", seconds, PowerSpec.Watts(watts), kind = kind))
+
+    @Test
+    fun `aus einer kurzen Pause heraus wird der lange harte Abschnitt angesagt`() {
+        val said = texts(one(300, 200.0, StepKind.STEADY), one(15, 100.0, StepKind.RECOVERY), one(240, 280.0, StepKind.WORK), one(300, 130.0, StepKind.COOLDOWN))
+        assertTrue(said.toString(), "Gleich geht's los: 4 Minuten, 280 Watt." in said)
+    }
+
+    @Test
+    fun `eine zweite Serie direkt nach der ersten wird angesagt`() {
+        val said = texts(one(300, 150.0, StepKind.WARMUP), series(4, 30, 330.0, 15, 120.0), series(3, 40, 300.0, 20, 120.0), one(300, 130.0, StepKind.COOLDOWN))
+        assertTrue(said.toString(), "Gleich 4 Intervalle: 30 Sekunden, 330 Watt. Pause: 15 Sekunden, 120 Watt." in said)
+        assertTrue(said.toString(), "Gleich 3 Intervalle: 40 Sekunden, 300 Watt. Pause: 20 Sekunden, 120 Watt." in said)
+    }
+
+    @Test
+    fun `nach der letzten kurzen Pause einer Serie kein Gerede vor dem lockeren Abschnitt`() {
+        // 145 → 160 W ist ein Lastwechsel nach oben, aber kein Intervall: „Serie geschafft!“ genügt
+        val said = texts(one(300, 150.0, StepKind.WARMUP), series(4, 30, 330.0, 15, 145.0), one(300, 160.0, StepKind.STEADY), series(4, 30, 330.0, 15, 145.0), one(300, 130.0, StepKind.COOLDOWN))
+        assertTrue(said.toString(), said.none { it.startsWith("Gleich geht's los") || it.startsWith("Gleich Erholung") })
+        assertEquals(2, said.count { it == "Serie geschafft!" })
+        assertEquals(2, said.count { it.startsWith("Gleich 4 Intervalle") })
+    }
+
+    @Test
+    fun `in Sprints und kurzen Rampenstufen bleibt die Stimme still`() {
+        val sprint = texts(one(300, 170.0, StepKind.STEADY), one(12, 600.0, StepKind.WORK), one(300, 160.0, StepKind.STEADY), one(300, 130.0, StepKind.COOLDOWN))
+        assertTrue(sprint.toString(), "Gleich geht's los: 12 Sekunden, 600 Watt." in sprint)
+        assertTrue(sprint.toString(), sprint.none { "160 Watt" in it })
+
+        val stairs = texts(one(300, 150.0, StepKind.WARMUP), (0..11).flatMap { one(15, 200.0 + 12 * it, StepKind.STEADY) }, one(300, 130.0, StepKind.COOLDOWN))
+        assertEquals(stairs.toString(), 1, stairs.count { it.startsWith("Gleich geht's los") || it.startsWith("Weiter") })
+    }
+
+    @Test
+    fun `nach einer Pause kommt eine unterbrochene Ansage noch einmal, im Einzaehlen nicht mehr`() {
+        fun ride(pauseAt: Int): List<Pair<Int, Int>> {
+            val steps = one(120, 150.0, StepKind.WARMUP) + one(240, 280.0, StepKind.WORK)
+            val engine = RideEngine(Workout("p", "Pause", steps = steps, source = WorkoutSource.FILE_ZWO), EngineConfig(athlete = athlete, softStartSeconds = 0))
+            val out = ArrayList<Pair<Int, Int>>()
+            var now = 1_797_000_000_000L
+            engine.start()
+            repeat(125) { second ->
+                if (second == pauseAt) {
+                    engine.pause()
+                    repeat(40) { now += 1000; engine.tick(now).events.filterIsInstance<RideEvent.Upcoming>().forEach { out += -1 to it.secondsLeft } }
+                    engine.resume()
+                }
+                now += 1000
+                engine.tick(now).events.filterIsInstance<RideEvent.Upcoming>().forEach { out += second + 1 to it.secondsLeft }
+            }
+            return out
+        }
+        assertEquals("ohne Einfluss vor der Ansage", listOf(110 to 10), ride(pauseAt = 60))
+        assertEquals("zwei Sekunden nach dem Beginn der Ansage", listOf(110 to 10, 113 to 7), ride(pauseAt = 112))
+        assertEquals("zu spät für eine Wiederholung", listOf(110 to 10), ride(pauseAt = 116))
+    }
+
     @Test
     fun `Kraftausdauer - Trittfrequenzwechsel wird angesagt, Halbzeit auch unter der Haerte-Schwelle`() {
         val steps = ArrayList<WorkoutStep>()

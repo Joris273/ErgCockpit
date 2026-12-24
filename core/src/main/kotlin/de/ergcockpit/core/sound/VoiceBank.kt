@@ -70,6 +70,13 @@ class VoiceBank(clips: Collection<Clip>) {
     companion object {
         private val MARKS = charArrayOf('.', ',', ':', '!')
 
+        /**
+         * So lange nach der Anforderung setzt die Stimme ein. Der Vorlauf steht fest, damit die Dauer einer Ansage
+         * vorher genau bekannt ist; bis dahin muss der erste Baustein dekodiert sein. Am Tablet gemessen (Prozessor im
+         * Leerlauf): 0,12 s für ein Wort, gut 0,1 s je Sekunde Aufnahme, der längste Baustein also unter 0,5 s.
+         */
+        const val START_MS = 500L
+
         const val PAUSE_SENTENCE_MS = 420
         const val PAUSE_COLON_MS = 260
         const val PAUSE_COMMA_MS = 190

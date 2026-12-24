@@ -66,7 +66,6 @@ object FtmsCodec {
     const val OP_SET_TARGET_RESISTANCE = 0x04
     const val OP_SET_TARGET_POWER = 0x05
     const val OP_START_RESUME = 0x07
-    const val OP_STOP_PAUSE = 0x08
     const val OP_SET_SIMULATION = 0x11
     const val OP_RESPONSE = 0x80
     const val RESULT_SUCCESS = 0x01
@@ -117,9 +116,6 @@ object FtmsCodec {
     fun reset(): ByteArray = byteArrayOf(OP_RESET.toByte())
 
     fun startOrResume(): ByteArray = byteArrayOf(OP_START_RESUME.toByte())
-
-    /** @param pause `true` = Pause (0x02), `false` = Stopp (0x01) */
-    fun stopOrPause(pause: Boolean): ByteArray = byteArrayOf(OP_STOP_PAUSE.toByte(), if (pause) 0x02 else 0x01)
 
     /** ERG-Modus: Sollleistung in Watt (sint16, Auflösung 1 W). */
     fun setTargetPower(watts: Int): ByteArray {

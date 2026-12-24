@@ -118,6 +118,11 @@ class DeviceManager(
 
     val isSimulated: Boolean get() = simulated != null
 
+    private val idle = IdleRelease(scope, IDLE_RELEASE_MS) {
+        log.info(TAG, "App seit ${IDLE_RELEASE_MS / 60_000} min nicht zu sehen, keine Fahrt: Trainer und Gurt freigegeben")
+        disconnectAll()
+    }
+
     init {
         scope.launch {
             settings.settings.map { it.selection() }.distinctUntilChanged().collect { rebuild(it) }
@@ -217,6 +222,15 @@ class DeviceManager(
         append("EKG-Strom: ").append(if (ecgActive.value) "läuft" else "aus").append(" · Beschleunigung: ").append(if (accActive.value) "läuft" else "aus").append('\n')
     }
 
+    /** Die App ist zu sehen: alle ausgewählten Geräte verbinden. */
+    fun appVisible() {
+        idle.visible()
+        connectAll()
+    }
+
+    /** Die App ist nicht mehr zu sehen: ohne laufende Aufzeichnung die Geräte nach [IDLE_RELEASE_MS] freigeben. */
+    fun appHidden(recording: () -> Boolean) = idle.hidden(recording)
+
     /** Liefert je Verbindungsversuch einen neuen Transport (jeder wird genau einmal geöffnet und geschlossen). */
     private fun bleFactory(address: String): () -> GattTransport = { BleGattTransport(context, address) }
 
@@ -253,6 +267,9 @@ class DeviceManager(
 
         /** kommen so lange keine Daten, gilt die Verbindung als verloren (Trainer und Gurt senden mind. 1 Hz) */
         const val SILENCE_TIMEOUT_MS = 6_000L
+
+        /** im Hintergrund ohne Fahrt: lang genug, um vor dem Start noch die Musik auszusuchen */
+        const val IDLE_RELEASE_MS = 5 * 60_000L
 
         /** so lange darf die Freigabe eines abgewählten Trainers dauern */
         const val RELEASE_TIMEOUT_MS = 1_500L

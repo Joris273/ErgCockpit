@@ -316,6 +316,7 @@ object FitExporter {
         s.avgHeartRate?.let { avgHeartRate = it.roundToInt().toShort() }
         s.maxHeartRate?.let { maxHeartRate = it.toShort() }
         s.avgCadence?.let { avgCadence = it.roundToInt().toShort() }
+        s.maxCadence?.let { maxCadence = it.coerceIn(0, 254).toShort() }
         totalWork = (s.workKj * 1000.0).toLong()
         event = Event.LAP
         eventType = EventType.STOP
@@ -347,6 +348,7 @@ object FitExporter {
         s.avgHeartRate?.let { avgHeartRate = it.roundToInt().toShort() }
         s.maxHeartRate?.let { maxHeartRate = it.toShort() }
         s.avgCadence?.let { avgCadence = it.roundToInt().toShort() }
+        s.maxCadence?.let { maxCadence = it.coerceIn(0, 254).toShort() }
         totalWork = (s.workKj * 1000.0).toLong()
         sport = Sport.CYCLING
         subSport = if (ride.virtualActivity) SubSport.VIRTUAL_ACTIVITY else SubSport.INDOOR_CYCLING

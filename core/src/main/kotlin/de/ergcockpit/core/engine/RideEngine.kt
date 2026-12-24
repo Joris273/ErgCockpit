@@ -513,6 +513,8 @@ class RideEngine(
         player.pause()
         // Befund M9: der Trend vergleicht sonst nach der Pause mit Werten von vor der Pause
         alphaHistory.clear()
+        // Die Stimme verstummt mit der Pause; reicht die Zeit danach noch, kommt die Ansage noch einmal
+        announcedStep = -1
     }
 
     fun resume() {
@@ -663,11 +665,9 @@ class RideEngine(
         // verlängert oder neu begonnen, darf sie erneut kommen. Verglichen wird mit der Restzeit bei der Ansage, nicht
         // mit dem Vorlauf: der ändert sich mit dem Text (z. B. nach einer Leistungskorrektur).
         if (announcedStep == index && remaining > announcedAtS) announcedStep = -1
-        if (announcedStep != index && remaining > WorkoutPlayer.COUNTDOWN_SECONDS && duration >= ANNOUNCE_MIN_STEP_S &&
-            !(inShortSeries && index != currentPos!!.series.lastIndex)
-        ) {
+        if (announcedStep != index && remaining > WorkoutPlayer.COUNTDOWN_SECONDS && !(inShortSeries && index != currentPos!!.series.lastIndex)) {
             val event = upcoming(snap, step, remaining)
-            if (event != null && remaining <= announceLeadS(event)) {
+            if (event != null && worthAnnouncing(event, duration) && remaining <= announceLeadS(event)) {
                 announcedStep = index
                 announcedAtS = remaining
                 pendingEvents += event
@@ -684,6 +684,19 @@ class RideEngine(
             halfwayStep = index
             pendingEvents += RideEvent.Halfway(remaining)
         }
+    }
+
+    /**
+     * Ob sich die Ankündigung [event] aus einem Abschnitt von [duration] Sekunden heraus lohnt. Kurze Abschnitte
+     * (Sprint, letzte Pause einer 30/15-Serie, Stufe einer Treppe) sagen nur an, was wirklich fordert: eine neue Serie
+     * oder einen langen, harten Abschnitt. „Gleich Erholung“ mitten im Sprint wäre nur Gerede, und nach einer Serie
+     * sagt „Serie geschafft!“ schon alles.
+     */
+    private fun worthAnnouncing(event: RideEvent.Upcoming, duration: Int): Boolean {
+        if (duration >= ANNOUNCE_MIN_STEP_S) return true
+        val next = event.next ?: return false
+        val hard = next.kind == StepKind.WORK || next.rep != null || (next.startW ?: 0) >= HARD_FRACTION * player.ftpW
+        return next.series != null || (hard && (next.durationS ?: 0) >= SHORT_INTERVAL_S)
     }
 
     /** Ankündigung dessen, was nach dem laufenden Schritt kommt; `null` mitten in einer Serie kurzer Intervalle. */
@@ -1146,7 +1159,7 @@ class RideEngine(
         /** kürzester Vorlauf einer Ankündigung vor dem Wechsel; lange Texte beginnen früher */
         const val ANNOUNCE_SECONDS = 10
 
-        /** kürzere Abschnitte bekommen keine Ansage (sonst redet die Stimme in Ton und Einzählen hinein) */
+        /** kürzere Abschnitte sagen den nächsten nur an, wenn er wirklich fordert (siehe [worthAnnouncing]) */
         const val ANNOUNCE_MIN_STEP_S = 20
 
         /** Arbeit oder Pause unter dieser Dauer macht eine Serie „kurz“ (z. B. 30/15, 40/20) */

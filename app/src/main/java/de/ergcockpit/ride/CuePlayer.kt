@@ -54,6 +54,14 @@ class AudioDucker(context: Context) {
         main.postAtTime(release, releaseAt)
     }
 
+    /** Die Stimme wurde abgebrochen: Die Musik kommt gleich wieder hoch, nicht erst nach der geplanten Dauer. */
+    fun shorten() = main.post {
+        if (!held) return@post
+        releaseAt = minOf(releaseAt, android.os.SystemClock.uptimeMillis() + HOLD_MS)
+        main.removeCallbacks(release)
+        main.postAtTime(release, releaseAt)
+    }
+
     private fun releaseIfDue() {
         if (android.os.SystemClock.uptimeMillis() < releaseAt) {
             main.postAtTime(release, releaseAt)

@@ -95,6 +95,7 @@ abstract class GattLink(
         val newJob = scope.launch(start = CoroutineStart.LAZY) {
             var everConnected = false
             var failures = 0
+            var loggedReason: String? = null
             while (isActive) {
                 linkState.value = if (everConnected) LinkState.RECONNECTING else LinkState.CONNECTING
                 val t = transportFactory()
@@ -111,9 +112,11 @@ abstract class GattLink(
                         setup(t)
                         transport = t
                         linkState.value = LinkState.CONNECTED
-                        if (everConnected) log("wieder verbunden")
+                        val attempts = if (failures > 1) " nach $failures Fehlversuchen" else ""
+                        if (everConnected) log("wieder verbunden$attempts") else if (failures > 1) log("verbunden$attempts")
                         everConnected = true
                         failures = 0
+                        loggedReason = null
                         onConnected(t)
                         val silent = awaitLoss(t)
                         collector.cancel()
@@ -123,7 +126,11 @@ abstract class GattLink(
                     throw e
                 } catch (e: Exception) {
                     failures++
-                    log("Verbindung fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}")
+                    // Ein ausgeschaltetes Gerät scheitert alle halbe Minute aus demselben Grund. Einmal genügt, sonst
+                    // verdrängen die Wiederholungen die Einträge der Fahrten aus dem Protokoll.
+                    val reason = e.message ?: e.javaClass.simpleName
+                    if (reason != loggedReason) log("Verbindung fehlgeschlagen: $reason (weitere Versuche laufen)")
+                    loggedReason = reason
                 } finally {
                     transport = null
                     onDisconnected()

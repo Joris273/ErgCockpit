@@ -68,7 +68,7 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | (Wurzel) | `App` (Koin-Modul `appModule`), `MainActivity` (Strava-Redirect, Bildschirm an) |
 | `data` | `AppSettings` (ein JSON-Dokument im DataStore), `SettingsStore`, `SecretStore`, `AppLog`, `SessionRepository`, `WorkoutRepository`, `FitArchive`, `LocalFitBackup` |
 | `data.db` | Room v4: Session, Sample (`alpha1` final + `alpha1Quality`), Rr, ArtifactMark (schneller Detektor), Lap, EcgSnapshot, Workout, Upload, EventLog, RideMarker (`ride_marker`: Ereignismarken, `kind` = `MarkerKind.code`) |
-| `device` | `BleGattTransport`, `BleScanner`, `DirconDiscovery` (NSD), `DeviceManager` |
+| `device` | `BleGattTransport`, `BleScanner`, `DirconDiscovery` (NSD), `DeviceManager`, `IdleRelease` (App 5 min nicht zu sehen und keine Aufzeichnung → Trainer und Gurt frei; `MainActivity.onStart/onStop`) |
 | `remote` | `HttpRunner`, `IntervalsApi`, `StravaApi`, `UploadCoordinator`, `FitDriveBackup`, `CloudSync` |
 | `ride` | `RideController` (Bindeglied Engine ↔ Geräte ↔ Datenbank ↔ UI; `discard()` verwirft eine Fahrt; `mark()` Ereignismarken; `ChartData` + `AlphaOverlay`: finale α1-Linie, vorläufiger Ausläufer, Einbrüche/Extraschläge/Marken auf Fahrsekunden), `RideService`, `AccRecorder` (Beschleunigungs-Rohdaten je Fahrt nach `files/acc/session_<id>.acc`) |
 | `postride` | `PostRideCoordinator` (Knopf „Nach dem Training“: Abruf, Verlaufs-Cache, lokale Ablage, Drive-Abgleich), `SecretDriveStore`, `DriveStatus` |
@@ -107,22 +107,32 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
 - **Natürliche Stimme** (23.12.): Ansagen bestehen aus Bausteinen, die an Satzzeichen enden („Gleich geht's los:“ ·
   „4 Minuten,“ · „280 Watt.“). `core/sound/VoiceBank` zerlegt den Text (längster Baustein zuerst, Schlüssel =
   Wortlaut samt Satzzeichen) und kennt die genaue Dauer; `VoiceCoach.BankVoice` dekodiert die Ogg-Opus-Ausschnitte aus
-  `assets/stimme/ansagen.ogg` (Verzeichnis `ansagen.tsv`: Text, Anfang, Länge, ms) in EINEN `AudioTrack`-Puffer. Fehlt
+  `assets/stimme/ansagen.ogg` (Verzeichnis `ansagen.tsv`: Text, Anfang, Länge, ms). Das geschieht fortlaufend
+  (24.12.): `AudioTrack` im `MODE_STREAM` mit Platz für den ganzen Satz, Start nach dem ersten Baustein genau
+  `VoiceBank.START_MS` (500 ms) nach der Anforderung, der Rest folgt während der Wiedergabe. Grund: Am Tablet kostet das
+  Dekodieren rund 115 ms je Sekunde Aufnahme (Prozessor im Leerlauf), ein ganzer Satz also bis über 1 s; der Emulator
+  ist schneller und zeigt das nicht. Am Tablet nachgemessen (lautlos, bis 6 Bausteine/7,6 s): erster Baustein nach
+  140–260 ms bereit, Start 30–60 ms nach Plan, mindestens 0,6 s Reserve bis zu einer Lücke, keine Aussetzer.
+  `hush()` bricht eine Ansage ab (Sprung, Pause, Einzählen, Verwerfen). Fehlt
   ein Baustein, spricht die Geräte-TTS (`DeviceVoice`) die ganze Ansage. Erzeugt mit `tools/stimme` (Qwen3-TTS,
   künstliche Stimme aus `referenz.flac`). Neue Wendung in `Announcements` → neue Aufnahmen; `VoiceAssetsTest` (app)
   prüft die Abdeckung aller üblichen Ansagen. `Announcements.duration` rundet beim Sprechen (ab 1 min 5 s, ab 15 min
   1 min, ab 1 h 5 min), damit der Vorrat endlich bleibt.
-- **Ansagen** (`RideEngine.announce`): vor jedem Abschnitt ≥ 20 s `RideEvent.Upcoming` (Art, Dauer, Watt/Rampe,
-  „Intervall n von m“, neue Ziel-Trittfrequenz ab 5 rpm Änderung: `StepPreview.cadenceRpm`); „Halbzeit!“ in harten
+- **Ansagen** (`RideEngine.announce`): `RideEvent.Upcoming` zum nächsten Abschnitt (Art, Dauer, Watt/Rampe,
+  „Intervall n von m“, neue Ziel-Trittfrequenz ab 5 rpm Änderung: `StepPreview.cadenceRpm`). Aus Abschnitten unter 20 s
+  heraus nur, wenn eine neue Serie oder ein harter Abschnitt ab 1 min folgt (`worthAnnouncing`), sonst redet die Stimme
+  in Sprints und Treppen dazwischen. Eine Pause verwirft den Merker, die Ansage kommt danach erneut. „Halbzeit!“ in harten
   Abschnitten ≥ 2 min (Arbeitsschritt, Arbeitsteil einer Serie oder ≥ 88 % FTP). **Kurze Serien** (`workout/IntervalSeries.kt`:
   `SeriesIndex` erkennt A-B-A-B mit gleichen Schritten, Teil < 60 s) werden einmal vorher als Ganzes angesagt
   („Gleich 8 Intervalle: 30 Sekunden, 325 Watt. Pause: 15 Sekunden, 145 Watt.“) und dann nur mitgezählt (Los! …
-  Letzte!, „Serie geschafft!“). Stimme nach dem Signal mit 450 ms Versatz.
-- **Zeitplan der Ansagen** (`core/sound/AnnouncementTiming`): Vorlauf = Sprechdauer + 1 s Ruhe + 3 s Einzählen,
-  mindestens 10 s, höchstens 25 s (`RideEngine(announceLeadS = …)`). Reicht die Zeit nach dem Kürzen eines Abschnitts
+  Letzte!, „Serie geschafft!“). Stimme nach dem Signal mit 450 ms Versatz (natürliche Stimme 500 ms).
+- **Zeitplan der Ansagen** (`core/sound/AnnouncementTiming`): Vorlauf = Sprechdauer samt Anlauf der Stimme + 1 s Ruhe
+  + 3 s Einzählen, mindestens 10 s, höchstens 25 s (`RideEngine(announceLeadS = …)`). Das Einzählen hat immer Vorrang:
+  Spricht die Stimme dann noch (Abschnitt währenddessen gekürzt), verstummt sie. Reicht die Zeit nach dem Kürzen eines Abschnitts
   nicht mehr, kommt die knappe Fassung oder nur das Einzählen. Nebenansagen (HR+) entfallen, solange die Stimme
   spricht oder < 20 s Rest sind. Sprechdauer der Geräte-TTS schätzt `SpeechEstimate` (an 12 Google-Messungen geeicht).
-  Im Diagnosemodus steht jede Ansage als Ereignis `ANSAGE` mit Dauer und Restzeit im Protokoll.
+  Im Diagnosemodus steht jede Ansage als Ereignis `ANSAGE` mit Dauer und Restzeit im Protokoll, dazu, wie viele
+  Millisekunden nach Plan die Stimme wirklich eingesetzt hat.
 - **Bemerkungen** der Schritte aus Intervals.icu erscheinen zu Schrittbeginn als Banner im Cockpit, aber nur, wenn sie
   mehr sagen als der Name (`cockpitNote`/`stepRemark`; Intervals schreibt den Namen oft als Text). „Gleich …“ steht
   nicht mehr im Banner – das sagt die Stimme und steht unter der Restzeit.
@@ -187,7 +197,7 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
   `decouplingSettleSeconds` 300 s); außerhalb eines Blocks bleibt der letzte Wert stehen, ohne Block keiner.
 - **Display (N4):** `screenOnMs()` – Fahrt immer an, bereit/pausiert höchstens 20 min, ohne Workout nicht.
 - **Farben (N3):** `Palette.ErrorOnTint` (#FFC2C2) für Schrift auf rot getönten Tasten (≥ 4,8 : 1).
-- **Version:** 0.2.3 / versionCode 5 (24.12., Ansage-Zeitplan, Stimme, Randtasten); 0.2.2 / versionCode 4 (21.12., Atemrhythmus, Schwellen, Entkopplung); 0.2.1 / versionCode 3 (21.12., Diagnose-Nachlauf); 0.2.0 / versionCode 2 (21.12.).
+- **Version:** 0.2.4 / versionCode 6 (24.12., Sprechbeginn, Ansagen bei Sprung/Pause/Verwerfen, Geräte im Hintergrund frei); 0.2.3 / versionCode 5 (24.12., Ansage-Zeitplan, Stimme, Randtasten); 0.2.2 / versionCode 4 (21.12., Atemrhythmus, Schwellen, Entkopplung); 0.2.1 / versionCode 3 (21.12., Diagnose-Nachlauf); 0.2.0 / versionCode 2 (21.12.).
 
 ## Diagnosemodus (20.12.)
 
@@ -312,7 +322,7 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
 
 ## Unbelegt
 
-HR+ unter Last (griff in beiden echten Fahrten nicht ein), Atemfrequenz aus der Beschleunigung während des Tretens.
+HR+ unter Last (griff in den Fahrten bis 21.12. nicht ein), natürliche Stimme und Randtasten in einer echten Fahrt.
 Am 16.12. mit echter Fahrt belegt: ERG-Regelgüte (Ø < 1 W), Hintergrundbetrieb über 30 min, Strava-, Intervals- und
 Drive-Upload, HRV-Berichtsteile. Am 17.12. (zweite Fahrt, 60 min) belegt: neue Töne/Ansagen mit Musik, RPE-Dialog und
 RPE-PUT (Intervals übernimmt `icu_rpe`), ERG bei 64 rpm (Ø −1 W), H10-Beschleunigungsstrom (im Sitzen gegen Mitzählen).

@@ -96,8 +96,16 @@ class VoiceAssetsTest {
     }
 
     @Test
+    fun `jeder Baustein ist kurz genug, um bis zum Sprechbeginn dekodiert zu sein`() {
+        // am Tablet gemessen, Prozessor im Leerlauf: rund 50 ms fester Anteil, 115 ms je Sekunde Aufnahme
+        val slowest = clips.maxBy { it.durationMs }
+        val ms = 50 + slowest.durationMs * 115 / 1000
+        assertTrue("„${slowest.text}“ (${slowest.durationMs} ms) braucht etwa $ms ms", ms <= VoiceBank.START_MS)
+    }
+
+    @Test
     fun `auch lange Ansagen sind vor dem Einzaehlen zu Ende`() {
-        val speech: (String) -> Long = { requireNotNull(bank.durationMs(it)) }
+        val speech: (String) -> Long = { VoiceBank.START_MS + requireNotNull(bank.durationMs(it)) }
         val long = listOf(
             step(seconds = 14 * 60 + 55, from = 283, cadence = 65, rep = 12, reps = 15),
             step(seconds = 630, from = 197, to = 113, cadence = 85, kind = StepKind.COOLDOWN),

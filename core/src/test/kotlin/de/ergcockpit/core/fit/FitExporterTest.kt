@@ -303,6 +303,7 @@ class FitExporterTest {
         assertEquals(distances.last(), fit.laps.sumOf { it.totalDistance.toDouble() }, 0.1)
         // Trittfrequenz 0 zählt nicht in den Rundenschnitt
         assertEquals(90.toShort(), fit.laps[0].avgCadence)
+        assertEquals(ride.samples.take(600).maxOf { it.cadence!! }.toShort(), fit.laps[0].maxCadence)
 
         // session
         val session = fit.sessions.single()
@@ -320,6 +321,7 @@ class FitExporterTest {
         assertTrue(session.normalizedPower > session.avgPower)
         assertEquals(Math.round(expected.avgHeartRate!!).toShort(), session.avgHeartRate)
         assertEquals(150.toShort(), session.maxHeartRate)
+        assertEquals(ride.samples.maxOf { it.cadence!! }.toShort(), session.maxCadence)
         assertEquals(3, session.numLaps)
         assertEquals(250, session.thresholdPower)
         assertEquals(startMs, session.startTime.date.time)
