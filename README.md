@@ -5,7 +5,7 @@ Quer- und Hochformat: ERG-Steuerung eines FTMS-Trainers, Herzfrequenz-Regelung (
 Artefakt- und EKG-Diagnose, zwei geführte FTP-Tests, virtuelle Geschwindigkeit, eine FIT-Datei je Training, Upload zu
 Intervals.icu und Strava, dazu die Auswertung „Nach dem Training“ mit Ablage in Google Drive.
 
-**Stand 0.2.5:** Build und 521 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und
+**Stand 0.2.5:** Build und 522 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und
 Polar H10 geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“. Neu in 0.2.5 sind
 die FTP-Tests; sie sind bisher nur im Simulator gefahren.
 
@@ -295,7 +295,7 @@ Den Key nicht in Dateien speichern.
 
 ## Stand der Geräteprüfung
 
-Stand: 24.12.2026. Am Tablet mit KICKR BIKE und Polar H10 geprüft:
+Stand: 25.12.2026. Am Tablet mit KICKR BIKE und Polar H10 geprüft:
 
 - Mehrere echte Trainings (30 und 60 min) zwischen dem 16. und 23.12.: ERG-Regelgüte (mittlere Abweichung unter
   1,5 W, Lastwechsel in 2–3 s, auch bei 64 rpm), Aufzeichnung ohne Lücke, Töne und Ansagen mit Musik, RPE-Abfrage und
@@ -312,7 +312,10 @@ Stand: 24.12.2026. Am Tablet mit KICKR BIKE und Polar H10 geprüft:
   Wiederherstellung nach erzwungenem App-Ende; Verwerfen einer Fahrt.
 - Neu gestaltete Oberfläche (20.12., Release-Bau) im Querformat mit dem Simulator: Cockpit bereit, fahrend und in
   der Pause, „Werte“, Blätter „Mehr“, „Marke“ und „Fahrt beenden?“, Verwerfen; dazu Übersicht, Sensoren, Analyse
-  und Einstellungen.
+  und Einstellungen. Seit dem 25.12. auch in Hochformat und Splitscreen.
+- FTP-Tests (25.12., Release-Bau 0.2.5) mit dem Simulator: Stufentest bis zum Ergebnis; RPO 1–12 mit Gangerkennung und
+  Handkorrektur im Vorlauf, 1-min-All-out, Beginn des 12-min-All-outs und Abbruch. Der KICKR BIKE nimmt Steigungen an;
+  abgefragt wurden nur 0 % über WLAN.
 - „Nach dem Training“: voller Lauf und Folgelauf gegen das echte Konto, Berichte zeichengleich mit der
   Python-Vorlage (bis auf den Zeitstempel); Abbruch und Fortsetzen.
 
@@ -322,11 +325,8 @@ Noch nicht geprüft:
 2. Natürliche Stimme und Randtasten (0.2.3 und 0.2.4) in einer echten Fahrt mit Musik.
 3. HyperOS: mehrstündige Aufzeichnung bei ausgeschaltetem Bildschirm bzw. App im Hintergrund.
 4. Dateiimport (`.zwo`, `.erg`, `.mrc`) und Exporte am Gerät.
-5. Die neu gestaltete Oberfläche am Tablet in Hochformat und Splitscreen; diese beiden Fenstergrößen sind bisher nur
-   im Emulator gesichtet.
-6. FTP-Tests am echten Trainer: Umschalten zwischen ERG und Steigung, wie schnell er auf eine neue Steigung reagiert und
-   ob der Vorlauf den Gang richtig erkennt. Bisher belegt sind Ablauf, Kommandos (FTMS 0x05 und 0x11), Vorlauf und
-   Auswertung nur per Test und im Simulator.
+5. FTP-Tests am echten Trainer unter Last: Umschalten zwischen ERG und Steigung, wie schnell er auf eine neue Steigung
+   reagiert und ob der Vorlauf den Gang richtig erkennt.
 
 ## Bekannte Einschränkungen
 

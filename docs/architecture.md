@@ -266,7 +266,10 @@ Fahrten ohne Debug-Build (Release ist nicht per `run-as` lesbar).
 ## Layout
 
 `WindowLayout`: `narrow` < 840 dp Breite, `short` < 800 dp Höhe, `tight` = beides (Splitscreen quer, 530×668 dp).
-Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Breite neben einer zweiten App.
+Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Breite neben einer zweiten App. Im Splitscreen
+bleiben Status- und Navigationsleiste stehen, nutzbar sind dort nur etwa 620 dp (`Sizes.neededHeight` rechnet damit). Mit der
+Zeile des FTP-Tests wird der Ring rund 160 dp groß, mit Warnung oder Simulatorzeile 120 dp; `MetricRing` lässt unter 185 dp
+eine, unter 155 dp beide Zeilen und eine Beschriftung weg.
 
 ## Entscheidungen
 
@@ -352,14 +355,17 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
   Vorlauf zeigt die Testkarte den Gang (`leadView`). Ergebnis
   (`FtpResultView`) als Blatt im Ausfahren und als Karte in der Analyse, jeweils mit Übernahme nach Rückfrage.
 - **Sichtprüfung ohne Tablet:** Emulator-AVD `ErgCockpit_Tablet` (1504 × 940, `wm density 225` → 1070 × 668 dp; halbe
-  Breite `wm size 746x940`, Hochformat `wm size 940x1504`; Pixel-7-Aussparung per `cmd overlay disable
-  com.android.internal.emulation.pixel_7` aus). Debug-Bau dort mit `install -r -g`, immer `-s emulator-5554`.
+  Breite `wm size 746x940`, so hoch wie der echte Splitscreen mit Systemleisten `746x871`, Hochformat `940x1504`;
+  Pixel-7-Aussparung per `cmd overlay disable com.android.internal.emulation.pixel_7` aus). Debug-Bau dort mit
+  `install -r -g`, immer `-s emulator-5554`.
 
 ## Unbelegt
 
 HR+ unter Last (griff in den Fahrten bis 21.12. nicht ein), natürliche Stimme und Randtasten in einer echten Fahrt,
-FTP-Tests am echten Trainer (Umschalten ERG ↔ Steigung, Reaktionszeit auf eine Steigung, Gangerkennung im Vorlauf; nachzusehen
-in `takt.csv`, Spalten `vorlauf_*`, und an der Protokollzeile „Vorlauf: …“).
+FTP-Tests am echten Trainer unter Last (Umschalten ERG ↔ Steigung, Reaktionszeit auf eine Steigung, Gangerkennung im Vorlauf;
+nachzusehen in `takt.csv`, Spalten `vorlauf_*`, und an der Protokollzeile „Vorlauf: …“).
+Am 25.12. am Tablet belegt: Der KICKR BIKE nimmt 0x11 an (Abfrage mit 0 % beim Laden des RPO, DIRCON); beide FTP-Tests mit dem
+Simulator im Release-Bau; Hochformat und Splitscreen der neuen Oberfläche.
 Am 16.12. mit echter Fahrt belegt: ERG-Regelgüte (Ø < 1 W), Hintergrundbetrieb über 30 min, Strava-, Intervals- und
 Drive-Upload, HRV-Berichtsteile. Am 17.12. (zweite Fahrt, 60 min) belegt: neue Töne/Ansagen mit Musik, RPE-Dialog und
 RPE-PUT (Intervals übernimmt `icu_rpe`), ERG bei 64 rpm (Ø −1 W), H10-Beschleunigungsstrom (im Sitzen gegen Mitzählen).

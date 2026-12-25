@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -169,7 +172,11 @@ fun CockpitScreen(onMenu: () -> Unit) {
     val tight = narrow && layout.short
     val sizes = remember(narrow, tight) { Sizes(narrow, tight) }
     val headline = testHeadline(state)
-    val scrolls = layout.height < sizes.neededHeight(details, headline != null)
+    // Im Splitscreen bleiben Status- und Navigationsleiste stehen und kosten Höhe. Quer läuft das Cockpit im Vollbild;
+    // dort zählt das ganze Fenster, sonst spränge die Anordnung um, während die Leisten beim Öffnen verschwinden.
+    val bars = WindowInsets.safeDrawing.asPaddingValues()
+    val height = if (narrow) layout.height - bars.calculateTopPadding() - bars.calculateBottomPadding() else layout.height
+    val scrolls = height < sizes.neededHeight(details, listOf(headline != null, devices.isSimulated).count { it })
 
     // Bemerkung zum Abschnitt: erscheint zu Beginn von selbst, wenn sie mehr sagt als die Zeitkarte; ein Druck auf die
     // Zeitkarte hält sie fest, ein Druck auf die Bemerkung blendet sie für diesen Abschnitt aus.
@@ -319,15 +326,19 @@ private class Sizes(val narrow: Boolean, val tight: Boolean) {
     /** Höhe der Bühne (Ring und Karten), wenn die Seite scrollt */
     fun stageWhenScrolling(details: Boolean): Dp = if (narrow) 230.dp else if (details) 400.dp else 300.dp
 
-    /** Fensterhöhe, ab der alles ohne Scrollen passt */
-    fun neededHeight(details: Boolean, headline: Boolean): Dp {
+    /**
+     * Höhe, ab der alles ohne Scrollen passt; im halben Querformat genügt dafür die knappe Form von [MetricRing].
+     *
+     * @param extraRows Zeilen unter der Kopfzeile, nur im schmalen Fenster: Anweisung des FTP-Tests, Knöpfe des Simulators.
+     *   Die Warnung „Trainer bestätigt … nicht“ zählt nicht mit: Sie kommt und geht, die Tasten sollen dabei stehen bleiben.
+     */
+    fun neededHeight(details: Boolean, extraRows: Int): Dp {
         val height = when {
             !narrow -> top + timeline + dock + gap * 5 + if (details) 380.dp else 280.dp
-            tight -> top + card * 2 + timeline + stepper + dock + gap * 8 + 160.dp
+            tight -> top + card * 2 + timeline + stepper + dock + gap * 8 + 110.dp
             else -> top + card * 2 + timeline + stepper + dock + gap * 8 + 200.dp + if (details) lists + gap else 0.dp
         }
-        // Anweisung des FTP-Tests: schmal in einer eigenen Zeile, breit an der Stelle des Namens
-        return if (narrow && headline) height + HEADLINE_ROW + 4.dp else height
+        return if (narrow) height + (HEADLINE_ROW + 4.dp) * extraRows else height
     }
 }
 

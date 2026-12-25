@@ -67,6 +67,11 @@ internal fun rebuildPlan(old: Selection?, new: Selection): RebuildPlan {
     return RebuildPlan(trainer, heart)
 }
 
+/** Letzter Wert, solange die Verbindung steht, sonst `null`: Die Anzeige soll nach dem Trennen keine alten Werte zeigen. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun <T : Any> Flow<T>.whileConnected(state: Flow<LinkState>): Flow<T?> =
+    state.map { it == LinkState.CONNECTED }.distinctUntilChanged().flatMapLatest { connected -> if (connected) this else flowOf(null) }
+
 /**
  * Hält die Verbindungen zu Trainer und Pulsgurt passend zu den Einstellungen. Ändert sich die
  * Geräteauswahl, werden die Links neu aufgebaut; alle Abnehmer (Engine, Sensor-Manager) hängen an
@@ -112,9 +117,9 @@ class DeviceManager(
         .stateIn(scope, SharingStarted.Eagerly, false)
 
     /** letzte Messwerte für die Anzeige im Sensor-Manager */
-    val lastTrainerData: StateFlow<TrainerData?> = trainerData.map<TrainerData, TrainerData?> { it }
+    val lastTrainerData: StateFlow<TrainerData?> = trainerData.whileConnected(trainerState)
         .stateIn(scope, SharingStarted.Eagerly, null)
-    val lastHeartPacket: StateFlow<HeartPacket?> = heartPackets.map<HeartPacket, HeartPacket?> { it }
+    val lastHeartPacket: StateFlow<HeartPacket?> = heartPackets.whileConnected(heartState)
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     val isSimulated: Boolean get() = simulated != null

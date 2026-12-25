@@ -700,24 +700,34 @@ internal fun MiniValue(view: MetricView, modifier: Modifier = Modifier, onClick:
     }
 }
 
-/** Zeilen unter der Marke im Ring */
-private const val RING_LINES = 2
+/** Ab diesem Durchmesser passen beide Zeilen unter die Marke … */
+private val RING_TWO_LINES = 185.dp
+
+/** … und ab diesem eine Zeile samt Titel und Einheit. */
+private val RING_ONE_LINE = 155.dp
 
 /**
  * Ring in der Mitte: der Bogen zeigt den Fortschritt des Abschnitts, innen steht der gewählte Messwert.
  * Alle Schriftgrößen folgen dem Durchmesser; Marke und Zeilen haben feste Plätze, damit der Wert nicht springt.
  * Der sichtbare Inhalt steht mittig im Ring: Fehlt eine der beiden Zeilen, rückt alles um die halbe Zeilenhöhe nach
  * unten (gleitend), sonst säße der Block zu hoch – im kleinen Ring der halben Ansicht stieß der Titel an den Bogen.
+ *
+ * Unter einer Mindestgröße werden die Schriften nicht kleiner. Kleine Ringe (FTP-Test im Splitscreen) zeigen deshalb
+ * weniger, statt in den Bogen zu ragen: erst entfällt die zweite Zeile, dann auch die erste und eine der Beschriftungen.
  */
 @Composable
 internal fun MetricRing(view: MetricView, progress: Float, arcColor: Color, diameter: Dp, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val density = LocalDensity.current
     val sp = { dp: Dp -> with(density) { dp.toSp() } }
+    val lines = if (diameter >= RING_TWO_LINES) 2 else if (diameter >= RING_ONE_LINE) 1 else 0
+    // „Watt“, „bpm“ und „rpm“ sagen selbst, was gemessen wird; α1 und die Testkarte brauchen ihren Titel
+    val title = lines > 0 || view.metric == Metric.ALPHA
+    val unit = lines > 0 || !title
     val valueFactor = if (view.value.length >= 4) 0.25f else 0.3f
     val lineSize = max(diameter.value * 0.045f, 12.5f).dp
     val chipSize = max(diameter.value * 0.04f, 11f).dp
     val lineSlot = lineSize * 1.4f
-    val centering by animateDpAsState(lineSlot * (RING_LINES - min(RING_LINES, view.ringLines.size)) / 2f, label = "ringMitte")
+    val centering by animateDpAsState(lineSlot * (lines - min(lines, view.ringLines.size)) / 2f, label = "ringMitte")
     Box(
         modifier.size(diameter).clip(CircleShape).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
@@ -733,17 +743,19 @@ internal fun MetricRing(view: MetricView, progress: Float, arcColor: Color, diam
             }
         }
         Column(Modifier.offset { IntOffset(0, centering.roundToPx()) }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(view.icon, contentDescription = null, tint = view.tint, modifier = Modifier.size(max(diameter.value * 0.062f, 16f).dp))
-                Spacer(Modifier.width(6.dp))
-                Text(view.title, color = Palette.TextDim, style = lineStyle(sp(max(diameter.value * 0.052f, 13f).dp), FontWeight.SemiBold), maxLines = 1, softWrap = false)
+            if (title) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(view.icon, contentDescription = null, tint = view.tint, modifier = Modifier.size(max(diameter.value * 0.062f, 16f).dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(view.title, color = Palette.TextDim, style = lineStyle(sp(max(diameter.value * 0.052f, 13f).dp), FontWeight.SemiBold), maxLines = 1, softWrap = false)
+                }
             }
             Text(view.value, style = valueStyle(view, sp(diameter * valueFactor)), maxLines = 1, softWrap = false)
-            LineText(view.ringUnit, sp(max(diameter.value * 0.056f, 13.5f).dp), align = TextAlign.Center)
+            if (unit) LineText(view.ringUnit, sp(max(diameter.value * 0.056f, 13.5f).dp), align = TextAlign.Center)
             Spacer(Modifier.height(diameter * 0.022f))
             Box(Modifier.height(chipSize * 1.9f), contentAlignment = Alignment.Center) { view.chip?.let { ChipLabel(it, sp(chipSize)) } }
             Spacer(Modifier.height(diameter * 0.012f))
-            repeat(RING_LINES) { index ->
+            repeat(lines) { index ->
                 Box(Modifier.height(lineSlot), contentAlignment = Alignment.Center) {
                     view.ringLines.getOrNull(index)?.let { LineText(it, sp(lineSize), Modifier.width(diameter * 0.6f), align = TextAlign.Center) }
                 }
