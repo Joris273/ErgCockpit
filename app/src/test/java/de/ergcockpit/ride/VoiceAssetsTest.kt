@@ -66,6 +66,7 @@ class VoiceAssetsTest {
         check(Announcements.LIMITER)
         // FTP-Tests: freie Testblöcke ohne Watt, Rampe ohne Dauer
         for (seconds in listOf(60, 720)) announce(LoadChange.UP, step(seconds = seconds, from = null))
+        announce(LoadChange.SAME, step(seconds = 30, from = null, kind = StepKind.FREE).copy(leadIn = true))
         for (w in 80..800) for (next in listOf(true, false)) announce(LoadChange.UP, step(seconds = null, from = w).copy(nextRampStage = next))
         assertTrue("${missing.size} ohne Aufnahme, z. B. ${missing.take(8)}", missing.isEmpty())
     }

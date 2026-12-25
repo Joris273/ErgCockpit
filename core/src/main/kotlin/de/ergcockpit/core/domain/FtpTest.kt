@@ -21,6 +21,12 @@ enum class FtpTestKind {
 enum class TestPhase(val scored: Boolean) {
     WARMUP(false),
 
+    /**
+     * Vorlauf vor einem All-out: Der ERG-Modus ist schon aus, der Fahrer rollt weiter, und die App misst den eingelegten
+     * Gang. Er zählt zum Einfahren bzw. zur Erholung.
+     */
+    LEAD_IN(false),
+
     /** 1 min All-out */
     SPRINT(true),
     RECOVERY(false),
@@ -36,11 +42,12 @@ enum class TestPhase(val scored: Boolean) {
 /**
  * Freie Fahrt gegen eine Steigung statt ERG: Die Leistung bestimmt allein der Fahrer.
  *
- * @param gradePct Steigung am Anfang des Schritts in %
+ * @param gradePct Steigung am Anfang des Schritts in %; vor einem All-out ersetzt sie der Vorlauf durch die zum Gang passende
  * @param expectedW grobe Erwartung für Vorschau, Signalton und Startsteigung – nie ein Soll
+ * @param cadenceRpm Trittfrequenz, bei der [expectedW] anliegen soll
  */
 @Serializable
-data class FreeLoad(val gradePct: Double, val expectedW: Int)
+data class FreeLoad(val gradePct: Double, val expectedW: Int, val cadenceRpm: Int? = null)
 
 /** Plausible FTP in Watt; gilt für Testergebnisse und für Werte aus Intervals.icu. */
 val PLAUSIBLE_FTP_W: IntRange = 50..700

@@ -120,7 +120,10 @@ object FtpTestEvaluator {
     private fun rpo(workout: Workout, samples: List<RideSample>): RpoResult {
         val sprint = phase(workout, samples, TestPhase.SPRINT).take(FtpTestProtocols.SPRINT_S)
         val trial = phase(workout, samples, TestPhase.TRIAL).take(FtpTestProtocols.TRIAL_S)
-        val recoveryS = phase(workout, samples, TestPhase.RECOVERY).size
+        // Zur Erholung zählt alles zwischen den Blöcken, auch der Vorlauf vor den zwölf Minuten
+        val sprintAt = workout.steps.indexOfFirst { it.testPhase == TestPhase.SPRINT }
+        val trialAt = workout.steps.indexOfFirst { it.testPhase == TestPhase.TRIAL }
+        val recoveryS = samples.count { it.stepIndex in sprintAt + 1 until trialAt }
         val p1 = meanW(sprint)
         val p12 = meanW(trial)
         val sprintDone = sprint.size == FtpTestProtocols.SPRINT_S
@@ -213,6 +216,7 @@ object FtpTestEvaluator {
  * @param previousFtpW FTP beim Start des Tests, Bezug für den Vergleich auch nach einer Übernahme
  * @param finished die Testblöcke sind vorbei, [result] ist das Endergebnis
  * @param stopInS der Fahrer hat aufgehört zu treten: So viele Sekunden bleiben, bis die Rampe von selbst endet
+ * @param lead Gang und Startsteigung, solange der Vorlauf vor einem All-out läuft
  */
 data class FtpTestProgress(
     val phase: TestPhase,
@@ -220,4 +224,5 @@ data class FtpTestProgress(
     val previousFtpW: Int,
     val finished: Boolean,
     val stopInS: Int? = null,
+    val lead: LeadIn? = null,
 )

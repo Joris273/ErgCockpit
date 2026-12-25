@@ -56,6 +56,13 @@ class SimulatedDevices(
             trainerModel.pedaling = value
         }
 
+    /** eingelegter Gang des simulierten Rads */
+    var gear: SimGear
+        get() = trainerModel.gear
+        set(value) {
+            trainerModel.gear = value
+        }
+
     /** Speist eine Störung in den simulierten Pulsgurt ein. */
     fun inject(artifact: SimArtifact) = heartModel.inject(artifact)
 

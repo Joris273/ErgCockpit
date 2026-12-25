@@ -62,6 +62,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -630,8 +631,17 @@ class RideController(
                 }
             }
             is RideEvent.SnapshotSaved -> log.info(TAG, "EKG-Ausschnitt gespeichert (${event.reason})")
+            is RideEvent.StartGradeSet -> {
+                val lead = event.lead
+                val grade = "Startsteigung ${format(lead.startGradePct, 1)} %"
+                log.info(
+                    TAG,
+                    if (lead.developmentM == null) "Vorlauf: kein Gang erkannt, $grade nach Plan"
+                    else "Vorlauf: ${format(lead.developmentM, 2)} m je Umdrehung (${lead.status}), $grade, erwartet ${lead.expectedW} W bei ${lead.goal.cadenceRpm} rpm",
+                )
+            }
             is RideEvent.DecouplingHint -> {
-                val text = "Entkopplung Pw:Hr in „${event.stepName}“: ${String.format(java.util.Locale.GERMANY, "%.1f", event.percent)} %"
+                val text = "Entkopplung Pw:Hr in „${event.stepName}“: ${format(event.percent, 1)} %"
                 log.info(TAG, text)
                 notices.tryEmit(text)
             }
@@ -645,6 +655,8 @@ class RideController(
             else -> Unit
         }
     }
+
+    private fun format(value: Double?, digits: Int) = String.format(Locale.GERMANY, "%.${digits}f", value)
 
     private fun cue(notes: List<Note>?) {
         val s = settings.settings.value
@@ -858,7 +870,7 @@ class RideController(
 
     fun resetBias() = onEngine("Bias zurücksetzen") { it.resetBias() }
 
-    /** Steigung der freien Fahrt (All-outs des FTP-Tests) */
+    /** Steigung der freien Fahrt (All-outs des FTP-Tests); im Vorlauf die, mit der sie beginnen */
     fun adjustGrade(deltaPct: Double) = onEngine("Steigung $deltaPct %") { it.adjustGrade(deltaPct) }
 
     /** FTP-Test: Ausbelastung erreicht oder Testblock abgebrochen, es geht ins Ausfahren. */

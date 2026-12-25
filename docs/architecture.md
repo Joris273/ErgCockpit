@@ -47,20 +47,20 @@ kotlinx-serialization 1.8.1, Garmin FIT SDK 21.223.0.
 | Paket | Aufgabe |
 |---|---|
 | `domain` | `Athlete` (FTP, Zonen), `Workout`/Schritte (`free` = freie Fahrt gegen eine Steigung, `testPhase` = Phase eines FTP-Tests), `FtpTest.kt` (`FtpTestKind`, `TestPhase`, `FreeLoad`, `PLAUSIBLE_FTP_W`) |
-| `physics` | `SpeedModel`: Geschwindigkeit/Distanz über kinetische Energie, 0,25-s-Teilschritte |
+| `physics` | `SpeedModel`: Geschwindigkeit/Distanz über kinetische Energie, 0,25-s-Teilschritte; `PhysicsParams.climbPowerW/climbGradePct` (Leistung ↔ Steigung bei festem Tempo) |
 | `control` | `HrSpikeFilter`, `HrPlusController`, `DfaGuard`, `SoftStart` |
 | `dsp` | `RrArtifactDetector` (schneller Detektor: EKG-Auslöser, Filter der Atemschätzung), `HrvAnalyzer` (Atmung aus R-R, RMSSD – kein α1 mehr), `RespirationEstimator` (aus R-R, nur noch Ersatz), `AccRespiration` + `AccRespirationEstimator` (Atmung aus der Brustkorbbewegung) |
 | `dsp.robust` | Robuster DFA α1 (Port von `robust_dfa.py`, 20.12.): `RobustDfaConfig` (ALLE Parameter + `Alpha1Quality`/`QualityReason`), `RobustDfa` (Artefakte → Interpolation → Einbrüche → DFA mit Box-Ausschluss, Atemdominanz, Qualität; Batch `analyse`), `RobustDfaStream` (live zweistufig: vorläufig kausal nur mit Artefakt-Ausschluss; final, sobald ein Ruhepunkt der Einbruch-Abweichung ≥ Rand hinter dem Fenster endgültig ist → bitgleich zur Gesamtauswertung), `RobustDfaCli` (`gradlew :core:robustDfa -Pfit=… [-Pcsv=…]`) |
 | `metrics` | NP/IF/TSS/kJ/Entkopplung, `ThresholdRegression` (α1 → 0,75; `evaluate` nennt den Grund, `MIN_R2` 0,5) |
 | `workout` | `WorkoutPlayer`, `FreeErg`, `SeriesIndex` (kurze Serien), Parser für `.zwo/.erg/.mrc` und Intervals-`workout_doc` |
-| `ftptest` | FTP-Tests RPO 1–12 und Stufentest: `FtpTestProtocols` (baut sie als normale Workouts), `FtpFormulas`, `FtpTestEvaluator` (Ergebnis aus den Sekundenwerten, live und in der Analyse dieselbe Rechnung) |
+| `ftptest` | FTP-Tests RPO 1–12 und Stufentest: `FtpTestProtocols` (baut sie als normale Workouts), `FtpFormulas`, `FtpTestEvaluator` (Ergebnis aus den Sekundenwerten, live und in der Analyse dieselbe Rechnung), `GearFit` (Gang und Startsteigung im Vorlauf der All-outs) |
 | `sound` | `CueSounds` (Klangsynthese), `Announcements` (Ansagetexte) |
 | `protocol` | `BleUuids`, `FtmsCodec`, `HeartRateCodec` (inkl. Polar PMD), `Dircon` |
 | `link` | `GattTransport` (Schnittstelle), `GattLink` (Reconnect-Schleife), `FtmsTrainerLink`, `GattHeartLink`, `DirconTransport`, `TrainerCommand` (ERG, Steigung, Freigabe) + `CommandDelivery` (Zustellung mit Wiederholung) |
 | `engine` | `RideEngine` (1-Hz-`tick`; α1 vorläufig → `RideState` + `DfaGuard`, final → Samples nachgetragen; `mark()` + `RideMarker`/`MarkerKind` Seufzer/Atem anhalten/Trinken/Metronom an-aus), `RideState`, `TrainerLink`/`HeartLink`, `Alpha1Final` (Vollrechnung aus der FIT-Schlagfolge: sortiert, ≤ letztes Sample, gültig, ganze ms; `WindowLookup` hält einen Fensterwert `holdSeconds`) |
 | `ecg` | Ringpuffer, Snapshot-Auslöser mit Rate-Limit |
 | `fit` | `FitExporter` (record, hrv auf ganze ms, lap, session, Developer-Felder #0 `Alpha1` (final robust, leer bei ungültig), #2 `RespRate`, #3 `Alpha1Quality` uint8 0/1/2; #1 frei (früher Artifacts); Marken als `event` user_marker/marker, `data` = `MarkerKind.code`, Pausen-Marken zwischen Timer-Stopp und -Start), `FitRrReader` (hrv → ms), `FitMarkerReader` (Marken zurück, Sekundenauflösung), `FitTimeline` (Zeitachse in ganzen Sekunden: Start = erstes Sample − 1 s abgerundet, Record bei t = 0, je Sample +1 s, nach Pause Neuansatz an der gerundeten Wanduhr; Runden/Session/Timer daraus → 60 min = 3601 Records, Spanne = elapsed = timer; vorher fehlte t = 0 → Strava 59:59, und Tick-Zittern gab 3659,999 s) |
-| `sim` | `SimTrainer`, `SimHeart` (`FractionalNoise`), `SimChest` (Brustkorb: Schwerkraft + Atmung + Tretbewegung, 50 Hz), Artefakt-Injektion |
+| `sim` | `SimTrainer` (freie Fahrt: Leistung aus Gang `SimGear`, Tritt und Steigung, mit eigener Masse), `SimHeart` (`FractionalNoise`), `SimChest` (Brustkorb: Schwerkraft + Atmung + Tretbewegung, 50 Hz), Artefakt-Injektion |
 
 ## Pakete in `:app` (`de.ergcockpit`)
 
@@ -141,11 +141,21 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
   aufgefrischt und von `CommandDelivery` wiederholt, bis der Trainer bestätigt (4× im Abstand von 300 ms, danach Warnung
   und jede Sekunde ein weiterer Versuch). Ob der Trainer überhaupt Steigungen annimmt, fragt `RideController.probeSlope`
   schon nach dem Laden des Tests mit 0 % (Ergebnis im App-Protokoll, bei Ablehnung Hinweis und Warnzeile vor dem Start).
-  In Testblöcken (`TestPhase.scored`) sperrt die Engine Sprünge, Dauer und Leistungskorrektur; hinaus geht es nur über
-  `endTest()`, hinein nur mit Vorlauf (`TEST_LEAD_S` 15 s, auch beim Abkürzen von Einfahren und Erholung). Die Rampe
+  In Testblöcken (`TestPhase.scored`) und im Vorlauf davor sperrt die Engine Sprünge, Dauer und Leistungskorrektur; hinaus
+  geht es nur über `endTest()`, in die Rampe nur mit `TEST_LEAD_S` (15 s) Einfahren davor. Die Rampe
   endet von selbst nach > 10 s unter 25 % des Solls (`EngineTiming.rampStop…`, erst ab 60 s Rampe; Funklöcher zählen
   nicht). Das ERG-Soll begrenzt in der Rampe nur `maxTargetW`, nicht 3 × FTP. Vor Phasenwechseln zählt es 5 statt 3 s ein
   (`CueSounds.countInSeconds`). HR+, DFA-Wächter und Entkopplungshinweis ruhen.
+- **Vorlauf der All-outs** (25.12., `TestPhase.LEAD_IN`, `GearFit`): Beim Wechsel aus dem ERG-Modus liegt der falsche Gang auf,
+  eine feste Startsteigung träfe die erwartete Leistung (±20 %) nur in jedem vierten bis fünften Fall. Die letzten 30 s von Einfahren und
+  Erholung laufen deshalb frei bei 0 %. `GearFit` misst über 3–5 s die Entfaltung (Tempo in der Ebene aus der Leistung ÷
+  Trittfrequenz) und rechnet daraus die Steigung für `FreeLoad.expectedW` bei `FreeLoad.cadenceRpm`, begrenzt auf −2…+8 %, sonst
+  „zu leicht“/„zu schwer“. Mit dem ersten Zählschlag (`GearFitConfig.applyS`) geht sie an den Trainer
+  (`RideEngine.fitGear` → `WorkoutPlayer.setGrade`, `RideEvent.StartGradeSet`) und gilt im All-out weiter; dort regelt nichts mehr
+  von selbst. Handkorrektur im Vorlauf = Zuschlag, der beim Schalten bleibt. Gemessen wird in der Ebene, weil sich Messfehler und
+  die unbekannte Masse des Trainers dort kaum auswirken (P ~ v³). Ohne erkannten Gang gilt die Steigung des Plans (≈ 36 km/h).
+  Modellrechnung mit trägem Rad, Rauschen und Schalten: 96 % (1 min) bzw. 90 % (12 min) landen innerhalb ±20 % der erwarteten
+  Leistung. Signale: Der Vorlauf beginnt nur mit einem kurzen Schlag, Einzählen und Glocke gehören dem All-out.
 - **Auswertung der FTP-Tests:** arithmetisches Mittel der rohen Sekundenwerte; fehlende Werte zählen wie in `PowerMetrics`
   nicht mit, gemeldete 0 W schon. `TestFault` macht ungültig (Block unvollständig, Pause > 5 s, > 10 % der Werte fehlen,
   FTP außerhalb `PLAUSIBLE_FTP_W`), `TestNote` schränkt nur ein (Erholung < 20 min, Minute nicht stärker als 12 min).
@@ -217,7 +227,7 @@ nach Trainingsende `SessionRepository.finalize` (α1-Vollrechnung `Alpha1Final` 
   `decouplingSettleSeconds` 300 s); außerhalb eines Blocks bleibt der letzte Wert stehen, ohne Block keiner.
 - **Display (N4):** `screenOnMs()` – Fahrt immer an, bereit/pausiert höchstens 20 min, ohne Workout nicht.
 - **Farben (N3):** `Palette.ErrorOnTint` (#FFC2C2) für Schrift auf rot getönten Tasten (≥ 4,8 : 1).
-- **Version:** 0.2.4 / versionCode 6 (24.12., Sprechbeginn, Ansagen bei Sprung/Pause/Verwerfen, Geräte im Hintergrund frei); 0.2.3 / versionCode 5 (24.12., Ansage-Zeitplan, Stimme, Randtasten); 0.2.2 / versionCode 4 (21.12., Atemrhythmus, Schwellen, Entkopplung); 0.2.1 / versionCode 3 (21.12., Diagnose-Nachlauf); 0.2.0 / versionCode 2 (21.12.).
+- **Version:** 0.2.5 / versionCode 7 (25.12., FTP-Tests mit Vorlauf); 0.2.4 / versionCode 6 (24.12., Sprechbeginn, Ansagen bei Sprung/Pause/Verwerfen, Geräte im Hintergrund frei); 0.2.3 / versionCode 5 (24.12., Ansage-Zeitplan, Stimme, Randtasten); 0.2.2 / versionCode 4 (21.12., Atemrhythmus, Schwellen, Entkopplung); 0.2.1 / versionCode 3 (21.12., Diagnose-Nachlauf); 0.2.0 / versionCode 2 (21.12.).
 
 ## Diagnosemodus (20.12.)
 
@@ -226,7 +236,7 @@ Fahrten ohne Debug-Build (Release ist nicht per `run-as` lesbar).
 
 - **`core/diag/Diagnostics.kt`:** `EngineProbe` (Zwischenwerte eines Ticks: Rohpuls, Filterurteil, Alter der Daten,
   beide Atemschätzungen, vorläufiges α1-Fenster, eingetroffene Schläge; hängt als `TickResult.probe` an jedem Tick),
-  `TickExtras` (Werte der App-Hülle: Kommando, Verbindungen, RSSI, Akku, Heap, Taktverzug), `TickCsv` (79 Spalten,
+  `TickExtras` (Werte der App-Hülle: Kommando, Verbindungen, RSSI, Akku, Heap, Taktverzug), `TickCsv` (83 Spalten,
   neue nur ans Ende), `RawPacketLog` (Binärformat `ERGRAW1`, lesbar bis zum letzten vollständigen Paket).
 - **`GattLink.trace`:** optionaler Mitschnitt jedes empfangenen Pakets vor der Auswertung (Fehler dort werden
   geschluckt); `DeviceManager` reicht ihn an `DiagnosticsRecorder.raw` weiter. Der Simulator hat keine Pakete.
@@ -338,7 +348,8 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
   bleibt für die Analyse). Feste Zeilenplätze in Karten und Ring, damit nichts springt.
 - **Cockpit im FTP-Test:** dieselbe Anordnung, nur der Inhalt wechselt mit `CockpitUi.testPhase`: Testkarte (`testView`)
   auf dem Platz von α1, Anweisung und Countdown (`testHeadline`) statt des Namens in der Kopfzeile (schmal: eigene Zeile),
-  Randflächen für die Steigung in den All-outs, Mitte der Leiste (`Controls`) mit den Bedienelementen der Phase. Ergebnis
+  Randflächen für die Steigung in Vorlauf und All-outs, Mitte der Leiste (`Controls`) mit den Bedienelementen der Phase. Im
+  Vorlauf zeigt die Testkarte den Gang (`leadView`). Ergebnis
   (`FtpResultView`) als Blatt im Ausfahren und als Karte in der Analyse, jeweils mit Übernahme nach Rückfrage.
 - **Sichtprüfung ohne Tablet:** Emulator-AVD `ErgCockpit_Tablet` (1504 × 940, `wm density 225` → 1070 × 668 dp; halbe
   Breite `wm size 746x940`, Hochformat `wm size 940x1504`; Pixel-7-Aussparung per `cmd overlay disable
@@ -347,7 +358,8 @@ Geprüft am Tablet: Hochformat 668×1069 dp, Querformat 1070×668 dp, halbe Brei
 ## Unbelegt
 
 HR+ unter Last (griff in den Fahrten bis 21.12. nicht ein), natürliche Stimme und Randtasten in einer echten Fahrt,
-FTP-Tests am echten Trainer (Umschalten ERG ↔ Steigung, Startsteigung).
+FTP-Tests am echten Trainer (Umschalten ERG ↔ Steigung, Reaktionszeit auf eine Steigung, Gangerkennung im Vorlauf; nachzusehen
+in `takt.csv`, Spalten `vorlauf_*`, und an der Protokollzeile „Vorlauf: …“).
 Am 16.12. mit echter Fahrt belegt: ERG-Regelgüte (Ø < 1 W), Hintergrundbetrieb über 30 min, Strava-, Intervals- und
 Drive-Upload, HRV-Berichtsteile. Am 17.12. (zweite Fahrt, 60 min) belegt: neue Töne/Ansagen mit Musik, RPE-Dialog und
 RPE-PUT (Intervals übernimmt `icu_rpe`), ERG bei 64 rpm (Ø −1 W), H10-Beschleunigungsstrom (im Sitzen gegen Mitzählen).

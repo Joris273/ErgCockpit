@@ -21,8 +21,11 @@ import de.ergcockpit.core.link.TrainerCommand
 import de.ergcockpit.core.link.execute
 import de.ergcockpit.core.link.ftmsDevice
 import de.ergcockpit.core.link.trainerCommand
+import de.ergcockpit.core.physics.PhysicsParams
 import de.ergcockpit.core.protocol.BleUuids
 import de.ergcockpit.core.protocol.HeartRateMeasurement
+import de.ergcockpit.core.sim.SimGear
+import de.ergcockpit.core.sim.SimTrainer
 import de.ergcockpit.core.sound.CueSounds
 import de.ergcockpit.core.workout.PlayerStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,12 +33,12 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import kotlin.math.roundToInt
 
 /** Beide FTP-Tests durch die ganze Engine: Betriebsart des Trainers, Ablauf, Bedienung, Zwischenstand, Runden. */
 class FtpTestRideTest {
@@ -102,7 +105,7 @@ class FtpTestRideTest {
     // ---- Betriebsart ----
 
     @Test
-    fun `RPO - All-outs laufen gegen eine Steigung, alles andere im ERG-Modus`() {
+    fun `RPO - All-outs und ihr Vorlauf laufen gegen eine Steigung, alles andere im ERG-Modus`() {
         val ride = rpo()
         val seconds = ArrayList<Pair<TestPhase, TrainerCommand>>()
         while (ride.engine.status != PlayerStatus.FINISHED) {
@@ -112,7 +115,7 @@ class FtpTestRideTest {
         }
         assertEquals("jede Sekunde der 48 min", 48 * 60 - 1, seconds.size)
         for ((phase, mode) in seconds) {
-            val free = phase == TestPhase.SPRINT || phase == TestPhase.TRIAL
+            val free = phase == TestPhase.LEAD_IN || phase == TestPhase.SPRINT || phase == TestPhase.TRIAL
             assertEquals("$phase fährt $mode", free, mode is TrainerCommand.Slope)
             assertEquals(!free, mode is TrainerCommand.Erg)
         }
@@ -126,16 +129,26 @@ class FtpTestRideTest {
     @Test
     fun `RPO - umgeschaltet wird genau zum Phasenwechsel, spaetestens alle zehn Sekunden aufgefrischt`() {
         val ride = rpo()
-        val switches = listOf(TestPhase.SPRINT to 600, TestPhase.RECOVERY to 660, TestPhase.TRIAL to 1860, TestPhase.COOLDOWN to 2580)
-        for ((phase, at) in switches) {
+        val starts = listOf(
+            TestPhase.LEAD_IN to 570, TestPhase.SPRINT to 600, TestPhase.RECOVERY to 660,
+            TestPhase.LEAD_IN to 1830, TestPhase.TRIAL to 1860, TestPhase.COOLDOWN to 2580,
+        )
+        for ((phase, at) in starts) {
             ride.runTo(phase)
             assertEquals(at, ride.results.size)
-            assertEquals("$phase: Kommando im selben Takt", at, ride.commands.last().first)
         }
-        val sprint = ride.commands.filter { it.first in 600 until 660 }
-        assertTrue(sprint.all { it.second == TrainerCommand.Slope(3.0) })
-        assertTrue(sprint.map { it.first }.zipWithNext().all { (a, b) -> b - a <= 10 })
-        assertEquals(TrainerCommand.Erg(100), ride.commands.first { it.first == 660 }.second)
+        // Betriebsart oder Steigung wechselt; alles andere ist Auffrischung
+        fun changes(from: Int, to: Int) = ride.commands.filter { it.first in from until to }.fold(ArrayList<Pair<Int, TrainerCommand>>()) { a, c ->
+            a.apply { if (lastOrNull()?.second != c.second) add(c) }
+        }
+        assertEquals(
+            "ERG aus und Ebene mit dem Vorlauf, Startsteigung mit dem Einzählen, ERG an mit der Erholung",
+            listOf(570 to TrainerCommand.Slope(0.0), 595 to TrainerCommand.Slope(3.0), 660 to TrainerCommand.Erg(100)), changes(570, 1830),
+        )
+        assertEquals(
+            listOf(1830 to TrainerCommand.Slope(0.0), 1855 to TrainerCommand.Slope(0.5), 2580 to TrainerCommand.Erg(100)), changes(1830, 2700),
+        )
+        assertTrue(ride.commands.map { it.first }.zipWithNext().all { (a, b) -> b - a <= 10 })
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -161,12 +174,11 @@ class FtpTestRideTest {
             }
             opcodes.getOrPut(ride.phase!!) { HashSet() } += last.take(2)
         }
-        assertEquals(setOf("11"), opcodes[TestPhase.SPRINT])
-        assertEquals(setOf("11"), opcodes[TestPhase.TRIAL])
+        for (free in listOf(TestPhase.LEAD_IN, TestPhase.SPRINT, TestPhase.TRIAL)) assertEquals("$free", setOf("11"), opcodes[free])
         for (erg in listOf(TestPhase.WARMUP, TestPhase.RECOVERY, TestPhase.COOLDOWN)) assertEquals("$erg", setOf("05"), opcodes[erg])
-        // 3,0 % = 300 → 2C 01; 0,5 % = 50 → 32 00
+        // 0,0 % im Vorlauf; 3,0 % = 300 → 2C 01; 0,5 % = 50 → 32 00
         val slopes = device.writes.map { it.second }.filter { it.startsWith("11") }.distinct()
-        assertEquals(listOf("11 00 00 2C 01 28 14", "11 00 00 32 00 28 14"), slopes)
+        assertEquals(listOf("11 00 00 00 00 28 14", "11 00 00 2C 01 28 14", "11 00 00 32 00 28 14"), slopes)
     }
 
     @Test
@@ -318,8 +330,8 @@ class FtpTestRideTest {
     // ---- Bedienung ----
 
     @Test
-    fun `in den Testbloecken liegen Dauer und Soll fest`() {
-        for (phase in listOf(TestPhase.SPRINT, TestPhase.TRIAL, TestPhase.RAMP)) {
+    fun `in den Testbloecken und im Vorlauf liegen Dauer und Soll fest`() {
+        for (phase in listOf(TestPhase.LEAD_IN, TestPhase.SPRINT, TestPhase.TRIAL, TestPhase.RAMP)) {
             val ride = if (phase == TestPhase.RAMP) ramp() else rpo()
             ride.runTo(phase)
             ride.second()
@@ -371,18 +383,18 @@ class FtpTestRideTest {
     }
 
     @Test
-    fun `Erholung abkuerzen laesst 15 Sekunden Vorlauf mit Einzaehlen`() {
+    fun `Erholung abkuerzen fuehrt in den Vorlauf, der immer ganz gefahren wird`() {
         val ride = rpo()
         ride.runTo(TestPhase.RECOVERY)
         ride.run(300)
         ride.engine.skipForward()
         ride.second()
-        assertEquals(TestPhase.RECOVERY, ride.phase)
-        assertEquals(14, ride.state.player!!.remainingInStepS)
+        assertEquals(TestPhase.LEAD_IN, ride.phase)
+        assertEquals(29, ride.state.player!!.remainingInStepS)
         ride.engine.skipForward()
         ride.second()
-        assertEquals("ein zweiter Druck springt nicht", 13, ride.state.player!!.remainingInStepS)
-        assertEquals(13, ride.runTo(TestPhase.TRIAL))
+        assertEquals("ein zweiter Druck springt nicht", 28, ride.state.player!!.remainingInStepS)
+        assertEquals(28, ride.runTo(TestPhase.TRIAL))
         ride.runTo(TestPhase.COOLDOWN)
         assertTrue(ride.test.result.valid)
         assertEquals(listOf(TestNote.SHORT_RECOVERY), ride.test.result.notes)
@@ -395,13 +407,25 @@ class FtpTestRideTest {
         repeat(7) { ride.engine.skipForward() }
         ride.second()
         assertEquals("Locker rollen", ride.state.player!!.step!!.name)
-        ride.engine.skipForward()
-        ride.second()
-        assertEquals("Locker rollen", ride.state.player!!.step!!.name)
-        assertEquals(14, ride.state.player!!.remainingInStepS)
         ride.engine.skipBack()
         ride.second()
-        assertEquals("zurück geht es im Einfahren", TestPhase.WARMUP, ride.phase)
+        assertEquals("zurück geht es nur im Einfahren", "Locker 3", ride.state.player!!.step!!.name)
+        repeat(2) { ride.engine.skipForward() }
+        ride.second()
+        assertEquals(TestPhase.LEAD_IN, ride.phase)
+        ride.engine.skipForward()
+        ride.engine.skipBack()
+        ride.second()
+        assertEquals(TestPhase.LEAD_IN to 28, ride.phase to ride.state.player!!.remainingInStepS)
+
+        val short = ramp()
+        short.second()
+        short.engine.skipForward()
+        short.second()
+        assertEquals("vor der Rampe bleiben 15 Sekunden", 14, short.state.player!!.remainingInStepS)
+        short.engine.skipForward()
+        short.second()
+        assertEquals(TestPhase.WARMUP to 13, short.phase to short.state.player!!.remainingInStepS)
     }
 
     @Test
@@ -440,6 +464,152 @@ class FtpTestRideTest {
         assertEquals(0, ride.events.count { it is RideEvent.DecouplingHint })
     }
 
+    // ---- Vorlauf: Startsteigung nach Gang ----
+
+    private val physics = PhysicsParams()
+
+    /** RPO-Test an einem Rad, dessen Leistung ohne ERG aus Gang, Trittfrequenz (90) und Steigung folgt. */
+    private inner class Bike(var gear: SimGear) {
+        val ride = Ride(FtpTestProtocols.rpo(250)) {
+            ergW ?: physics.climbPowerW(gear.developmentM * 90 / 60, (mode as? TrainerCommand.Slope)?.gradePct ?: 0.0).roundToInt()
+        }.apply { engine.start() }
+        val lead get() = ride.test.lead!!
+
+        /** Leistung, die im Block bei Zieltrittfrequenz anliegt */
+        fun powerAt(rpm: Int) = physics.climbPowerW(gear.developmentM * rpm / 60, (ride.mode as TrainerCommand.Slope).gradePct)
+    }
+
+    @Test
+    fun `Vorlauf stellt die Startsteigung auf den eingelegten Gang ein, vor beiden All-outs`() {
+        for (sprocket in listOf(12, 14, 16, 18, 21)) {
+            val bike = Bike(SimGear(42, sprocket))
+            bike.ride.runTo(TestPhase.SPRINT)
+            assertEquals("42×$sprocket", 500.0, bike.powerAt(100), 25.0)
+            bike.ride.runTo(TestPhase.TRIAL)
+            assertEquals("42×$sprocket", 275.0, bike.powerAt(95), 14.0)
+            bike.ride.run(100)
+            assertEquals("im Block ändert sich nichts mehr von selbst", 275.0, bike.powerAt(95), 14.0)
+        }
+    }
+
+    @Test
+    fun `im Vorlauf rollt es in der Ebene, der Berg kommt mit dem ersten Zaehlschlag`() {
+        val bike = Bike(SimGear(42, 16))
+        val ride = bike.ride
+        ride.runTo(TestPhase.LEAD_IN)
+        assertEquals(GearStatus.MEASURING, bike.lead.status)
+        while (ride.state.player!!.remainingInStepS!! > 6) {
+            ride.second()
+            assertEquals(0.0, ride.state.gradePct!!, 0.0)
+        }
+        assertEquals(GearStatus.FITS, bike.lead.status)
+        assertEquals(4.1, bike.lead.startGradePct, 1e-9)
+        assertEquals(500.0, bike.lead.expectedW!!.toDouble(), 5.0)
+        assertEquals(5.51, bike.lead.developmentM!!, 0.03)
+
+        val tick = ride.second()
+        assertEquals(listOf(5), tick.events.filterIsInstance<RideEvent.Countdown>().map { it.secondsLeft })
+        assertEquals(TrainerCommand.Slope(4.1), ride.mode)
+        assertEquals("fürs Protokoll", listOf(4.1), tick.events.filterIsInstance<RideEvent.StartGradeSet>().map { it.lead.startGradePct })
+        ride.runTo(TestPhase.SPRINT)
+        assertEquals(TrainerCommand.Slope(4.1), ride.mode)
+        assertNull("im All-out ist der Vorlauf vorbei", ride.test.lead)
+    }
+
+    @Test
+    fun `wer im Vorlauf schaltet, bekommt die Steigung fuer den neuen Gang`() {
+        val bike = Bike(SimGear(42, 32))
+        bike.ride.runTo(TestPhase.LEAD_IN)
+        bike.ride.run(10)
+        assertEquals("Hinweis zum Schalten", GearStatus.TOO_LIGHT, bike.lead.status)
+        bike.gear = SimGear(42, 14)
+        bike.ride.run(5)
+        assertEquals(GearStatus.FITS, bike.lead.status)
+        bike.ride.runTo(TestPhase.SPRINT)
+        assertEquals(TrainerCommand.Slope(2.7), bike.ride.mode)
+
+        bike.ride.runTo(TestPhase.LEAD_IN)
+        bike.gear = SimGear(42, 10)
+        bike.ride.run(10)
+        assertEquals("zu schwer für die zwölf Minuten", GearStatus.TOO_HEAVY, bike.lead.status)
+    }
+
+    @Test
+    fun `Handkorrektur im Vorlauf gilt fuer den All-out, ab dem Einzaehlen wirkt sie sofort`() {
+        val bike = Bike(SimGear(42, 16))
+        val ride = bike.ride
+        ride.runTo(TestPhase.LEAD_IN)
+        ride.run(10)
+        ride.engine.adjustGrade(0.5)
+        ride.second()
+        assertEquals("gerollt wird weiter in der Ebene", TrainerCommand.Slope(0.0), ride.mode)
+        assertEquals(4.6, bike.lead.startGradePct, 1e-9)
+        while (ride.state.player!!.remainingInStepS!! > 5) ride.second()
+        assertEquals(TrainerCommand.Slope(4.6), ride.mode)
+        ride.engine.adjustGrade(-0.2)
+        ride.second()
+        assertEquals(TrainerCommand.Slope(4.4), ride.mode)
+        assertEquals("die Anzeige folgt", 4.4, bike.lead.startGradePct, 1e-9)
+        ride.runTo(TestPhase.SPRINT)
+        assertEquals(TrainerCommand.Slope(4.4), ride.mode)
+
+        ride.runTo(TestPhase.TRIAL)
+        assertEquals("der zweite Vorlauf beginnt ohne Korrektur", 275.0, bike.powerAt(95), 14.0)
+    }
+
+    @Test
+    fun `Pause im Vorlauf - danach wird neu gemessen, die Steigung kommt trotzdem rechtzeitig`() {
+        val bike = Bike(SimGear(42, 16))
+        val ride = bike.ride
+        ride.runTo(TestPhase.LEAD_IN)
+        ride.run(8)
+        ride.engine.pause()
+        ride.run(20)
+        ride.engine.resume()
+        ride.second()
+        assertEquals(TrainerCommand.Slope(0.0), ride.mode)
+        assertEquals("der Gang ist nicht vergessen", GearStatus.FITS, bike.lead.status)
+        ride.runTo(TestPhase.SPRINT)
+        assertEquals(TrainerCommand.Slope(4.1), ride.mode)
+    }
+
+    @Test
+    fun `Abbruch im Vorlauf fuehrt ins Ausfahren, die Erholung samt Vorlauf dauert 20 Minuten`() {
+        val aborted = Bike(SimGear(42, 16)).ride
+        aborted.runTo(TestPhase.LEAD_IN)
+        aborted.run(5)
+        aborted.engine.endTest()
+        aborted.second()
+        assertEquals(TestPhase.COOLDOWN, aborted.phase)
+        assertEquals(TrainerCommand.Erg(100), aborted.mode)
+        assertNull(aborted.test.lead)
+
+        val ride = Bike(SimGear(42, 16)).ride
+        ride.runTo(TestPhase.COOLDOWN)
+        assertEquals(1200, (ride.test.result as RpoResult).recoveryS)
+        assertEquals(emptyList<TestNote>(), ride.test.result.notes)
+        assertTrue(ride.test.result.valid)
+    }
+
+    @Test
+    fun `mit dem Simulator faehrt sich der ganze Test, die Leistung folgt dem Gang`() {
+        val trainer = SimTrainer(seed = 4)
+        trainer.gear = SimGear(42, 21)
+        val ride = Ride(FtpTestProtocols.rpo(250)) {
+            when (val m = mode) {
+                is TrainerCommand.Erg -> trainer.targetW = m.watts.toDouble()
+                is TrainerCommand.Slope -> trainer.climb(m.gradePct)
+                else -> trainer.roll()
+            }
+            trainer.step().powerW
+        }.apply { engine.start() }
+        ride.runTo(TestPhase.COOLDOWN)
+        val result = ride.test.result as RpoResult
+        assertTrue("${result.faults} ${result.notes}", result.valid && result.notes.isEmpty())
+        assertEquals("rund 500 W bei 100 rpm", 480.0, result.p1W!!, 40.0)
+        assertEquals("rund 275 W bei 95 rpm", 290.0, result.p12W!!, 30.0)
+    }
+
     // ---- Signale und Runden ----
 
     @Test
@@ -461,11 +631,13 @@ class FtpTestRideTest {
             for (c in counts) {
                 assertTrue(c!!.phaseChange)
                 assertEquals("Richtung des Einzählens wie beim Wechsel", started.change, c.change)
-                assertNotNull("jede der fünf Sekunden ist zu hören", CueSounds.countIn(c.change, c.secondsLeft, c.phaseChange))
+                val heard = CueSounds.countIn(c.change, c.secondsLeft, c.phaseChange) != null
+                assertEquals("eingezählt wird der Start, nicht schon der Vorlauf", phase != TestPhase.LEAD_IN, heard)
             }
         }
         assertEquals(
             mapOf(
+                TestPhase.LEAD_IN to LoadChange.SAME,
                 TestPhase.SPRINT to LoadChange.UP, TestPhase.RECOVERY to LoadChange.DOWN,
                 TestPhase.TRIAL to LoadChange.UP, TestPhase.COOLDOWN to LoadChange.DOWN,
             ),
@@ -488,6 +660,7 @@ class FtpTestRideTest {
     fun `jede Phase und jede Stufe beginnt eine Runde, auch in der FIT-Datei`() {
         val ride = rpo()
         while (ride.engine.status != PlayerStatus.FINISHED) ride.second()
+        assertEquals(listOf(570, 1830), ride.engine.laps.filter { it.name == "Vorlauf" }.map { it.startSampleIndex })
         val starts = ride.engine.laps.associate { it.name to it.startSampleIndex }
         assertEquals(0, starts["Einfahren"])
         assertEquals(600, starts["1 min All-out"])
@@ -499,10 +672,10 @@ class FtpTestRideTest {
         FitExporter.write(file, ride.engine.export())
         val laps = DecodedFit(file).laps
         assertEquals(ride.engine.laps.size, laps.size)
-        assertEquals("Leistung der Minute steht als Rundenschnitt in der Datei", 583, laps[8].avgPower)
-        assertEquals(335, laps[10].avgPower)
-        assertEquals(60f, laps[8].totalTimerTime, 0.01f)
-        assertEquals(720f, laps[10].totalTimerTime, 0.01f)
+        assertEquals("Leistung der Minute steht als Rundenschnitt in der Datei", 583, laps[9].avgPower)
+        assertEquals(335, laps[12].avgPower)
+        assertEquals(60f, laps[9].totalTimerTime, 0.01f)
+        assertEquals(720f, laps[12].totalTimerTime, 0.01f)
 
         val steps = ramp()
         steps.runTo(TestPhase.RAMP)

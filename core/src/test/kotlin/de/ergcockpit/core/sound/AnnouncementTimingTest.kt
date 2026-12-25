@@ -115,9 +115,11 @@ class AnnouncementTimingTest {
             assertEquals(
                 listOf(
                     "Gleich 3 Intervalle: 15 Sekunden, 244 Watt. Pause: 45 Sekunden, 125 Watt.",
-                    "Weiter: 2 Minuten, 125 Watt.",
+                    "Weiter: 1 Minute 30, 125 Watt.",
+                    "Gleich: 30 Sekunden, freie Fahrt.",
                     "Gleich geht's los: 1 Minute.",
                     "Gleich Erholung: 20 Minuten, 100 Watt.",
+                    "Gleich: 30 Sekunden, freie Fahrt.",
                     "Gleich geht's los: 12 Minuten.",
                     "Gleich Ausfahren: 5 Minuten, 100 Watt.",
                     "Noch zehn Sekunden – gleich geschafft!",

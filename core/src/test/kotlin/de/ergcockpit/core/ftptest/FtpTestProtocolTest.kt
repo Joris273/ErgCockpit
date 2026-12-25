@@ -21,29 +21,32 @@ class FtpTestProtocolTest {
         val w = FtpTestProtocols.rpo(250)
         assertEquals(FtpTestKind.RPO, w.ftpTest)
         assertEquals(
-            listOf(300, 15, 45, 15, 45, 15, 45, 120, 60, 1200, 720, 300),
+            listOf(300, 15, 45, 15, 45, 15, 45, 90, 30, 60, 1170, 30, 720, 300),
             w.steps.map { it.durationS },
         )
-        // 55 % · 97,5 % und 50 % im Wechsel · 50 % · All-out · 100 W · All-out · 100 W
-        assertEquals(listOf(138, 244, 125, 244, 125, 244, 125, 125, null, 100, null, 100), w.watts())
-        assertEquals("Einfahren", 600, w.steps.filter { it.testPhase == TestPhase.WARMUP }.sumOf { it.durationS })
+        // 55 % · 97,5 % und 50 % im Wechsel · 50 % · Vorlauf · All-out · 100 W · Vorlauf · All-out · 100 W
+        assertEquals(listOf(138, 244, 125, 244, 125, 244, 125, 125, null, null, 100, null, null, 100), w.watts())
+        val phases = w.steps.map { it.testPhase!! }
+        assertEquals("Einfahren samt Vorlauf", 600, w.steps.take(phases.indexOf(TestPhase.SPRINT)).sumOf { it.durationS })
+        assertEquals("Erholung samt Vorlauf", 1200, w.steps.subList(phases.indexOf(TestPhase.RECOVERY), phases.indexOf(TestPhase.TRIAL)).sumOf { it.durationS })
         assertEquals(48 * 60, w.totalDurationS)
         assertEquals(
-            listOf(TestPhase.WARMUP, TestPhase.SPRINT, TestPhase.RECOVERY, TestPhase.TRIAL, TestPhase.COOLDOWN),
-            w.steps.map { it.testPhase!! }.distinct(),
+            listOf(TestPhase.LEAD_IN, TestPhase.SPRINT, TestPhase.RECOVERY, TestPhase.LEAD_IN, TestPhase.TRIAL, TestPhase.COOLDOWN),
+            phases.dropWhile { it == TestPhase.WARMUP },
         )
         for (s in w.steps) {
-            val allOut = s.testPhase == TestPhase.SPRINT || s.testPhase == TestPhase.TRIAL
-            assertEquals("${s.name}: genau die All-outs laufen ohne ERG", allOut, s.start == null)
-            assertEquals(allOut, s.free != null)
+            val free = s.testPhase == TestPhase.LEAD_IN || s.testPhase == TestPhase.SPRINT || s.testPhase == TestPhase.TRIAL
+            assertEquals("${s.name}: genau die All-outs und ihr Vorlauf laufen ohne ERG", free, s.start == null)
+            assertEquals(free, s.free != null)
             assertEquals("HR+ und DFA-Wächter ruhen", false, s.hrPlus)
         }
+        assertTrue("im Vorlauf rollt es in der Ebene", w.steps.filter { it.testPhase == TestPhase.LEAD_IN }.all { it.free!!.gradePct == 0.0 })
         val spinUp = w.steps[1]
         assertEquals(105 to 115, spinUp.cadenceLow to spinUp.cadenceHigh)
         assertEquals("Hohe Trittfrequenz 105–115 rpm!", spinUp.text)
-        assertEquals("60 Sekunden ALL-OUT – kein Pacing, alles geben!", w.steps[8].text)
-        assertEquals("Aktive Erholung für vollständigen Laktatabbau – sehr locker treten.", w.steps[9].text)
-        assertEquals("12 Minuten gleichmäßig am Limit – kontrolliert anfahren, nicht überpacen!", w.steps[10].text)
+        assertEquals("60 Sekunden ALL-OUT – kein Pacing, alles geben!", w.steps[9].text)
+        assertEquals("Aktive Erholung für vollständigen Laktatabbau – sehr locker treten.", w.steps[10].text)
+        assertEquals("12 Minuten gleichmäßig am Limit – kontrolliert anfahren, nicht überpacen!", w.steps[12].text)
     }
 
     @Test
@@ -57,14 +60,12 @@ class FtpTestProtocolTest {
     }
 
     @Test
-    fun `RPO - Einfahren und Startsteigung sind einstellbar`() {
-        val base = FtpTestProtocols.rpo(250)
-        val w = FtpTestProtocols.rpo(250, config = RpoConfig(warmupPct = 60, gradeShiftPct = -0.5))
+    fun `RPO - Einfahren und Zieltrittfrequenz sind einstellbar`() {
+        fun cadences(w: Workout) = w.steps.filter { it.testPhase!!.scored }.map { it.free!!.cadenceRpm }
+        assertEquals(listOf(100, 95), cadences(FtpTestProtocols.rpo(250)))
+        val w = FtpTestProtocols.rpo(250, config = RpoConfig(warmupPct = 60, cadenceShift = -10))
         assertEquals(150, w.watts().first())
-        for (phase in listOf(TestPhase.SPRINT, TestPhase.TRIAL)) {
-            fun grade(x: Workout) = x.steps.first { it.testPhase == phase }.free!!.gradePct
-            assertEquals(grade(base) - 0.5, grade(w), 1e-9)
-        }
+        assertEquals(listOf(90, 85), cadences(w))
     }
 
     @Test
@@ -108,7 +109,7 @@ class FtpTestProtocolTest {
         val stats = FtpTestProtocols.rpo(250).stats(250)
         assertEquals(48 * 60, stats.durationS)
         // 60 s · 500 W + 720 s · 275 W stecken in der Arbeit
-        assertTrue(stats.workKj > 0.001 * (60 * 500 + 720 * 275 + 1500 * 100))
+        assertTrue(stats.workKj > 0.001 * (60 * 500 + 720 * 275 + 1470 * 100))
     }
 
     @Test

@@ -29,7 +29,7 @@ import kotlin.math.roundToInt
 
 /** Schritte der Einstellungen in der Auswahl */
 private const val WARMUP_STEP_PCT = 5
-private const val GRADE_STEP_PCT = 0.5
+private const val CADENCE_STEP = 5
 private const val START_STEP_W = 10
 
 /**
@@ -65,12 +65,12 @@ internal fun FtpTestHub(
                     "Einfahren", "${settings.rpoWarmupPct} % · ${(settings.rpoWarmupPct / 100.0 * settings.ftpW).roundToInt()} W",
                     { warmup(-WARMUP_STEP_PCT) }, { warmup(WARMUP_STEP_PCT) },
                 )
-                fun shift(delta: Double) = onChange {
-                    it.copy(rpoGradeShiftPct = (it.rpoGradeShiftPct + delta).coerceIn(-FtpTestProtocols.GRADE_SHIFT_MAX, FtpTestProtocols.GRADE_SHIFT_MAX))
+                fun shift(delta: Int) = onChange {
+                    it.copy(rpoCadenceShift = (it.rpoCadenceShift + delta).coerceIn(-FtpTestProtocols.CADENCE_SHIFT_MAX, FtpTestProtocols.CADENCE_SHIFT_MAX))
                 }
                 HubStepper(
-                    "Startsteigung der All-outs", "1 min ${grade(rpo, TestPhase.SPRINT)} · 12 min ${grade(rpo, TestPhase.TRIAL)}",
-                    { shift(-GRADE_STEP_PCT) }, { shift(GRADE_STEP_PCT) },
+                    "Zieltrittfrequenz der All-outs", "1 min ${goalRpm(rpo, TestPhase.SPRINT)} · 12 min ${goalRpm(rpo, TestPhase.TRIAL)} rpm",
+                    { shift(-CADENCE_STEP) }, { shift(CADENCE_STEP) },
                 )
             }
             TestCard(
@@ -98,11 +98,14 @@ internal fun FtpTestHub(
             if (!freeRideSupported) "Der Trainer meldet keinen Steigungsmodus: Die All-outs des RPO 1–12 hätten keinen passenden Widerstand." else null,
         )
         for (note in notes) Hint(note, Modifier.fillMaxWidth(), Palette.Warn, TextAlign.Center)
-        Hint("Gerechnet mit FTP ${settings.ftpW} W. HR+ und DFA-Wächter ruhen während der Tests.", Modifier.fillMaxWidth(), align = TextAlign.Center)
+        Hint(
+            "Gerechnet mit FTP ${settings.ftpW} W. HR+ und DFA-Wächter ruhen. Vor jedem All-out misst die App ${FtpTestProtocols.LEAD_IN_S} s lang den Gang und stellt die Steigung darauf ein.",
+            Modifier.fillMaxWidth(), align = TextAlign.Center,
+        )
     }
 }
 
-private fun grade(workout: Workout, phase: TestPhase): String = gradeText(workout.steps.first { it.testPhase == phase }.free?.gradePct)
+private fun goalRpm(workout: Workout, phase: TestPhase): Int? = workout.steps.first { it.testPhase == phase }.free?.cadenceRpm
 
 /** Karte eines Protokolls. Alle Teile unter der Beschreibung stehen in beiden Karten auf gleicher Höhe. */
 @Composable

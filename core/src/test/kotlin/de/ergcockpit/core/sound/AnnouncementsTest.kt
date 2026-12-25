@@ -45,6 +45,9 @@ class AnnouncementsTest {
             Announcements.upcoming(LoadChange.SAME, p(StepKind.STEADY, 480, 160, 164)))
         assertEquals("Weiter: 20 Minuten, 200 Watt.", Announcements.upcoming(LoadChange.SAME, p(StepKind.STEADY, 1200, 200)))
         assertEquals("Gleich geht's los: freie Fahrt.", Announcements.upcoming(LoadChange.UP, p(StepKind.FREE, null, null)))
+        val leadIn = p(StepKind.FREE, 30, null).copy(leadIn = true)
+        assertEquals("Vorlauf eines All-outs", "Gleich: 30 Sekunden, freie Fahrt.", Announcements.upcoming(LoadChange.SAME, leadIn))
+        assertEquals("Gleich: freie Fahrt.", Announcements.upcomingShort(LoadChange.SAME, leadIn))
         assertEquals("Noch zehn Sekunden – gleich geschafft!", Announcements.upcoming(LoadChange.END, null))
     }
 }

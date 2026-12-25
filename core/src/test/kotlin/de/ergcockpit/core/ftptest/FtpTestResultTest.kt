@@ -157,7 +157,7 @@ class FtpTestResultTest {
         val recovery = rpo.steps.indexOfFirst { it.testPhase == TestPhase.RECOVERY }
         val short = rpoResult(rpoRide(600, 300) { if (it == recovery) 700 else rpo.steps[it].durationS })
         assertTrue(short.valid)
-        assertEquals(700, short.recoveryS)
+        assertEquals("der Vorlauf vor den zwölf Minuten zählt zur Erholung", 730, short.recoveryS)
         assertEquals(listOf(TestNote.SHORT_RECOVERY), short.notes)
         assertEquals(listOf(TestNote.WEAK_SPRINT), rpoResult(rpoRide(300, 300)).notes)
     }

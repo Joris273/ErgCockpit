@@ -1,5 +1,6 @@
 package de.ergcockpit.core.sim
 
+import de.ergcockpit.core.physics.PhysicsParams
 import de.ergcockpit.core.protocol.HeartRateMeasurement
 import java.util.Random
 import kotlin.math.PI
@@ -11,15 +12,30 @@ import kotlin.math.sin
 /** Messwerte des simulierten Trainers für eine Sekunde. */
 data class SimTrainerOutput(val powerW: Int, val cadenceRpm: Double, val speedKmh: Double)
 
+/** Gang des simulierten Rads. */
+data class SimGear(val chainring: Int, val sprocket: Int) {
+    /** Weg je Kurbelumdrehung in m bei 2,10 m Radumfang */
+    val developmentM: Double get() = 2.10 * chainring / sprocket
+
+    override fun toString() = "$chainring×$sprocket"
+
+    companion object {
+        /** 1×12-Schaltung, vom schwersten zum leichtesten Gang */
+        val ALL: List<SimGear> = listOf(10, 11, 12, 14, 16, 18, 21, 24, 28, 32, 37, 44).map { SimGear(42, it) }
+        val DEFAULT = SimGear(42, 16)
+    }
+}
+
 /**
- * Simulierter Smarttrainer im ERG-Modus: Die Leistung folgt der Vorgabe mit Totzeit und
- * Verzögerung erster Ordnung (zusammen etwa 3–5 s bis zum neuen Wert) und leichtem Rauschen.
+ * Simulierter Smarttrainer. Im ERG-Modus folgt die Leistung der Vorgabe mit Totzeit und Verzögerung erster Ordnung
+ * (zusammen etwa 3–5 s bis zum neuen Wert) und leichtem Rauschen. In der freien Fahrt ergibt sie sich wie am echten Gerät
+ * aus Gang, Trittfrequenz und Steigung.
  */
 class SimTrainer(seed: Long = 1L, private val deadTimeS: Int = 1, private val tauS: Double = 1.2) {
     private val random = Random(seed)
     private val delay = ArrayDeque<Double>()
     private var power = 0.0
-    private var cadence = 88.0
+    private var cadence = ROLLING_RPM
 
     /** Vorgabe im ERG-Modus; `null` = freie Fahrt mit [freeRidePowerW] */
     var targetW: Double? = null
@@ -27,27 +43,44 @@ class SimTrainer(seed: Long = 1L, private val deadTimeS: Int = 1, private val ta
     /** Leistung des „Fahrers“ ohne ERG-Vorgabe */
     var freeRidePowerW: Double = ROLLING_POWER_W
 
+    /** eingelegter Gang, wirksam nur in der freien Fahrt gegen eine Steigung */
+    var gear: SimGear = SimGear.DEFAULT
+
+    /** Steigung der freien Fahrt; `null` im ERG-Modus und nach der Freigabe */
+    private var climbPct: Double? = null
+    private var climbS = 0.0
+
     /** Trainer freigegeben: Der Fahrer rollt locker weiter. */
     fun roll() {
         targetW = null
+        climbPct = null
         freeRidePowerW = ROLLING_POWER_W
     }
 
-    /** Freie Fahrt gegen eine Steigung: Der Fahrer hält 36 km/h, die Leistung folgt also der Steigung. */
+    /** Freie Fahrt gegen eine Steigung. In der Ebene rollt der Fahrer zunächst nur mit, am Berg tritt er an. */
     fun climb(gradePct: Double) {
         targetW = null
-        freeRidePowerW = max(0.0, LEVEL_POWER_W + POWER_PER_GRADE_W * gradePct)
+        if (climbPct == null) climbS = 0.0
+        climbPct = gradePct
     }
 
     /** `false` = der Fahrer tritt nicht (Tretpause) */
     var pedaling: Boolean = true
 
     fun step(dtS: Double = 1.0): SimTrainerOutput {
-        val wanted = if (!pedaling) 0.0 else targetW ?: freeRidePowerW
+        if (targetW != null) climbPct = null
+        val climb = climbPct
+        if (climb != null) climbS += dtS
+        val pace = if (climb != null && (climb != 0.0 || climbS > ROLL_IN_S)) ALL_OUT_RPM else ROLLING_RPM
+        val wanted = when {
+            !pedaling -> 0.0
+            climb != null -> max(0.0, PHYSICS.climbPowerW(gear.developmentM * cadence / 60.0, climb))
+            else -> targetW ?: freeRidePowerW
+        }
         delay.addLast(wanted)
         val delayed = if (delay.size > deadTimeS) delay.removeFirst() else delay.first()
         power += (delayed - power) * (1.0 - exp(-dtS / tauS))
-        cadence += 0.15 * (88.0 - cadence) + 0.8 * random.nextGaussian()
+        cadence += 0.15 * (pace - cadence) + 0.8 * random.nextGaussian()
         val noisy = if (power < 1.0) 0.0 else power * (1.0 + 0.012 * random.nextGaussian())
         val rpm = if (pedaling) cadence.coerceIn(60.0, 110.0) else 0.0
         return SimTrainerOutput(max(0.0, noisy).roundToInt(), rpm, speedKmh = 0.0)
@@ -55,10 +88,14 @@ class SimTrainer(seed: Long = 1L, private val deadTimeS: Int = 1, private val ta
 
     private companion object {
         const val ROLLING_POWER_W = 130.0
+        const val ROLLING_RPM = 88.0
+        const val ALL_OUT_RPM = 98.0
 
-        /** 36 km/h in der Ebene und je Prozent Steigung, mit den Vorgabewerten des Physikmodells (83 kg) */
-        const val LEVEL_POWER_W = 233.0
-        const val POWER_PER_GRADE_W = 83.0
+        /** So lange rollt der Fahrer in der Ebene höchstens mit, bevor er antritt (Vorlauf eines All-outs) */
+        const val ROLL_IN_S = 30.0
+
+        /** Der Trainer rechnet mit seiner eigenen Systemmasse, nicht mit der aus den Einstellungen */
+        val PHYSICS = PhysicsParams(massKg = 75.0)
     }
 }
 

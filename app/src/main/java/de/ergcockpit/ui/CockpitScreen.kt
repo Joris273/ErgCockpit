@@ -90,10 +90,11 @@ import de.ergcockpit.core.domain.Workout
 import de.ergcockpit.core.domain.WorkoutStep
 import de.ergcockpit.core.engine.LinkState
 import de.ergcockpit.core.engine.MarkerKind
-import de.ergcockpit.core.engine.RideEngine
 import de.ergcockpit.core.engine.RideEvent
 import de.ergcockpit.core.engine.RideState
+import de.ergcockpit.core.ftptest.FtpTestProtocols
 import de.ergcockpit.core.sim.SimArtifact
+import de.ergcockpit.core.sim.SimGear
 import de.ergcockpit.core.workout.PlayerStatus
 import de.ergcockpit.data.AppSettings
 import de.ergcockpit.data.SettingsStore
@@ -216,7 +217,7 @@ fun CockpitScreen(onMenu: () -> Unit) {
                 // Ausbelastung: ohne Rückfrage sofort ins Ausfahren
                 TestPhase.RAMP -> controller.endTest()
                 TestPhase.RECOVERY -> sheet = Sheet.SHORTEN
-                TestPhase.SPRINT, TestPhase.TRIAL -> sheet = Sheet.END_TEST
+                TestPhase.LEAD_IN, TestPhase.SPRINT, TestPhase.TRIAL -> sheet = Sheet.END_TEST
                 TestPhase.COOLDOWN -> sheet = Sheet.RESULT
                 TestPhase.WARMUP, null -> Unit
             }
@@ -359,8 +360,8 @@ private class CockpitUi(
 ) {
     val started: Boolean get() = state.status != PlayerStatus.READY
 
-    /** All-out eines FTP-Tests: kein ERG, statt der Leistung lässt sich die Steigung verstellen */
-    val allOut: Boolean get() = testPhase == TestPhase.SPRINT || testPhase == TestPhase.TRIAL
+    /** All-out eines FTP-Tests samt Vorlauf: kein ERG, statt der Leistung lässt sich die Steigung verstellen */
+    val allOut: Boolean get() = testPhase == TestPhase.LEAD_IN || testPhase == TestPhase.SPRINT || testPhase == TestPhase.TRIAL
     val canMark: Boolean get() = state.status == PlayerStatus.RUNNING || state.status == PlayerStatus.PAUSED
 
     /** Farbe des Fortschrittsbogens: kurz vor dem Wechsel warnend, in der Pause wie die Pausentaste */
@@ -592,7 +593,7 @@ private fun Controls(ui: CockpitUi, modifier: Modifier, stepWidth: Dp) {
                 DurationStepper(ui, slot, stepWidth)
                 PowerStepper(ui, slot, stepWidth)
             }
-            TestPhase.SPRINT, TestPhase.TRIAL -> {
+            TestPhase.LEAD_IN, TestPhase.SPRINT, TestPhase.TRIAL -> {
                 GradeStepper(ui, slot, stepWidth)
                 ActionButton("Test abbrechen", "ohne Ergebnis", slot, Palette.tinted(Palette.Error, 0.22f), Palette.ErrorOnTint, ui.onTest)
             }
@@ -615,11 +616,12 @@ private fun Controls(ui: CockpitUi, modifier: Modifier, stepWidth: Dp) {
     }
 }
 
-/** Steigung, gegen die im All-out gefahren wird */
+/** Steigung, gegen die im All-out gefahren wird; im Vorlauf schon die, mit der er beginnt */
 @Composable
 private fun GradeStepper(ui: CockpitUi, modifier: Modifier, stepWidth: Dp) {
+    val lead = ui.state.ftpTest?.lead
     Stepper(
-        "Steigung ± 0,5 %", gradeText(ui.state.player?.gradePct), modifier, stepWidth,
+        if (lead != null) "Startsteigung" else "Steigung ± 0,5 %", gradeText(lead?.startGradePct ?: ui.state.player?.gradePct), modifier, stepWidth,
         onMinus = { ui.controller.adjustGrade(-0.5) }, onPlus = { ui.controller.adjustGrade(0.5) },
     )
 }
@@ -677,11 +679,17 @@ private fun TopBar(
 ) {
     val player = state.player
     val simButtons: @Composable () -> Unit = {
-        // Im FTP-Test braucht die Anweisung den Platz; dort zählt nur „Tretpause“
+        // Im FTP-Test braucht die Anweisung den Platz; dort zählen nur der Gang (jeder Druck schaltet schwerer) und „Tretpause“
         if (headline == null) {
             SimButton("HF-Spike") { devices.inject(SimArtifact.SPIKE) }
             SimButton("Aussetzer") { devices.inject(SimArtifact.MISSED_BEAT) }
             SimButton("Funkloch") { devices.inject(SimArtifact.DROPOUT) }
+        } else {
+            var gear by remember { mutableStateOf(devices.simulatedGear) }
+            SimButton(gear.toString()) {
+                gear = SimGear.ALL[(SimGear.ALL.indexOf(gear) - 1).mod(SimGear.ALL.size)]
+                devices.simulatedGear = gear
+            }
         }
         var pedaling by remember { mutableStateOf(devices.simulatedPedaling) }
         SimButton(if (pedaling) "Tretpause" else "Treten") {
@@ -1007,8 +1015,8 @@ private fun MoreSheet(state: RideState, phase: TestPhase?, settings: AppSettings
                 onDismiss()
             }
         }
-        // In den Testblöcken liegt das Soll fest
-        if (phase?.scored != true) {
+        // In den Testblöcken liegt das Soll fest, im Vorlauf gibt es keines
+        if (phase?.scored != true && phase != TestPhase.LEAD_IN) {
             Stepper(
                 "Leistung ± 5 W", bias ?: "ohne Korrektur", Modifier.fillMaxWidth().height(76.dp), stepWidth = 120.dp, valueDim = bias == null,
                 container = Palette.SurfaceHigh,
@@ -1058,7 +1066,7 @@ private fun ShortenSheet(controller: RideController, onDismiss: () -> Unit) {
         SheetText("Für ein gültiges Ergebnis sind 20 Minuten empfohlen. Nach kürzerer Erholung fallen die 12 Minuten schwächer aus, und die FTP wird zu niedrig.")
         TileRow {
             Tile(Icons.Rounded.PlayArrow, "Weiter erholen", "wie geplant", background = Palette.Ok, content = Palette.OnOk, onClick = onDismiss)
-            Tile(Icons.Rounded.SkipNext, "Verkürzen", "12 min beginnen in ${RideEngine.TEST_LEAD_S} s") {
+            Tile(Icons.Rounded.SkipNext, "Verkürzen", "12 min beginnen in ${FtpTestProtocols.LEAD_IN_S} s") {
                 onDismiss()
                 controller.skipForward()
             }

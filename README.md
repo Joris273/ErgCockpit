@@ -5,9 +5,9 @@ Quer- und Hochformat: ERG-Steuerung eines FTMS-Trainers, Herzfrequenz-Regelung (
 Artefakt- und EKG-Diagnose, zwei geführte FTP-Tests, virtuelle Geschwindigkeit, eine FIT-Datei je Training, Upload zu
 Intervals.icu und Strava, dazu die Auswertung „Nach dem Training“ mit Ablage in Google Drive.
 
-**Stand nach 0.2.4:** Build und 501 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und
-Polar H10 geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“. Die FTP-Tests sind
-neu, noch in keinem Release enthalten und bisher nur im Simulator gefahren.
+**Stand 0.2.5:** Build und 521 Unit-Tests sind fehlerfrei, Lint meldet keine Fehler. Die App ist am Tablet mit KICKR BIKE und
+Polar H10 geprüft; was dabei belegt wurde und was noch offen ist, steht unten unter „Stand der Geräteprüfung“. Neu in 0.2.5 sind
+die FTP-Tests; sie sind bisher nur im Simulator gefahren.
 
 | Cockpit (Querformat, Simulator) | Analyse einer Fahrt |
 |---|---|
@@ -197,13 +197,23 @@ Aufgezeichnet, gespeichert und hochgeladen wird wie bei jedem Training. HR+ und 
 | | RPO 1–12 (Universität Mailand / GCN) | FTP-Stufentest (Ramp Test) |
 |---|---|---|
 | Ablauf | 10 min Einfahren mit drei Spin-ups, 1 min All-out, 20 min locker, 12 min All-out, 5 min Ausfahren | 5 min Einfahren, dann ab 100 W jede Minute +20 W bis zur Ausbelastung, 5 min Ausfahren |
-| Trainer | All-outs gegen eine Steigung, alles andere im ERG-Modus | durchgehend ERG-Modus |
+| Trainer | All-outs und je 30 s Vorlauf gegen eine Steigung, alles andere im ERG-Modus | durchgehend ERG-Modus |
 | FTP | Ø 12 min minus 5 % von Ø 1 min | 75 % der besten gleitenden Minute |
-| Einstellbar | Leistung beim Einfahren, Startsteigung | Startleistung (80–200 W), Steigerung (15, 20, 25 W) |
+| Einstellbar | Leistung beim Einfahren, Zieltrittfrequenz der All-outs | Startleistung (80–200 W), Steigerung (15, 20, 25 W) |
 
-- **All-outs:** Die Leistung bestimmen Gang, Trittfrequenz und Steigung. Die Startsteigung ist für die erwartete
-  Leistung bei etwa 36 km/h gerechnet; Randflächen (1 % und 0,2 %) und Leiste (0,5 %) verstellen sie sofort. Ob der
-  Trainer Steigungen annimmt, prüft die App schon beim Laden des Tests und warnt sonst vor dem Start.
+- **All-outs:** Die Leistung bestimmen Gang, Trittfrequenz und Steigung. Randflächen (1 % und 0,2 %) und Leiste (0,5 %)
+  verstellen die Steigung sofort. Ob der Trainer Steigungen annimmt, prüft die App schon beim Laden des Tests und warnt
+  sonst vor dem Start.
+- **Vorlauf für den richtigen Gang:** Im ERG-Modus ist der Gang gleichgültig, im All-out entscheidet er. Deshalb endet
+  der ERG-Modus 30 s vor jedem All-out. In dieser Zeit rollt man in der Ebene mit gewohnter Trittfrequenz weiter, und die
+  App erkennt den Gang aus Leistung und Trittfrequenz. Daraus folgt die Startsteigung, die bei 100 rpm (1 min) bzw.
+  95 rpm (12 min) genau die erwartete Leistung verlangt: das 2-fache bzw. 1,1-fache der bisherigen FTP. Sie kommt mit
+  dem ersten Zählschlag, fünf Sekunden vor dem Start. Schalten ist bis dahin jederzeit möglich; reicht die Steigung für
+  einen Gang nicht aus, bittet die Kopfzeile darum. Der Vorlauf zählt zum Einfahren bzw. zur Erholung, der Test wird
+  also nicht länger.
+
+  ![Vorlauf vor dem 1-min-All-out: Der Gang passt, die Startsteigung steht fest](docs/screenshots/ftp-test-vorlauf.png)
+
 - **Während des Tests** steht am Platz von α1 die Testkarte mit dem Mittelwert des Blocks bzw. der besten Minute und der
   daraus hochgerechneten FTP. In den Testblöcken liegen Dauer und Soll fest. Die Erholung lässt sich nach einer
   Rückfrage verkürzen, das Ergebnis trägt dann einen Hinweis.
@@ -314,8 +324,9 @@ Noch nicht geprüft:
 4. Dateiimport (`.zwo`, `.erg`, `.mrc`) und Exporte am Gerät.
 5. Die neu gestaltete Oberfläche am Tablet in Hochformat und Splitscreen; diese beiden Fenstergrößen sind bisher nur
    im Emulator gesichtet.
-6. FTP-Tests am echten Trainer: Umschalten zwischen ERG und Steigung und ob die Startsteigung zum eigenen Gang passt.
-   Bisher belegt sind Ablauf, Kommandos (FTMS 0x05 und 0x11) und Auswertung nur per Test und im Simulator.
+6. FTP-Tests am echten Trainer: Umschalten zwischen ERG und Steigung, wie schnell er auf eine neue Steigung reagiert und
+   ob der Vorlauf den Gang richtig erkennt. Bisher belegt sind Ablauf, Kommandos (FTMS 0x05 und 0x11), Vorlauf und
+   Auswertung nur per Test und im Simulator.
 
 ## Bekannte Einschränkungen
 
@@ -324,7 +335,9 @@ Noch nicht geprüft:
   aus den R-R-Intervallen.
 - ±1 min ändert nur den laufenden Schritt.
 - „Sichern und fortsetzen“ nach einem Absturz ergibt zwei FIT-Dateien; ein FTP-Test lässt sich danach nur sichern.
-- Die All-outs der FTP-Tests fahren gegen eine Steigung (FTMS-Simulation), nicht gegen feste Widerstandsstufen.
+- Die All-outs der FTP-Tests fahren gegen eine Steigung (FTMS-Simulation), nicht gegen feste Widerstandsstufen. Den
+  Gang meldet der Trainer nicht, die App berechnet ihn. Weil sie nicht weiß, mit welchem Gewicht der Trainer rechnet,
+  kann die Leistung bei Zieltrittfrequenz um bis zu etwa 20 % von der erwarteten abweichen.
 - Die aufgezeichnete Herzfrequenz ist der plausibilisierte Wert (Störimpulse ausgefiltert). Die
   R-R-Intervalle stehen immer unverändert in der Datei.
 - Die Oberflächentexte stehen deutsch im Kotlin-Code, nicht in `strings.xml`.

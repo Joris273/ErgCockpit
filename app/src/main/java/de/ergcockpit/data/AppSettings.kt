@@ -100,8 +100,8 @@ data class AppSettings(
 
     // FTP-Tests (Auswahl auf der Übersicht)
     val rpoWarmupPct: Int = RpoConfig().warmupPct,
-    /** Verschiebung der Startsteigung beider All-outs in Prozentpunkten */
-    val rpoGradeShiftPct: Double = RpoConfig().gradeShiftPct,
+    /** Verschiebung der Zieltrittfrequenz beider All-outs in rpm */
+    val rpoCadenceShift: Int = RpoConfig().cadenceShift,
     val rampStartW: Int = RampConfig().startW,
     val rampStepW: Int = RampConfig().stepW,
 
@@ -159,7 +159,7 @@ data class AppSettings(
 
     fun withManualFtp(watts: Int): AppSettings = copy(ftpW = watts, ftpFromTest = false)
 
-    fun rpoConfig() = RpoConfig(warmupPct = rpoWarmupPct, gradeShiftPct = rpoGradeShiftPct)
+    fun rpoConfig() = RpoConfig(warmupPct = rpoWarmupPct, cadenceShift = rpoCadenceShift)
 
     fun rampConfig() = RampConfig(startW = rampStartW, stepW = rampStepW)
 

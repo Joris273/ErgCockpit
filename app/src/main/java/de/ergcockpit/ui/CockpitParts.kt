@@ -167,12 +167,13 @@ internal fun gradeText(pct: Double?): String = "${formatNumber(pct, 1).replace('
  * Ziel eines Schritts als Text. Das Soll kommt vom Player und enthält die eingestellte Leistungskorrektur – dieselbe
  * Zahl, die auch die Stimme ansagt.
  *
- * @param gradePct Steigung, wenn der Schritt gegen eine Steigung statt im ERG-Modus gefahren wird
+ * @param gradePct Steigung, gegen die der Schritt gerade gefahren wird; für einen kommenden steht sie noch nicht fest
  */
-internal fun stepTarget(step: WorkoutStep, target: StepTarget?, gradePct: Double? = step.free?.gradePct): String {
+internal fun stepTarget(step: WorkoutStep, target: StepTarget?, gradePct: Double? = null): String {
     val parts = ArrayList<String>()
     parts += when {
         gradePct != null -> "Steigung ${gradeText(gradePct)}"
+        step.free != null -> "ohne ERG"
         target == null -> "freie Fahrt"
         target.fromW != target.toW -> "${target.fromW} → ${target.toW} W"
         else -> "${target.fromW} W"

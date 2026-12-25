@@ -16,7 +16,8 @@ import kotlin.math.abs
  *   zählt die Stimme beim Start jeder Arbeitsphase nur noch mit („Zwei“, „Drei“ … „Letzte!“), die Pausen bleiben
  *   still bis auf Gong und Einzählen.
  * - Nach der Serie: „Serie geschafft!“.
- * - In der Rampe eines FTP-Tests nennt die Stimme vor jeder Stufe nur die Leistung („Weiter: 240 Watt.“).
+ * - In der Rampe eines FTP-Tests nennt die Stimme vor jeder Stufe nur die Leistung („Weiter: 240 Watt.“), vor dem
+ *   Vorlauf eines All-outs, dass der ERG-Modus ausgeht („Gleich: 30 Sekunden, freie Fahrt.“).
  *
  * Alle Sätze bestehen aus Bausteinen, die an Satzzeichen enden („Gleich geht's los:“ · „4 Minuten,“ · „280 Watt.“).
  * Die natürliche Stimme ([VoiceBank]) setzt sie aus Aufnahmen dieser Bausteine zusammen – eine neue Wendung braucht
@@ -29,6 +30,7 @@ object Announcements {
 
     private const val END = "Noch zehn Sekunden – gleich geschafft!"
     private const val END_SHORT = "Gleich geschafft!"
+    private const val FREE_RIDE = "freie Fahrt"
 
     /** Text zum Ereignis oder `null`, wenn es nichts anzusagen gibt. */
     fun forEvent(event: RideEvent): String? = when (event) {
@@ -56,7 +58,7 @@ object Announcements {
     fun upcomingShort(change: LoadChange, next: StepPreview?): String {
         if (change == LoadChange.END || next == null) return END_SHORT
         val watts = next.series?.workW ?: next.startW
-        return sentence(if (next.series != null) "Gleich" else head(change, next), listOfNotNull(watts?.let { "$it Watt" }))
+        return sentence(if (next.series != null) "Gleich" else head(change, next), listOfNotNull(watts?.let { "$it Watt" } ?: FREE_RIDE.takeIf { next.leadIn }))
     }
 
     private fun sentence(head: String, parts: List<String>): String = if (parts.isEmpty()) "$head." else "$head: ${parts.joinToString(", ")}."
@@ -64,6 +66,7 @@ object Announcements {
     private fun head(change: LoadChange, next: StepPreview): String = when {
         next.rep != null && next.reps != null -> "Gleich Intervall ${next.rep} von ${next.reps}"
         next.kind == StepKind.COOLDOWN -> "Gleich Ausfahren"
+        next.leadIn -> "Gleich"
         next.nextRampStage -> "Weiter"
         change == LoadChange.DOWN -> "Gleich Erholung"
         change == LoadChange.UP -> "Gleich geht's los"
@@ -85,7 +88,7 @@ object Announcements {
     }
 
     private fun target(p: StepPreview): String? {
-        val from = p.startW ?: return if (p.kind == StepKind.FREE || p.durationS == null) "freie Fahrt" else null
+        val from = p.startW ?: return if (p.kind == StepKind.FREE || p.durationS == null) FREE_RIDE else null
         val to = p.endW
         if (to == null || abs(to - from) < RAMP_MIN_DELTA_W) return "$from Watt"
         return "$from Watt, ${if (to > from) "steigend" else "fallend"} auf $to Watt"

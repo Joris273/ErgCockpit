@@ -32,6 +32,9 @@ import de.ergcockpit.core.ecg.SnapshotReason
 import de.ergcockpit.core.ecg.SnapshotTrigger
 import de.ergcockpit.core.ftptest.FtpTestEvaluator
 import de.ergcockpit.core.ftptest.FtpTestProgress
+import de.ergcockpit.core.ftptest.GearFit
+import de.ergcockpit.core.ftptest.GearFitConfig
+import de.ergcockpit.core.ftptest.LeadIn
 import de.ergcockpit.core.metrics.Decoupling
 import de.ergcockpit.core.metrics.PowerMetrics
 import de.ergcockpit.core.metrics.RollingMean
@@ -76,6 +79,7 @@ data class EngineConfig(
     val respirationHoldSeconds: Double = 15.0,
     val limits: SafetyLimits = SafetyLimits(),
     val timing: EngineTiming = EngineTiming(),
+    val gearFit: GearFitConfig = GearFitConfig(),
 )
 
 /**
@@ -197,6 +201,7 @@ data class SeriesPreview(val reps: Int, val workS: Int, val workW: Int?, val res
  * @param cadenceRpm Ziel-Trittfrequenz des Abschnitts, nur wenn sie sich gegenüber dem laufenden Abschnitt
  *   spürbar ändert (z. B. Kraftausdauer mit 65 rpm nach einer Pause mit 85 rpm)
  * @param nextRampStage der Abschnitt ist die nächste Stufe einer laufenden Rampe
+ * @param leadIn der Abschnitt ist der Vorlauf vor einem All-out
  */
 data class StepPreview(
     val name: String,
@@ -209,6 +214,7 @@ data class StepPreview(
     val series: SeriesPreview? = null,
     val cadenceRpm: Int? = null,
     val nextRampStage: Boolean = false,
+    val leadIn: Boolean = false,
 )
 
 /** Ereignisse einer Sekunde für Ton, Anzeige und Protokoll. */
@@ -259,6 +265,9 @@ sealed interface RideEvent {
 
     /** Das Soll lag über der Sicherheitsgrenze und wurde auf [cappedW] begrenzt (einmal je Abschnitt gemeldet). */
     data class TargetCapped(val requestedW: Int, val cappedW: Int) : RideEvent
+
+    /** Ende des Vorlaufs: Die Startsteigung des All-outs geht an den Trainer. */
+    data class StartGradeSet(val lead: LeadIn) : RideEvent
 
     /** Der Trainer meldete unplausible Werte; sie wurden als fehlend behandelt (einmal je Minute gemeldet). */
     data class ImplausibleTrainerData(val count: Int) : RideEvent
@@ -444,6 +453,12 @@ class RideEngine(
     /** Sekunden in Folge, in denen in der Rampe eines FTP-Tests nicht mehr getreten wird */
     private var rampIdleS = 0
 
+    /** Gang und Startsteigung, solange der Vorlauf vor einem All-out läuft */
+    private var gearFit: GearFit? = null
+
+    /** die Startsteigung liegt schon am Trainer an, ab jetzt gilt die Steigung des Players */
+    private var startGradeSet = false
+
     /** FTP beim Start; eine im Ausfahren übernommene Test-FTP ändert sie nicht mehr */
     private var startFtpW = config.athlete.ftpW
 
@@ -555,6 +570,7 @@ class RideEngine(
         if (player.status == PlayerStatus.PAUSED) {
             player.resume()
             softStart.trigger()
+            gearFit?.restart()
         }
     }
 
@@ -564,11 +580,11 @@ class RideEngine(
     // ersten Sekunde, sonst fehlt kurzen Intervallen Zeit in der Zielzone.
     //
     // In den Testblöcken eines FTP-Tests liegen Dauer und Soll fest, heraus geht es nur über [endTest]. Sonst wäre das
-    // Ergebnis nicht vergleichbar.
+    // Ergebnis nicht vergleichbar. Auch der Vorlauf davor läuft durch: Er braucht die Zeit, um den Gang zu messen.
 
-    /** Zum nächsten Schritt; in einen Testblock nie unvorbereitet, sondern mit [TEST_LEAD_S] Vorlauf samt Einzählen. */
+    /** Zum nächsten Schritt; in die Rampe nie unvorbereitet, sondern mit [TEST_LEAD_S] Vorlauf samt Einzählen. */
     fun skipForward() {
-        if (inTestBlock) return
+        if (fixedStep) return
         if (player.snapshot().nextStep?.testPhase?.scored == true) player.shortenTo(TEST_LEAD_S) else handle(player.skipForward())
     }
 
@@ -586,22 +602,25 @@ class RideEngine(
         jumpTo(workout.steps.indexOfFirst { it.testPhase == TestPhase.COOLDOWN })
     }
 
-    /** `true` in einem Schritt, dessen Leistung ins Testergebnis eingeht */
-    private val inTestBlock: Boolean get() = player.snapshot().step?.testPhase?.scored == true
+    /** `true` in einem Testblock und im Vorlauf davor: Dauer und Soll lassen sich nicht verstellen */
+    private val fixedStep: Boolean get() = player.snapshot().step?.testPhase.let { it?.scored == true || it == TestPhase.LEAD_IN }
 
     fun adjustStep(deltaSeconds: Int) {
-        if (!inTestBlock) player.adjustCurrentStep(deltaSeconds)
+        if (!fixedStep) player.adjustCurrentStep(deltaSeconds)
     }
 
-    /** Verstellt die Steigung, gegen die gerade frei gefahren wird. */
-    fun adjustGrade(deltaPct: Double) = player.adjustGrade(deltaPct)
+    /** Verstellt die Steigung, gegen die gerade frei gefahren wird, im Vorlauf die, mit der der All-out beginnt. */
+    fun adjustGrade(deltaPct: Double) {
+        val fit = gearFit.takeIf { !startGradeSet }
+        if (fit != null) fit.adjust(deltaPct) else player.adjustGrade(deltaPct)
+    }
 
     fun adjustBiasPercent(delta: Double) {
-        if (!inTestBlock) player.adjustBiasPercent(delta)
+        if (!fixedStep) player.adjustBiasPercent(delta)
     }
 
     fun adjustBiasWatts(delta: Double) {
-        if (inTestBlock) return
+        if (fixedStep) return
         // Im freien ERG-Modus verstellen die Watt-Tasten direkt die Sollleistung.
         val step = player.snapshot().step
         if (step != null && step.openEnded && step.start != null) {
@@ -658,8 +677,18 @@ class RideEngine(
                     val step = workout.steps[event.index]
                     halfwayStep = -1
                     closeStep(event.index)
-                    // Die Korrektur aus dem Einfahren soll nicht unbemerkt in Erholung und Ausfahren weitergelten
-                    if (step.testPhase?.scored == true) player.resetBias()
+                    if (step.testPhase?.scored == true) {
+                        // Die Korrektur aus dem Einfahren soll nicht unbemerkt in Erholung und Ausfahren weitergelten
+                        player.resetBias()
+                        // Der All-out läuft mit der Steigung weiter, die am Ende des Vorlaufs anliegt
+                        if (startGradeSet) player.gradePct(event.index - 1)?.let(player::setGrade)
+                    }
+                    startGradeSet = false
+                    gearFit = if (step.testPhase == TestPhase.LEAD_IN) {
+                        workout.steps.getOrNull(event.index + 1)?.free?.let { GearFit(it, config.physics, config.gearFit) }
+                    } else {
+                        null
+                    }
                     // Der erste Abschnitt nach dem Start bringt immer Last auf die Beine
                     val change = changeInto(step, if (rideStarted) previousLoadW else null, player.snapshot().baseTargetW)
                     rideStarted = true
@@ -690,9 +719,14 @@ class RideEngine(
     /** Last eines Schritts für Signal und Ansage: das ERG-Soll, bei freier Fahrt im FTP-Test die erwartete Leistung. */
     private fun loadW(step: WorkoutStep?, targetW: Double?): Double? = targetW ?: step?.free?.expectedW?.toDouble()
 
-    /** Richtung des Wechsels in [next]; jede Stufe einer Rampe bringt mehr Last, auch wenn der Sprung anteilig klein ist. */
-    private fun changeInto(next: WorkoutStep, fromW: Double?, targetW: Double?): LoadChange =
-        if (next.testPhase == TestPhase.RAMP) LoadChange.UP else LoadChange.between(fromW, loadW(next, targetW))
+    /** Richtung des Wechsels in [next] */
+    private fun changeInto(next: WorkoutStep, fromW: Double?, targetW: Double?): LoadChange = when (next.testPhase) {
+        // jede Stufe einer Rampe bringt mehr Last, auch wenn der Sprung anteilig klein ist
+        TestPhase.RAMP -> LoadChange.UP
+        // Der Vorlauf ist noch nicht der Start: Einzählen und Glocke gehören dem All-out, sonst tritt jemand zu früh an
+        TestPhase.LEAD_IN -> LoadChange.SAME
+        else -> LoadChange.between(fromW, loadW(next, targetW))
+    }
 
     /** Serie kurzer Intervalle: Arbeit oder Pause dauert unter einer Minute. */
     private fun isShort(pos: SeriesPosition): Boolean {
@@ -806,6 +840,7 @@ class RideEngine(
                 series = seriesPreview,
                 cadenceRpm = cadenceChange(step, nextStep),
                 nextRampStage = ramp && step.testPhase == TestPhase.RAMP,
+                leadIn = nextStep.testPhase == TestPhase.LEAD_IN,
             ),
         )
     }
@@ -986,6 +1021,7 @@ class RideEngine(
                 endTest()
             } else {
                 handle(stepEvents)
+                fitGear(before.stepIndex, trainerNow)
                 announce()
             }
         }
@@ -1190,6 +1226,25 @@ class RideEngine(
         return rampIdleS > timing.rampStopSeconds
     }
 
+    /**
+     * Vorlauf vor einem All-out: Solange der Fahrer in der Ebene rollt, misst [GearFit] den Gang. Mit dem Einzählen geht die
+     * passende Steigung an den Trainer, damit sie zum Start voll anliegt.
+     *
+     * @param steppedFrom Schritt der abgelaufenen Sekunde; beim Beginn des Vorlaufs stammen die Werte noch aus dem ERG-Modus
+     */
+    private fun fitGear(steppedFrom: Int, data: TrainerData?) {
+        val fit = gearFit ?: return
+        if (startGradeSet || steppedFrom != player.stepIndex) return
+        val remaining = player.snapshot().remainingInStepS ?: return
+        if (remaining > config.gearFit.applyS) {
+            fit.add(data?.powerW, data?.cadenceRpm)
+        } else {
+            player.setGrade(fit.startGradePct)
+            startGradeSet = true
+            pendingEvents += RideEvent.StartGradeSet(fit.leadIn())
+        }
+    }
+
     private fun testProgress(now: PlayerSnapshot): FtpTestProgress? {
         val phase = now.step?.testPhase ?: return null
         val result = FtpTestEvaluator.evaluate(workout, _samples) ?: return null
@@ -1199,6 +1254,7 @@ class RideEngine(
             previousFtpW = startFtpW,
             finished = phase == TestPhase.COOLDOWN || now.status == PlayerStatus.FINISHED,
             stopInS = if (rampIdleS > 0 && phase == TestPhase.RAMP) config.timing.rampStopSeconds + 1 - rampIdleS else null,
+            lead = gearFit?.let { fit -> now.gradePct?.takeIf { startGradeSet }?.let(fit::leadIn) ?: fit.leadIn() },
         )
     }
 
@@ -1291,7 +1347,7 @@ class RideEngine(
         /** Arbeit oder Pause unter dieser Dauer macht eine Serie „kurz“ (z. B. 30/15, 40/20) */
         const val SHORT_INTERVAL_S = 60
 
-        /** Vorlauf vor einem Testblock, wenn man Einfahren oder Erholung abkürzt */
+        /** so viel bleibt vor der Rampe, wenn man das Einfahren abkürzt (vor einem All-out liegt der Vorlauf) */
         const val TEST_LEAD_S = 15
 
         /** ab dieser Dauer sagt die Stimme in harten Abschnitten die Halbzeit an */

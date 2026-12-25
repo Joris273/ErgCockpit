@@ -4,7 +4,7 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * Parameter des virtuellen Fahrwiderstandsmodells (flach, windstill).
+ * Parameter des virtuellen Fahrwiderstandsmodells (windstill).
  *
  * @param massKg Systemmasse Fahrer + Rad
  * @param crr Rollwiderstandsbeiwert
@@ -23,6 +23,18 @@ data class PhysicsParams(
         require(massKg > 0.0) { "Masse muss positiv sein" }
         require(crr >= 0.0 && cdA >= 0.0 && rho >= 0.0) { "Widerstandsbeiwerte dürfen nicht negativ sein" }
         require(drivetrainLoss in 0.0..0.5) { "Antriebsverlust außerhalb 0..0,5" }
+    }
+
+    /** Leistung an der Kurbel, die [speedMs] auf einer Steigung von [gradePct] hält. */
+    fun climbPowerW(speedMs: Double, gradePct: Double): Double {
+        val force = massKg * SpeedModel.G * (gradePct / 100.0 + crr) + 0.5 * rho * cdA * speedMs * speedMs
+        return force * speedMs / (1.0 - drivetrainLoss)
+    }
+
+    /** Steigung in %, auf der [watts] an der Kurbel gerade [speedMs] halten. */
+    fun climbGradePct(watts: Double, speedMs: Double): Double {
+        val climb = watts * (1.0 - drivetrainLoss) / speedMs - 0.5 * rho * cdA * speedMs * speedMs
+        return 100.0 * (climb / (massKg * SpeedModel.G) - crr)
     }
 }
 

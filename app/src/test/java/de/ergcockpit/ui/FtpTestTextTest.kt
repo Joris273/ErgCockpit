@@ -21,11 +21,15 @@ class FtpTestTextTest {
 
     private val athlete = AthleteProfile(ftpW = 250)
 
-    /** Fährt einen Test in virtueller Zeit; ohne ERG-Soll werden im Sprint 583 W und im Zeitfahren 335 W getreten. */
+    /**
+     * Fährt einen Test in virtueller Zeit mit 90 rpm; ohne ERG-Soll werden im Sprint 583 W und im Zeitfahren 335 W getreten, im
+     * Vorlauf [rolling] – 0 W heißt, es gibt nichts zu messen.
+     */
     private inner class Ride(val workout: Workout) {
         val engine = RideEngine(workout, EngineConfig(athlete, softStartSeconds = 0))
         var now = 1_797_000_000_000L
         var stopped = false
+        var rolling = 0
         val state: RideState get() = engine.currentState()
         val phase get() = state.player?.step?.testPhase
         val card get() = testView(state)!!
@@ -37,6 +41,7 @@ class FtpTestTextTest {
                 val power = if (stopped) 0 else when (phase) {
                     TestPhase.SPRINT -> 583
                     TestPhase.TRIAL -> 335
+                    TestPhase.LEAD_IN -> rolling
                     else -> state.targetW ?: 0
                 }
                 engine.onTrainerData(TrainerData(now, power, 90.0, null))
@@ -84,9 +89,12 @@ class FtpTestTextTest {
         val ride = rpo()
         ride.run(305)
         assertEquals("Hohe Trittfrequenz 105–115 rpm!", ride.headline!!.text)
+        val leadIn = TestPhase.LEAD_IN to "Vorlauf ohne ERG: gleichmäßig weiterrollen, die App misst den Gang."
         val texts = listOf(
+            leadIn,
             TestPhase.SPRINT to "60 Sekunden ALL-OUT – kein Pacing, alles geben!",
             TestPhase.RECOVERY to "Aktive Erholung für vollständigen Laktatabbau – sehr locker treten.",
+            leadIn,
             TestPhase.TRIAL to "12 Minuten gleichmäßig am Limit – kontrolliert anfahren, nicht überpacen!",
             TestPhase.COOLDOWN to "Test fertig – locker ausfahren, jederzeit beendbar.",
         )
@@ -105,7 +113,7 @@ class FtpTestTextTest {
     @Test
     fun `RPO - All-out zeigt Steigung statt Soll und das Mittel des Blocks`() {
         val ride = rpo().runTo(TestPhase.SPRINT, 10)
-        assertEquals(listOf("Steigung 3,0 %", "danach Aktive Erholung", "100 W · 20:00"), ride.time())
+        assertEquals(listOf("Steigung 3,0 %", "danach Aktive Erholung", "100 W · 19:30"), ride.time())
         assertEquals("Ø 1 min", ride.card.title)
         assertEquals("583", ride.card.value)
         val power = powerView(ride.state)
@@ -114,10 +122,49 @@ class FtpTestTextTest {
         assertEquals("Steigung 3,5 %", ride.run(1).time().first())
 
         ride.runTo(TestPhase.RECOVERY, 10)
-        assertEquals(listOf("100 W", "danach 12 min Zeitfahren", "Steigung 0,5 % · 12:00"), ride.time())
+        assertEquals(listOf("100 W", "danach Vorlauf", "ohne ERG · 0:30"), ride.time())
         assertEquals("583", ride.card.value)
         assertEquals(listOf("Abzug 5 % 29,2 W"), ride.lines())
         assertEquals("im ERG-Modus wieder das Soll", "Watt · Soll", powerView(ride.state).ringUnit.label)
+    }
+
+    @Test
+    fun `RPO - Vorlauf zeigt, ob der Gang passt und was er bei Zieltrittfrequenz verlangen wird`() {
+        val ride = rpo().apply { rolling = 140 }.runTo(TestPhase.LEAD_IN) // 42×16
+        assertEquals("Gang", ride.card.title)
+        assertEquals("–" to "misst …", ride.card.value to ride.card.chip!!.text)
+        assertEquals(listOf("Ziel bei 100 rpm 500 W", "Startsteigung 3,0 %", "Entfaltung – m"), ride.lines())
+        assertEquals(TestHeadline(FtpTestProtocols.LEAD_IN_TEXT), ride.headline)
+        assertEquals(listOf("Steigung 0,0 %", "danach 1 min All-out", "ohne ERG · 1:00"), ride.time())
+
+        ride.run(8)
+        assertEquals(500.0, ride.card.value.toDouble(), 5.0)
+        assertEquals("passt", ride.card.chip!!.text)
+        assertEquals(listOf("Ziel bei 100 rpm 500 W", "Startsteigung 4,1 %", "Entfaltung 5,5 m"), ride.lines())
+        assertEquals(TestHeadline("Gang passt – locker weiterrollen, die Steigung kommt mit dem Countdown."), ride.headline)
+        assertNull("im Vorlauf läuft kein Mittel", blockMeanW(ride.state))
+
+        ride.rolling = 35 // 42×28
+        ride.run(6)
+        assertEquals("zu leicht", ride.card.chip!!.text)
+        assertEquals(TestHeadline("Gang zu leicht für den All-out – bitte schwerer schalten.", urgent = true), ride.headline)
+        ride.runTo(TestPhase.SPRINT)
+        assertEquals("die größte Steigung, die von selbst kommt", "Steigung 8,0 %", ride.time().first())
+        assertEquals("Ø 1 min", ride.card.title)
+
+        ride.rolling = 480 // 42×10
+        ride.runTo(TestPhase.LEAD_IN, 8)
+        assertEquals("Ziel bei 95 rpm 275 W", ride.lines().first())
+        assertEquals("zu schwer", ride.card.chip!!.text)
+        assertTrue(ride.headline!!.urgent)
+    }
+
+    @Test
+    fun `RPO - ohne erkannten Gang gilt die Startsteigung nach Plan`() {
+        val ride = rpo().runTo(TestPhase.LEAD_IN, 26)
+        assertEquals("–" to "unbekannt", ride.card.value to ride.card.chip!!.text)
+        assertEquals("Steigung 3,0 %", ride.time().first())
+        assertEquals("In 4 s: 1 min All-out", ride.headline!!.text)
     }
 
     @Test

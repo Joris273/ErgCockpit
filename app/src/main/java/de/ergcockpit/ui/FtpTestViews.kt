@@ -26,7 +26,10 @@ import de.ergcockpit.core.domain.TestPhase
 import de.ergcockpit.core.engine.RideState
 import de.ergcockpit.core.ftptest.FtpTestEvaluator
 import de.ergcockpit.core.ftptest.FtpTestProgress
+import de.ergcockpit.core.ftptest.FtpTestProtocols
 import de.ergcockpit.core.ftptest.FtpTestResult
+import de.ergcockpit.core.ftptest.GearStatus
+import de.ergcockpit.core.ftptest.LeadIn
 import de.ergcockpit.core.ftptest.RampResult
 import de.ergcockpit.core.ftptest.RpoResult
 import de.ergcockpit.core.ftptest.TestFault
@@ -70,11 +73,12 @@ private fun brokenBlock(test: FtpTestProgress): TestFault? = test.result.faults.
  */
 internal fun testView(state: RideState): MetricView? {
     val test = state.ftpTest ?: return null
+    test.lead?.let { return leadView(it, state) }
     val result = test.result
     val done = test.phase == TestPhase.COOLDOWN
     val ftp = result.ftpW?.takeIf { if (done) result.valid else it > 0 }
     val (title, watts) = when (test.phase) {
-        TestPhase.WARMUP -> "FTP bisher" to test.previousFtpW
+        TestPhase.WARMUP, TestPhase.LEAD_IN -> "FTP bisher" to test.previousFtpW
         TestPhase.SPRINT, TestPhase.RECOVERY -> "Ø 1 min" to (result as? RpoResult)?.p1W?.roundToInt()
         TestPhase.TRIAL, TestPhase.RAMP -> "FTP live" to ftp
         TestPhase.COOLDOWN -> "Neue FTP" to ftp
@@ -100,6 +104,39 @@ internal fun testView(state: RideState): MetricView? {
         ringUnit = if (rated != null) Line("Watt · bisher", "${test.previousFtpW}") else Line("Watt"),
         ringLines = lines.take(2),
     )
+}
+
+/** Karte im Vorlauf: welche Leistung der gemessene Gang bei Zieltrittfrequenz verlangen wird und ob das zum All-out passt. */
+private fun leadView(lead: LeadIn, state: RideState): MetricView {
+    val goalW = lead.goal.expectedW
+    val expected = lead.expectedW
+    val chip = when (lead.status) {
+        GearStatus.MEASURING -> Chip(if ((state.player?.remainingInStepS ?: 0) > CueSounds.PHASE_COUNT_IN_SECONDS) "misst …" else "unbekannt", Palette.TextDim)
+        GearStatus.FITS -> Chip("passt", Palette.Ok)
+        GearStatus.TOO_LIGHT -> Chip("zu leicht", Palette.Warn)
+        GearStatus.TOO_HEAVY -> Chip("zu schwer", Palette.Warn)
+    }
+    val lines = listOf(
+        Line("Ziel bei ${lead.goal.cadenceRpm} rpm", "$goalW W"),
+        Line("Startsteigung", gradeText(lead.startGradePct)),
+        Line("Entfaltung", "${formatNumber(lead.developmentM, 1)} m"),
+    )
+    return MetricView(
+        metric = Metric.ALPHA, icon = Icons.Rounded.EmojiEvents, tint = Palette.Accent, title = "Gang",
+        value = formatInt(expected), valueColor = Palette.Text, unit = "W",
+        chip = chip,
+        bar = if (expected != null) deviationBar(expected.toDouble(), goalW.toDouble(), chip.color) else Bar(listOf(Bar.Segment(0f, 1f, Palette.Outline))),
+        cardLines = lines, flatLines = lines.take(2),
+        ringUnit = Line("Watt · Ziel", "$goalW"), ringLines = lines.drop(1),
+    )
+}
+
+/** Anweisung im Vorlauf: rollen, und nur wenn der Gang gar nicht passt, schalten. */
+private fun leadHeadline(lead: LeadIn): TestHeadline = when (lead.status) {
+    GearStatus.MEASURING -> TestHeadline(FtpTestProtocols.LEAD_IN_TEXT)
+    GearStatus.FITS -> TestHeadline("Gang passt – locker weiterrollen, die Steigung kommt mit dem Countdown.")
+    GearStatus.TOO_LIGHT -> TestHeadline("Gang zu leicht für den All-out – bitte schwerer schalten.", urgent = true)
+    GearStatus.TOO_HEAVY -> TestHeadline("Gang zu schwer für den All-out – bitte leichter schalten.", urgent = true)
 }
 
 private fun introLines(kind: FtpTestKind): List<Line> = listOf(
@@ -147,6 +184,7 @@ internal fun testHeadline(state: RideState): TestHeadline? {
     val paused = state.status == PlayerStatus.PAUSED
     val next = player.nextStep
     val left = player.remainingInStepS
+    val lead = test.lead
     val broken = brokenBlock(test)
     return when {
         paused && test.phase.scored ->
@@ -154,6 +192,7 @@ internal fun testHeadline(state: RideState): TestHeadline? {
         test.stopInS != null && !paused -> TestHeadline("Keine Leistung – Test endet in ${test.stopInS} s", urgent = true)
         next != null && left != null && left <= CueSounds.PHASE_COUNT_IN_SECONDS && next.beginsTestPhase(step) ->
             TestHeadline("In $left s: ${next.name}", urgent = true)
+        lead != null -> leadHeadline(lead)
         test.phase == TestPhase.COOLDOWN && test.result.valid -> TestHeadline("Test fertig – locker ausfahren, jederzeit beendbar.")
         test.phase == TestPhase.COOLDOWN -> TestHeadline("Test ${invalidText(test.result)} – locker ausfahren, jederzeit beendbar.", urgent = true)
         broken != null -> TestHeadline(broken.text, urgent = true)

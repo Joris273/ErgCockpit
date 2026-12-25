@@ -42,6 +42,28 @@ class SimulatorTest {
     }
 
     @Test
+    fun `freie Fahrt gegen eine Steigung - Leistung aus Gang, Tritt und Steigung, am Berg tritt der Fahrer an`() {
+        fun ride(gear: SimGear, gradePct: Double, seconds: Int): SimTrainerOutput {
+            val trainer = SimTrainer(seed = 5)
+            trainer.targetW = 125.0
+            repeat(20) { trainer.step() }
+            trainer.gear = gear
+            trainer.climb(gradePct)
+            return (1..seconds).map { trainer.step() }.takeLast(10).let { last ->
+                SimTrainerOutput(last.map { it.powerW }.average().toInt(), last.map { it.cadenceRpm }.average(), 0.0)
+            }
+        }
+        val level = ride(SimGear(42, 16), 0.0, 25)
+        assertEquals("rollt in der Ebene mit", 88.0, level.cadenceRpm, 3.0)
+        assertEquals(133.0, level.powerW.toDouble(), 15.0)
+        assertTrue("schwerer Gang, mehr Leistung", ride(SimGear(42, 14), 0.0, 25).powerW > level.powerW + 30)
+        val climb = ride(SimGear(42, 16), 4.0, 25)
+        assertEquals(98.0, climb.cadenceRpm, 3.0)
+        assertEquals(446.0, climb.powerW.toDouble(), 35.0)
+        assertEquals("auch ohne Berg geht es nach dem Vorlauf los", 98.0, ride(SimGear(42, 12), 0.0, 60).cadenceRpm, 3.0)
+    }
+
+    @Test
     fun `Herzfrequenz steigt verzoegert und die R-R-Reihe passt dazu`() {
         val heart = SimHeart(seed = 3, ftpW = 250.0)
         repeat(120) { heart.step(100.0) }

@@ -15,6 +15,7 @@ import de.ergcockpit.core.link.FtmsTrainerLink
 import de.ergcockpit.core.link.GattHeartLink
 import de.ergcockpit.core.link.GattTransport
 import de.ergcockpit.core.sim.SimArtifact
+import de.ergcockpit.core.sim.SimGear
 import de.ergcockpit.core.sim.SimulatedDevices
 import de.ergcockpit.core.diag.RawPacketLog
 import de.ergcockpit.data.AppLog
@@ -260,6 +261,13 @@ class DeviceManager(
         get() = simulated?.pedaling ?: true
         set(value) {
             simulated?.pedaling = value
+        }
+
+    /** Simulator: eingelegter Gang. */
+    var simulatedGear: SimGear
+        get() = simulated?.gear ?: SimGear.DEFAULT
+        set(value) {
+            simulated?.gear = value
         }
 
     private companion object {

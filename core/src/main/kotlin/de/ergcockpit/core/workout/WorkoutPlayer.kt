@@ -64,7 +64,9 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
 
     private val steps = workout.steps
     private val extraSeconds = IntArray(steps.size)
-    private val extraGradePct = DoubleArray(steps.size)
+
+    /** während der Fahrt eingestellte Steigung je Schritt; `null` = wie im Workout */
+    private val setGradePct = arrayOfNulls<Double>(steps.size)
 
     var status: PlayerStatus = PlayerStatus.READY
         private set
@@ -186,15 +188,19 @@ class WorkoutPlayer(val workout: Workout, var ftpW: Int) {
         if (stepDurationS(stepIndex) - elapsedInStepS > seconds) extraSeconds[stepIndex] = elapsedInStepS + seconds - step.durationS
     }
 
-    /** Verstellt die Steigung des laufenden Schritts; ohne Wirkung, wenn er nicht gegen eine Steigung gefahren wird. */
-    fun adjustGrade(deltaPct: Double) {
-        val current = gradePct(stepIndex) ?: return
-        val wanted = ((current + deltaPct) * 10).roundToInt() / 10.0
-        extraGradePct[stepIndex] += wanted.coerceIn(GRADE_MIN_PCT, GRADE_MAX_PCT) - current
+    /** Stellt die Steigung des laufenden Schritts ein (Zehntel Prozent); ohne Wirkung, wenn er nicht gegen eine Steigung gefahren wird. */
+    fun setGrade(pct: Double) {
+        if (currentStep?.free != null) setGradePct[stepIndex] = ((pct * 10).roundToInt() / 10.0).coerceIn(GRADE_MIN_PCT, GRADE_MAX_PCT)
     }
 
-    private fun gradePct(index: Int): Double? =
-        steps.getOrNull(index)?.free?.let { (it.gradePct + extraGradePct[index]).coerceIn(GRADE_MIN_PCT, GRADE_MAX_PCT) }
+    /** Verstellt die Steigung des laufenden Schritts um [deltaPct]. */
+    fun adjustGrade(deltaPct: Double) {
+        gradePct(stepIndex)?.let { setGrade(it + deltaPct) }
+    }
+
+    /** Steigung des Schritts [index]; `null`, wenn er nicht gegen eine Steigung gefahren wird. */
+    fun gradePct(index: Int): Double? =
+        steps.getOrNull(index)?.free?.let { setGradePct[index] ?: it.gradePct.coerceIn(GRADE_MIN_PCT, GRADE_MAX_PCT) }
 
     fun adjustBiasPercent(delta: Double) {
         biasPercent = (biasPercent + delta).coerceIn(-50.0, 50.0)
